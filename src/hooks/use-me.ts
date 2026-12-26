@@ -1,0 +1,27 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { lovable } from "@/integrations/lovable-client";
+import { ensureProfile, myFollowLinks } from "@/lib/api";
+
+/** The signed-in member: their id as soon as the session is known, their profile once loaded. */
+export function useMe() {
+  const { data: session } = lovable.auth.useSession();
+  const user = session?.user ?? null;
+  const profile = useQuery({
+    queryKey: ["profile", "me", user?.id],
+    queryFn: () => ensureProfile(user!),
+    enabled: !!user,
+    staleTime: 60_000,
+  });
+  return { userId: user?.id ?? null, user, profile: profile.data ?? null, profileError: profile.isError };
+}
+
+/** Who I follow (accepted) and who I asked to follow (pending). */
+export function useFollowLinks() {
+  const { userId } = useMe();
+  return useQuery({
+    queryKey: ["follows", "mine", userId],
+    queryFn: () => myFollowLinks(userId!),
+    enabled: !!userId,
+  });
+}
