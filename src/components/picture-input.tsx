@@ -1,4 +1,4 @@
-import { centered, coverFrame, avatarFrame, pictureCrop } from "@/lib/cover-crop";
+import { centered, coverRatio, coverFrame, avatarFrame, pictureCrop } from "@/lib/cover-crop";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
@@ -16,20 +16,22 @@ function encode(canvas: HTMLCanvasElement, limit: number) {
 
 function PictureEditor({
   source,
+  initial,
   cover,
   close,
   apply,
 }: {
   source: ImageBitmap;
+  initial: typeof centered;
   cover: boolean;
   close: () => void;
-  apply: (value: string) => void;
+  apply: (value: string, position: typeof centered) => void;
 }) {
   const tr = useLang().lang === "tr";
   const frame = cover ? coverFrame : avatarFrame;
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
-  const [position, setPosition] = useState(centered);
+  const [position, setPosition] = useState(initial);
   const crop = pictureCrop(source, position, frame);
   const draw = useCallback(
     (node: HTMLCanvasElement | null) => {
@@ -157,7 +159,7 @@ function PictureEditor({
             onClick={() => {
               try {
                 if (!canvas.current?.getContext("2d")) throw Error();
-                apply(encode(canvas.current, cover ? 300000 : 20000));
+                apply(encode(canvas.current, cover ? 300000 : 20000), position);
               } catch {
                 toast.error(
                   tr
@@ -185,8 +187,39 @@ export function PictureInput({
 }) {
   const tr = useLang().lang === "tr";
   const [busy, setBusy] = useState(false);
-  const [source, setSource] = useState<ImageBitmap | null>(null);
-  useEffect(() => () => source?.close(), [source]);
+  const [editor, setEditor] = useState<{
+    source: ImageBitmap;
+    blob: Blob;
+    initial: typeof centered;
+  } | null>(null);
+  const previous = useRef<{ value: string; blob: Blob; position: typeof centered } | null>(null);
+  useEffect(() => () => editor?.source.close(), [editor]);
+  async function editExisting() {
+    if (!value) return;
+    setBusy(true);
+    try {
+      const cached = previous.current?.value === value ? previous.current : null;
+      let blob = cached?.blob;
+      if (!blob) {
+        const response = await fetch(value, { credentials: "omit" });
+        if (!response.ok) throw Error();
+        blob = await response.blob();
+      }
+      setEditor({
+        source: await createImageBitmap(blob),
+        blob,
+        initial: cached?.position ?? centered,
+      });
+    } catch {
+      toast.error(
+        tr
+          ? "Fotoğraf açılamadı. Dosyayı cihazından tekrar seç."
+          : "Could not open this picture. Choose the file from your device.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const title = cover
     ? tr
       ? "Kapak fotoğrafı · bu tarayıcı"
@@ -196,14 +229,16 @@ export function PictureInput({
       : "Profile picture";
   return (
     <section className="space-y-2">
-      {source && (
+      {editor && (
         <PictureEditor
-          source={source}
+          source={editor.source}
+          initial={editor.initial}
           cover={cover}
-          close={() => setSource(null)}
-          apply={(url) => {
+          close={() => setEditor(null)}
+          apply={(url, position) => {
+            previous.current = { value: url, blob: editor.blob, position };
             change(url);
-            setSource(null);
+            setEditor(null);
           }}
         />
       )}
@@ -211,11 +246,8 @@ export function PictureInput({
         <img
           alt={title}
           src={value}
-          className={
-            cover
-              ? "aspect-[18/5] w-full rounded-lg object-cover"
-              : "size-20 rounded-full object-cover"
-          }
+          style={cover ? { aspectRatio: coverRatio } : undefined}
+          className={cover ? "w-full rounded-lg object-cover" : "size-20 rounded-full object-cover"}
         />
       )}
       <label className="block space-y-2">
@@ -237,7 +269,7 @@ export function PictureInput({
               )
                 throw Error();
               const bitmap = await createImageBitmap(file);
-              setSource(bitmap);
+              setEditor({ source: bitmap, blob: file, initial: centered });
             } catch {
               toast.error(
                 tr
@@ -251,15 +283,23 @@ export function PictureInput({
         />
       </label>
       {value && (
-        <Button
-          disabled={busy}
-          size="sm"
-          variant="outline"
-          type="button"
-          onClick={() => change("")}
-        >
-          {tr ? "Fotoğrafı kaldır" : "Remove picture"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy} type="button" size="sm" variant="outline" onClick={editExisting}>
+            {tr ? "Düzenle" : "Edit"}
+          </Button>
+          <Button
+            disabled={busy}
+            size="sm"
+            variant="outline"
+            type="button"
+            onClick={() => {
+              previous.current = null;
+              change("");
+            }}
+          >
+            {tr ? "Fotoğrafı kaldır" : "Remove picture"}
+          </Button>
+        </div>
       )}
     </section>
   );

@@ -1,3 +1,4 @@
+import { coverRatio } from "@/lib/cover-crop";
 import { Reposts } from "@/components/reposts";
 import { viewings } from "@/lib/journal";
 import { Connections } from "./connections";
@@ -49,9 +50,8 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
           {mine && prefs.cover ? (
             <img
               alt=""
-              className="block h-auto w-full"
-              width={1080}
-              height={300}
+              className="block w-full object-cover"
+              style={{ aspectRatio: coverRatio }}
               src={prefs.cover}
             />
           ) : (

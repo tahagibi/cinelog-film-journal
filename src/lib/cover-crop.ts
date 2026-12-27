@@ -1,5 +1,6 @@
 export const avatarFrame = { width: 160, height: 160 };
-export const coverFrame = { width: 1080, height: 300 };
+export const coverFrame = { width: 1360, height: 200 };
+export const coverRatio = coverFrame.width / coverFrame.height;
 export const centered = { x: 0, y: 0, zoom: 1 };
 
 // Offsets use output pixels, independent of the CSS width of the preview.
