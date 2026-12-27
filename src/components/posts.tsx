@@ -1,3 +1,5 @@
+import { readText, writeText, type TextAction } from "@/lib/text-posts.functions";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
@@ -120,6 +122,18 @@ export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
     </Dialog>
   );
 }
+function useTextWriter(tr: boolean) {
+  const qc = useQueryClient();
+  const write = useServerFn(writeText);
+  return useMutation({
+    mutationFn: (data: TextAction) => write({ data }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["text-posts"] }),
+    onError: () =>
+      toast.error(
+        tr ? "İşlem tamamlanamadı. Lütfen tekrar dene." : "Could not save. Please try again.",
+      ),
+  });
+}
 export function Compose({
   target,
   done,
@@ -150,7 +164,10 @@ function DraftComposer({
   done: (() => void) | undefined;
 }) {
   const { profile } = useMe();
-  const { state, send, busy, reason, tr } = useSocial();
+  const { state, send, busy: sending, reason, tr } = useSocial();
+  const writer = useTextWriter(tr);
+  const plain = !target && state.error?.message === "unavailable";
+  const busy = sending || writer.isPending;
   const [photo, setPhoto] = useState("");
   const [draft, setDraft] = useState(() => {
     try {
@@ -296,6 +313,24 @@ function DraftComposer({
         <small className="ml-auto text-muted-foreground">
           {body.length >= 400 ? body.length + "/500" : ""}
         </small>
+        {plain && (
+          <Button
+            disabled={busy || !body.trim()}
+            onClick={() =>
+              writer.mutate(
+                { action: "publish", body: body.trim(), spoiler },
+                {
+                  onSuccess: () => {
+                    toast.success(tr ? "Gönderi paylaşıldı" : "Post published");
+                    reset();
+                  },
+                },
+              )
+            }
+          >
+            {writer.isPending ? (tr ? "Paylaşılıyor…" : "Posting…") : tr ? "Paylaş" : "Post"}
+          </Button>
+        )}
         {state.data && (
           <Button
             disabled={busy || (!body.trim() && !photo)}
@@ -311,13 +346,12 @@ function DraftComposer({
           </Button>
         )}
       </div>
-      {state.isError && (
-        <p className="text-xs text-muted-foreground">
-          {target
-            ? reason
-            : tr
-              ? "İnceleme paylaşmak için + Film ile bir film seç."
-              : "Choose + Film to share a review."}
+      {state.isError && !plain && <p className="text-xs text-muted-foreground">{reason}</p>}
+      {plain && writer.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {tr
+            ? "Gönderi yayınlanamadı. Metnin burada, tekrar deneyebilirsin."
+            : "Post failed. Your text is still here. Try again."}
         </p>
       )}
       {film && (
@@ -367,12 +401,27 @@ export function Repost({ target }: { target: { original?: string; review?: strin
   );
 }
 export function PostCard({ post, embedded = false }: { post: Post; embedded?: boolean }) {
-  const { send, tr, busy, userId } = useSocial();
+  const { send: rpc, tr, busy: sending, userId } = useSocial();
+  const plain = post.id.includes("_");
+  const writer = useTextWriter(tr);
+  const busy = sending || writer.isPending;
+  function send(action: "like" | "reply", payload: object, done?: () => void) {
+    if (plain) writer.mutate({ action, ...payload } as TextAction, { onSuccess: () => done?.() });
+    else rpc(action, payload, done);
+  }
   const { prefs, update } = useLibrary();
   const [reveal, setReveal] = useState(false),
     [comments, setComments] = useState(false),
     [body, setBody] = useState(""),
     [parent, setParent] = useState<string | null>(null);
+  const fetchText = useServerFn(readText);
+  const discussion = useQuery({
+    queryKey: ["text-posts", userId, "thread", post.id],
+    queryFn: () => fetchText({ data: { id: post.id, offset: 0 } }),
+    enabled: plain && comments,
+    retry: 1,
+  });
+  const replies = plain ? (discussion.data?.items[0]?.replies ?? []) : post.replies;
   const saved = "post:" + post.id;
   const pinned = prefs.pins.includes(saved);
   return (
@@ -442,9 +491,33 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setComments(!comments)}>
               <MessageCircle />
-              {post.replies.length}
+              {post.replyCount ?? post.replies.length}
             </Button>
-            <Repost target={{ original: post.id }} />
+            {!plain && <Repost target={{ original: post.id }} />}
+            {plain && post.author.id === userId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    confirm(tr ? "Gönderi ve yanıtları silinsin mi?" : "Delete post and replies?")
+                  )
+                    writer.mutate(
+                      { action: "delete", post: post.id },
+                      {
+                        onSuccess: () =>
+                          update((current) => ({
+                            pins: current.pins.filter((v) => v !== saved),
+                            saved: current.saved.filter((v) => v !== saved),
+                          })),
+                      },
+                    );
+                }}
+              >
+                {tr ? "Sil" : "Delete"}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
@@ -476,7 +549,16 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
           </div>
           {comments && (
             <div data-card-control className="space-y-2">
-              {post.replies.map((c) => (
+              {plain && discussion.isPending && <p>…</p>}
+              {plain && discussion.isError && (
+                <button onClick={() => void discussion.refetch()}>
+                  {tr ? "Tekrar dene" : "Retry"}
+                </button>
+              )}
+              {plain && (post.replyCount ?? 0) > 30 && (
+                <small>{tr ? "Son 30 yorum" : "Latest 30 comments"}</small>
+              )}
+              {replies.map((c) => (
                 <div key={c.id} className={c.parent ? "ml-5 border-l pl-3" : ""}>
                   <strong>{c.author.name}</strong> {c.body}
                   <Button variant="ghost" size="sm" onClick={() => setParent(c.id)}>
@@ -486,7 +568,7 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
               ))}
               {parent && (
                 <button onClick={() => setParent(null)}>
-                  ↳ {post.replies.find((c) => c.id === parent)?.author.name} ×
+                  ↳ {replies.find((c) => c.id === parent)?.author.name} ×
                 </button>
               )}
               <form
@@ -525,9 +607,42 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
     getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
     enabled: !!state.data,
   });
-  if (!state.data) return null;
+  const fetchText = useServerFn(readText);
+  const plain =
+    (state.error?.message === "unavailable" || !!state.data) &&
+    filter["type"] !== "media" &&
+    (!filter["id"] || filter["id"].includes("_"));
+  const text = useInfiniteQuery({
+    queryKey: ["text-posts", userId, filter],
+    queryFn: ({ pageParam }) => fetchText({ data: { ...filter, offset: pageParam } }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: plain && !!userId,
+    staleTime: 15000,
+    retry: 1,
+  });
+  const rows =
+    text.data?.pages.flatMap((p) => p.items).filter((p) => !prefs.muted.includes(p.author.id)) ??
+    [];
+  if (!state.data && !plain) return null;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 empty:hidden">
+      {plain && rows.map((p) => <PostCard key={p.id} post={p} />)}
+      {plain && text.isError && (
+        <button
+          className="text-sm text-muted-foreground underline"
+          onClick={() => void text.refetch()}
+        >
+          {tr ? "Metin gönderileri yüklenemedi · Tekrar dene" : "Could not load posts · Retry"}
+        </button>
+      )}
+      {plain && text.hasNextPage && (
+        <More
+          busy={text.isFetching}
+          failed={text.isFetchNextPageError}
+          load={() => void text.fetchNextPage()}
+        />
+      )}
       {q.isError ? (
         <Button variant="outline" onClick={() => void q.refetch()}>
           {tr ? "Tekrar dene" : "Retry"}

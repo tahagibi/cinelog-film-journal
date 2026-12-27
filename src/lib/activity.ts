@@ -126,9 +126,7 @@ export async function activity(me: string, username: string, requested: Record<s
       if (requested[f.following_id] === f.created_at)
         add("accepted", f.following_id, f.created_at, null, f.following_id);
   }
-  const recent = [...rows.values()]
-    .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
-    .slice(0, 80);
+  const recent = [...rows.values()].sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
   if (!recent.length) return [];
   const people = await supabase
     .from("profiles")

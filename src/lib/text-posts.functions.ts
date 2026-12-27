@@ -1,0 +1,51 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+const id = z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i);
+const input = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("publish"),
+    body: z.string().trim().min(1).max(500),
+    spoiler: z.boolean(),
+  }),
+  z.object({ action: z.literal("delete"), post: id }),
+  z.object({ action: z.literal("like"), post: id, liked: z.boolean() }),
+  z.object({
+    action: z.literal("reply"),
+    post: id,
+    body: z.string().trim().min(1).max(2000),
+    parent: z.string().uuid().nullable(),
+  }),
+]);
+export const writeText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => input.parse(d))
+  .handler(async ({ data, context }) => {
+    const { write } = await import("./text-posts.server");
+    await write(context, data);
+    return true;
+  });
+export type TextAction = z.infer<typeof input>;
+const filters = z.object({
+  id: id.optional(),
+  author: z.string().uuid().optional(),
+  term: z.string().max(200).optional(),
+  stream: z.enum(["circle", "explore"]).optional(),
+  offset: z.number().int().nonnegative(),
+});
+export type TextFilter = z.infer<typeof filters>;
+export const readText = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => filters.parse(d))
+  .handler(async ({ data, context }) => {
+    const { read } = await import("./text-posts.server");
+    return read(context, data);
+  });
+
+export const getTextActivity = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { textActivity } = await import("./text-posts.server");
+    return textActivity(context);
+  });

@@ -14,6 +14,7 @@ export type Post = {
   repost: boolean;
   likes: number;
   liked: boolean;
+  replyCount?: number;
   replies: { id: string; author: Member; body: string; parent: string | null }[];
 };
 export type Message = {

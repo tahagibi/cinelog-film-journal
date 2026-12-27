@@ -9,7 +9,8 @@
 - Film incelemeleri, puan, spoiler, özel not, yorum, yanıt, beğeni, faydalılık ve bağlantı paylaşımı. Yeni yanıtlar aynı incelemedeki üst yoruma metin bağlantısı taşır.
 - Arşiv ve izleme listesinde 30 film, arama, yıl, tür, minimum puan, sıralama ve kaldırmayı geri alma. Filtreler tüm erişilebilir kayıtları tarar. Büyük arşivlerde istemci maliyetini ölç.
 - Keşfet, film ve kullanıcı arama, kullanıcı adı tamamlama, tıklanabilir etiketler, benzer zevkler, haftalık yükselen filmler, arkadaş incelemeleri, öneri gerekçeleri ve hızlı liste işlemleri.
-- Mevcut takip ve inceleme tablolarından türetilen son etkinlikler. En fazla 80 olay gösterilir. Uygulama açıkken bildirimler yaklaşık 90 saniyede, akış kontrolü 60 saniyede yenilenir. Eski veya silinmiş olaylar kaybolabilir. İstek kabulü, bu tarayıcıda kaydedilen istekle eşleşmeye dayanır. Tarih, isteğin gönderildiği tarihtir.
+- Filmsiz metin gönderileri, beğeniler, yorumlar ve silme için sosyal RPC yokken sunucu özel Supabase Storage alanını (`cinelog-text-v1`) ilk paylaşımda oluşturur. Uygulama sunucusu profil ve kabul edilmiş takip ilişkisini kontrol eder. Film arşivini değiştirmez. Canlı yazma testi bekliyor. Gönderi başına ilk 1000 etkileşim taranır, son 30 yorum açılır. Yeni bir sosyal altyapıya geçerken bu kayıtları taşı ve hesap silme işlemlerinde ilişkili dosyaları da temizle.
+- Takip, inceleme ve metin gönderisi etkinlikleri hesap başına tarayıcıda arşivlenir. Tür, tarih ve okunmamış filtreleri, tek tek silme ve toplu okundu işaretleme desteklenir. Uygulama açıkken bildirimler yaklaşık 90 saniyede, akış kontrolü 60 saniyede yenilenir. Uygulama kapalıyken bazı olaylar kaçabilir. Metin gönderilerinde en yeni sekiz gönderinin son 30 etkileşiminden en fazla 35 bildirim alınır. İstek kabulü, bu tarayıcıda kaydedilen istekle eşleşmeye dayanır. Tarih, isteğin gönderildiği tarihtir.
 - TMDB verisi mevcut olduğunda özgün ad, Türkiye sınıflandırması, fragman, ekip, benzer yapımlar, seri ve izleme platformları. Katalog modunda oyuncu ve yönetmen eşleşmeleri sınırlıdır.
 
 ## Bu tarayıcıda saklananlar
@@ -22,9 +23,9 @@
 ## Lovable gerekiyor
 
 1. Lovable Cloud üzerinden şema ve erişim kuralları. Ayrıntılar için [LOVABLE_SOCIAL.md](./LOVABLE_SOCIAL.md) ve [istemci sözleşmesi](./src/lib/social.ts). Mevcut yorum bağlantılarını doğrulayarak parent_id alanına taşı. Silinen üst yorumların yanıtlarını koru. Beğeni sahiplerini gizlerken toplam sayıları koru. Diğer profillerin takip listelerinin görünürlüğünü uygula.
-2. Bağımsız metin ve fotoğraf gönderileri, repost, alıntı, anket, yanıt izinleri, gönderi düzenleme ve silme, medya, etiket ve film bağlantıları. İstemcide bazı denetimler yalnızca hizmet hazırsa gösterilir. Anket ve izinler için sözleşme genişletilmeli.
+2. Metin gönderilerini sosyal tablolara taşıma, fotoğraf gönderileri, repost, alıntı, anket, yanıt izinleri, gönderi düzenleme ve silme, medya, etiket ve film bağlantıları. İstemcide bazı denetimler yalnızca hizmet hazırsa gösterilir. Anket ve izinler için sözleşme genişletilmeli.
 3. Hesaplar arası kalıcı listeler, herkese açık listeler ve arama, favori ve sabitlerin profil sahipliği, kapak depolama, yerel verileri onaylı taşıma. Arama popülerliği için kişisel arama geçmişini yayımlamadan toplu istatistik üret.
-4. Kalıcı bildirim olayları, gerçek zamanlı sayaçlar, tercih senkronizasyonu, kullanıcı engelleme, gizli şikâyet kanalı, moderasyon ve etkileşim izinleri.
+4. Cihazlar arası kalıcı bildirim olayları, gerçek zamanlı sayaçlar, tercih senkronizasyonu, kullanıcı engelleme, gizli şikâyet kanalı, moderasyon ve etkileşim izinleri.
 5. DM, istekler, gruplar, üyelik, mesaj tepkileri, görüldü, film paylaşımı, ortak izleme listeleri ve üç öneri modu. Sunucuda oy tekilliği, son tarih ve kazananı doğrula.
 6. Yönetilen hesap ekranında dondurma ve silme olanaklarını doğrula. Film notları için film_id indeks ihtiyacını değerlendir. Canlı TMDB erişimini proje sırlarından doğrula.
 

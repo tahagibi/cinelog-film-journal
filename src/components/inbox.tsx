@@ -42,24 +42,30 @@ const labels = {
   ],
 };
 export function Notifications() {
-  const { state, reason, tr, send } = useSocial();
-  const local = state.error?.message === "unavailable";
-  const { items: activity, mark, result } = useActivity(local);
-  if (!state.data && !local)
-    return state.isError ? (
-      <ErrorNote message={reason} onRetry={() => void state.refetch()} />
-    ) : (
-      <p>…</p>
-    );
-  if (local && result.isError)
-    return (
-      <ErrorNote
-        message={tr ? "Bildirimler yüklenemedi." : "Could not load notifications."}
-        onRetry={() => void result.refetch()}
-      />
-    );
-  if (local && result.isPending) return <p>…</p>;
+  const { state, tr, send } = useSocial();
+  const local = !state.data;
+  const {
+    items: activity,
+    mark,
+    remove,
+    failed,
+    loading,
+    result,
+  } = useActivity(local && state.isError);
+  const [kind, setKind] = useState("");
+  const [openPost, setOpenPost] = useState("");
+  const [date, setDate] = useState("");
+  const [unread, setUnread] = useState(false);
+  const [limit, setLimit] = useState(30);
   const items = state.data?.notifications ?? activity;
+  const visible = items.filter(
+    (n) =>
+      (!kind || n.kind === kind) &&
+      (!unread || !n.read) &&
+      (!date || new Date(n.created).toLocaleDateString("sv-SE") === date),
+  );
+
+  if (local && !items.length && (loading || result.isPending)) return <p>…</p>;
   return (
     <section className="space-y-3">
       <Button
@@ -71,20 +77,78 @@ export function Notifications() {
       </Button>
       {local && (
         <p className="text-xs text-muted-foreground">
-          {tr
-            ? "Son etkinlikler · Okundu bilgisi bu tarayıcıda saklanır."
-            : "Recent activity · Read status is stored in this browser."}
+          {failed
+            ? tr
+              ? "Arşiv bu cihazda kaydedilemedi."
+              : "Could not save this archive."
+            : tr
+              ? "Bildirim geçmişin bu tarayıcıda saklanır."
+              : "History is stored in this browser."}
         </p>
       )}
-      {!items.length && <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />}
-      {items.map((n) => (
+      {local && result.isError && (
+        <ErrorNote
+          message={tr ? "Yeni bildirimler alınamadı." : "Could not refresh notifications."}
+          onRetry={() => void result.refetch()}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <select
+          aria-label={tr ? "Bildirim türü" : "Type"}
+          className="rounded-md border bg-card p-2"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+        >
+          <option value="">{tr ? "Tüm türler" : "All types"}</option>
+          {events.map((k, i) => (
+            <option key={k} value={k}>
+              {labels[tr ? "tr" : "en"][i]}
+            </option>
+          ))}
+        </select>
+        <input
+          type="date"
+          aria-label={tr ? "Tarih" : "Date"}
+          className="rounded-md border bg-card p-2 [color-scheme:dark]"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <label>
+          <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />{" "}
+          {tr ? "Okunmamış" : "Unread"}
+        </label>
+        {(kind || date || unread) && (
+          <button
+            onClick={() => {
+              setDate("");
+              setKind("");
+              setUnread(false);
+            }}
+          >
+            {tr ? "Temizle" : "Clear"}
+          </button>
+        )}
+      </div>
+      {!visible.length && <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />}
+      {visible.slice(0, limit).map((n) => (
         <div
           key={n.id}
-          onClickCapture={() => {
+          onClick={() => {
             if (local && !n.read) mark(n.id);
           }}
           className={"rounded-xl border p-4 " + (n.read ? "bg-card" : "bg-primary/10")}
         >
+          {local && (
+            <button
+              className="float-right ml-3 text-xs underline"
+              onClick={(e) => {
+                e.stopPropagation();
+                void remove(n.id);
+              }}
+            >
+              {tr ? "Sil" : "Delete"}
+            </button>
+          )}
           {local && !n.read && (
             <button className="float-right text-xs underline">
               {tr ? "Okundu işaretle" : "Mark read"}
@@ -107,9 +171,25 @@ export function Notifications() {
               {tr ? "İstekler" : "Requests"}
             </Link>
           )}
-          {n.post && <Posts filter={{ id: n.post }} />}
+          {n.post && (
+            <details
+              open={openPost === n.id}
+              onToggle={(e) => {
+                if (e.currentTarget.open) setOpenPost(n.id);
+                else setOpenPost((v) => (v === n.id ? "" : v));
+              }}
+            >
+              <summary className="cursor-pointer text-sm underline">
+                {tr ? "Gönderiyi aç" : "Open post"}
+              </summary>
+              {openPost === n.id && <Posts filter={{ id: n.post }} />}
+            </details>
+          )}
         </div>
       ))}
+      {visible.length > limit && (
+        <More busy={false} failed={false} load={() => setLimit(limit + 30)} />
+      )}
     </section>
   );
 }

@@ -82,7 +82,7 @@ export function AppShell() {
       root.classList.remove("less-motion");
     };
   }, [prefs.large, prefs.motion]);
-  const activity = useActivity(state.error?.message === "unavailable", true);
+  const activity = useActivity(!state.data && state.isError, true);
   const alerts = (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
   const unread = state.data?.rooms.reduce((n, r) => n + r.unread, 0) ?? 0;
   const extras = [

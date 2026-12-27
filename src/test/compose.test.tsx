@@ -7,10 +7,14 @@ import { Compose } from "@/components/posts";
 const account = vi.hoisted(() => ({ userId: "a" }));
 vi.mock("@/hooks/use-me", () => ({ useMe: () => account }));
 vi.mock("@/hooks/use-social", () => ({
-  useSocial: () => ({ tr: true, state: { isError: true } }),
+  useSocial: () => ({ tr: true, state: { isError: true, error: new Error("unavailable") } }),
 }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr", t: (v: string) => v }) }));
-vi.mock("@tanstack/react-start", () => ({ useServerFn: () => vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/text-posts.functions", () => ({
+  readText: vi.fn(),
+  writeText: vi.fn(async () => true),
+}));
 vi.mock("@/lib/films.functions", () => ({ ensureFilm: vi.fn(), searchFilms: vi.fn() }));
 vi.mock("@/components/journal", () => ({ More: vi.fn() }));
 vi.mock("@/components/review-composer", () => ({ ReviewComposer: vi.fn() }));
@@ -72,11 +76,33 @@ it("restores text and spoiler only for the same account and supports discarding"
   expect(sessionStorage.length).toBe(0);
   restored.unmount();
 });
-it("offers the film flow without a disabled social submit button", () => {
+it("offers text and film flows when the RPC is absent", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const view = show();
   const buttons = Array.from(view.container.querySelectorAll("button")).map((b) => b.textContent);
   expect(buttons).toContain("+ Film");
-  expect(buttons).not.toContain("Paylaş");
+  expect(buttons).toContain("Paylaş");
+  view.unmount();
+});
+it("publishes text without a film and clears the draft on success", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { writeText } = await import("@/lib/text-posts.functions");
+  sessionStorage.setItem(
+    "cinelog-compose:a:home",
+    JSON.stringify({ body: " muazzam ", spoiler: false }),
+  );
+  const view = show();
+  const button = Array.from(view.container.querySelectorAll("button")).find(
+    (b) => b.textContent === "Paylaş",
+  )!;
+  expect(button.disabled).toBe(false);
+  await act(async () => {
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(writeText).toHaveBeenCalledWith({
+    data: { action: "publish", body: "muazzam", spoiler: false },
+  });
+  expect(view.field.value).toBe("");
   view.unmount();
 });

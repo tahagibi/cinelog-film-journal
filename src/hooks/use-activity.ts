@@ -1,27 +1,76 @@
-import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { getTextActivity } from "@/lib/text-posts.functions";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useMe } from "./use-me";
 import { useLibrary } from "./use-library";
 import { activity } from "@/lib/activity";
+import { archiveFor, emptyArchive, mergeArchive, type Change } from "@/lib/notification-archive";
+
 export function useActivity(enabled: boolean, poll = false) {
   const { profile, userId } = useMe();
-  const { prefs, update } = useLibrary();
+  const { prefs } = useLibrary();
+  const qc = useQueryClient();
+  const fetchEvents = useServerFn(getTextActivity);
+  const [failed, setFailed] = useState(false);
+  const archive = useQuery({
+    queryKey: ["archive", userId],
+    queryFn: () => archiveFor(userId!),
+    enabled: !!userId,
+    retry: false,
+    staleTime: 30000,
+  });
   const result = useQuery({
     queryKey: ["activity", userId, profile?.username, prefs.requested],
-    queryFn: () => activity(userId!, profile!.username, prefs.requested),
+    queryFn: async () => {
+      const [events, posts] = await Promise.all([
+        activity(userId!, profile!.username, prefs.requested),
+        fetchEvents().catch(() => []),
+      ]);
+      const incoming = [...events, ...posts];
+      await save({ incoming, legacy: prefs.readEvents });
+      return incoming;
+    },
     enabled: enabled && !!userId && !!profile,
     refetchInterval: poll ? 90000 : false,
     staleTime: 45000,
     retry: 1,
   });
-  const items = (result.data ?? [])
-    .filter((r) => !prefs.muted.includes(r.actor.id) && !prefs.disabledEvents.includes(r.kind))
-    .map((r) => ({ ...r, read: prefs.readEvents.includes(r.id) }));
-  function mark(id?: string) {
-    update({
-      readEvents: [
-        ...new Set([...(id ? [id] : items.map((i) => i.id)), ...prefs.readEvents]),
-      ].slice(0, 400),
-    });
+  useEffect(() => {
+    if (!userId || !poll || typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("alerts:" + userId);
+    channel.onmessage = () => void qc.invalidateQueries({ queryKey: ["archive", userId] });
+    return () => channel.close();
+  }, [qc, userId, poll]);
+  async function save(change: Change) {
+    if (!userId) return;
+    const key = ["archive", userId];
+    try {
+      const next = await archiveFor(userId, change);
+      qc.setQueryData(key, next);
+      setFailed(false);
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("alerts:" + userId);
+        channel.postMessage("refresh");
+        channel.close();
+      }
+    } catch {
+      setFailed(true);
+      qc.setQueryData(
+        key,
+        mergeArchive(qc.getQueryData<typeof emptyArchive>(key) ?? emptyArchive, change),
+      );
+    }
   }
-  return { items, mark, result };
+  const items = (archive.data?.items ?? []).filter(
+    (n) => !prefs.muted.includes(n.actor.id) && !prefs.disabledEvents.includes(n.kind),
+  );
+  return {
+    items,
+    result,
+    failed: failed || archive.isError,
+    loading: archive.isPending,
+    mark: (id?: string) => save({ read: id ? [id] : items.map((n) => n.id) }),
+    remove: (id: string) => save({ remove: id }),
+  };
 }
