@@ -41,7 +41,7 @@ export function InteractiveCard({
           !(el instanceof Element) ||
           el.closest("article") !== card ||
           el.closest(
-            "a,button,input,textarea,select,label,form,[role=button],[data-card-control]",
+            "a,button,input,textarea,select,label,form,[role=button],[role=slider],summary,[data-card-control]",
           ) ||
           event.defaultPrevented ||
           event.metaKey ||

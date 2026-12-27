@@ -1,3 +1,4 @@
+import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
 import { useState } from "react";
@@ -202,6 +203,7 @@ function DraftComposer({
           }
         />
       </div>
+      <Mentions body={body} max={500} change={(v) => edit({ ...draft, body: v })} />
       {body && (
         <div className="flex gap-2 items-center justify-between text-xs text-muted-foreground">
           <span role="status">

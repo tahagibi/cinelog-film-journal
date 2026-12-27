@@ -6,8 +6,8 @@ export function useActivity(enabled: boolean, poll = false) {
   const { profile, userId } = useMe();
   const { prefs, update } = useLibrary();
   const result = useQuery({
-    queryKey: ["activity", userId, profile?.username],
-    queryFn: () => activity(userId!, profile!.username),
+    queryKey: ["activity", userId, profile?.username, prefs.requested],
+    queryFn: () => activity(userId!, profile!.username, prefs.requested),
     enabled: enabled && !!userId && !!profile,
     refetchInterval: poll ? 90000 : false,
     staleTime: 45000,

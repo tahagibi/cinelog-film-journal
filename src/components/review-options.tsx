@@ -109,7 +109,11 @@ export function ReviewOptions({ review: r }: { review: ReviewItem }) {
                         action: {
                           label: tr ? "Geri al" : "Undo",
                           onClick: () => {
-                            update({ hiddenReviews: prefs.hiddenReviews });
+                            update((current) => ({
+                              hiddenReviews: hide
+                                ? [...new Set([...current.hiddenReviews, r.id])]
+                                : current.hiddenReviews.filter((id) => id !== r.id),
+                            }));
                           },
                         },
                       },

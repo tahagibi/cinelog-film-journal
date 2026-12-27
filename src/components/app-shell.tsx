@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import { useActivity } from "@/hooks/use-activity";
 import { useNavigate } from "@tanstack/react-router";
 import { SearchButton } from "./search";
@@ -27,11 +28,7 @@ const NAV = [
 function Wordmark() {
   return (
     <Link to="/feed" className="inline-flex items-center gap-2.5 rounded-sm">
-      <span
-        aria-hidden
-        className="h-7 w-3 -skew-x-12 rounded-sm border-y-4 border-primary bg-linear-to-b from-primary/20 via-primary to-primary/20 shadow-sm"
-      />
-      <span className="font-display text-[22px] font-bold leading-none">CineLog</span>
+      <Brand />
     </Link>
   );
 }

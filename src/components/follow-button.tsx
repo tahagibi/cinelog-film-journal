@@ -1,3 +1,4 @@
+import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,10 +22,27 @@ export function FollowButton({
   const link = links.data?.find((l) => l.following_id === targetId);
   const state: FollowState = link ? (link.status === "accepted" ? "accepted" : "pending") : "none";
   const qc = useQueryClient();
+  const { prefs, update } = useLibrary();
   const change = useMutation({
-    mutationFn: () => (state === "none" ? follow(userId!, targetId) : unfollow(userId!, targetId)),
+    mutationFn: async () => {
+      const requested = { ...prefs.requested };
+      if (state === "none") {
+        const row = await follow(userId!, targetId);
+        if (row?.status === "pending") {
+          requested[targetId] = row.created_at;
+          update({ requested });
+        }
+      } else {
+        await unfollow(userId!, targetId);
+        if (requested[targetId]) {
+          delete requested[targetId];
+          update({ requested });
+        }
+      }
+    },
     onSuccess: () =>
       Promise.all([
+        qc.invalidateQueries({ queryKey: ["activity"] }),
         qc.invalidateQueries({ queryKey: ["follows"] }),
         qc.invalidateQueries({ queryKey: ["reviews"] }),
         qc.invalidateQueries({ queryKey: ["counts"] }),

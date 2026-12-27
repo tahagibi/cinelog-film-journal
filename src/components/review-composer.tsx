@@ -1,3 +1,4 @@
+import { Mentions } from "@/components/mentions";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -106,7 +107,7 @@ export function ReviewComposer({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !post.isPending && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-xl">
             {initial ? t("Edit your review of") : t("Review")} <em>{filmTitle}</em>
@@ -144,6 +145,7 @@ export function ReviewComposer({
               rows={6}
               placeholder={t("What stayed with you?")}
             />
+            <Mentions body={body} max={REVIEW_MAX} change={setBody} />
             <p className="mt-1 text-right text-xs text-muted-foreground">
               {body.length}/{REVIEW_MAX}
             </p>

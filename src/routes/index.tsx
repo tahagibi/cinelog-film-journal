@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import { useLang, LangSwitch } from "@/lib/i18n";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
@@ -63,8 +64,7 @@ function Landing() {
   return (
     <div className="grain min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center gap-2.5 px-6 py-7">
-        <span aria-hidden className="size-2.5 rounded-full bg-primary" />
-        <span className="font-display text-[22px] font-bold">CineLog</span>
+        <Brand />
         <div className="ml-auto">
           <LangSwitch />
         </div>

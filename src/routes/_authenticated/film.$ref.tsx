@@ -169,6 +169,42 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   const listed = log.data?.on_watchlist ?? false;
   const today = new Date().toLocaleDateString("sv"); // local YYYY-MM-DD
   const busy = !userId || save.isPending || (!!id && !log.isSuccess);
+  function removeWithUndo(list: boolean) {
+    if (!id || !userId || !log.data) return;
+    const original = log.data;
+    save.mutate(
+      list ? { on_watchlist: false } : { watched: false, watched_on: null, rating: null },
+      {
+        onSuccess: () =>
+          toast(
+            list
+              ? tr
+                ? "İzleme listesinden kaldırıldı"
+                : "Removed from watchlist"
+              : tr
+                ? "Arşivden kaldırıldı"
+                : "Removed from vault",
+            {
+              duration: 8000,
+              action: {
+                label: tr ? "Geri al" : "Undo",
+                onClick: () => {
+                  void saveUserFilm(
+                    userId,
+                    id,
+                    list
+                      ? { on_watchlist: true }
+                      : { watched: true, watched_on: original.watched_on, rating: original.rating },
+                  )
+                    .then(refresh)
+                    .catch(() => toast.error(t("Could not save that.")));
+                },
+              },
+            },
+          ),
+      },
+    );
+  }
   const mine = own.data?.items[0];
   const title = info?.title || f.title;
   const similar = info?.similar.length ? info.similar : (extra.data?.related ?? []);
@@ -244,13 +280,11 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               disabled={busy}
               variant={watched ? "secondary" : "default"}
               aria-pressed={watched}
-              onClick={() =>
-                save.mutate(
-                  watched
-                    ? { watched: false, watched_on: null, rating: null }
-                    : { watched: true, watched_on: today, on_watchlist: false },
-                )
-              }
+              onClick={() => {
+                if (!watched)
+                  save.mutate({ watched: true, watched_on: today, on_watchlist: false });
+                else removeWithUndo(false);
+              }}
             >
               {watched ? <Check /> : <Plus />}
               {t(watched ? "Watched" : "Mark as watched")}
@@ -259,7 +293,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               disabled={busy}
               variant="outline"
               aria-pressed={listed}
-              onClick={() => save.mutate({ on_watchlist: !listed })}
+              onClick={() => (listed ? removeWithUndo(true) : save.mutate({ on_watchlist: true }))}
             >
               {listed ? <Check /> : <Plus />}
               {t(listed ? "On watchlist" : "Add to watchlist")}
@@ -284,7 +318,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
                 type="date"
                 className="rounded-md border bg-card p-2 [color-scheme:dark]"
                 disabled={busy}
-                max={today}
+                max={id ? [...(prefs.rewatches[id] ?? []), today].sort()[0] : today}
                 value={log.data?.watched_on ?? ""}
                 onChange={(e) => {
                   const v = e.target.value;

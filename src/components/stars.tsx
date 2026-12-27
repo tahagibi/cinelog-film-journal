@@ -1,3 +1,4 @@
+import { useLang } from "@/lib/i18n";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { starsLabel } from "@/lib/format";
@@ -5,17 +6,25 @@ import { cn } from "@/lib/utils";
 
 /** Read-only star rating; half stars are drawn by clipping the gold layer. */
 export function Stars({ value, className }: { value: number; className?: string }) {
+  const tr = useLang().lang === "tr";
   const pct = Math.max(0, Math.min(5, value)) * 20;
   return (
     <span
       role="img"
-      aria-label={starsLabel(value)}
-      className={cn("relative inline-block whitespace-nowrap leading-none tracking-[0.08em]", className)}
+      aria-label={tr ? value.toLocaleString("tr") + " yıldız" : starsLabel(value)}
+      className={cn(
+        "relative inline-block whitespace-nowrap leading-none tracking-[0.08em]",
+        className,
+      )}
     >
       <span aria-hidden className="text-gold/25">
         ★★★★★
       </span>
-      <span aria-hidden className="absolute inset-y-0 left-0 overflow-hidden text-gold" style={{ width: `${pct}%` }}>
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 overflow-hidden text-gold"
+        style={{ width: `${pct}%` }}
+      >
         ★★★★★
       </span>
     </span>
@@ -33,7 +42,15 @@ type StarInputProps = {
 };
 
 /** A star rating control. Click a star to set it, click the same value again to clear; arrow keys step. */
-export function StarInput({ value, onChange, label, half = false, disabled = false, className }: StarInputProps) {
+export function StarInput({
+  value,
+  onChange,
+  label,
+  half = false,
+  disabled = false,
+  className,
+}: StarInputProps) {
+  const tr = useLang().lang === "tr";
   const [hover, setHover] = useState<number | null>(null);
   const shown = hover ?? value ?? 0;
   const step = half ? 0.5 : 1;
@@ -63,7 +80,15 @@ export function StarInput({ value, onChange, label, half = false, disabled = fal
       aria-valuemin={0}
       aria-valuemax={5}
       aria-valuenow={value ?? 0}
-      aria-valuetext={value ? starsLabel(value) : "Not rated"}
+      aria-valuetext={
+        value
+          ? tr
+            ? value.toLocaleString("tr") + " yıldız"
+            : starsLabel(value)
+          : tr
+            ? "Puan verilmedi"
+            : "Not rated"
+      }
       aria-disabled={disabled}
       onKeyDown={onKeyDown}
       onMouseLeave={() => setHover(null)}
@@ -87,7 +112,10 @@ export function StarInput({ value, onChange, label, half = false, disabled = fal
             className="relative cursor-pointer py-1.5"
           >
             <span className="text-gold/25">★</span>
-            <span className="absolute inset-y-1.5 left-0 overflow-hidden text-gold" style={{ width: `${fill}%` }}>
+            <span
+              className="absolute inset-y-1.5 left-0 overflow-hidden text-gold"
+              style={{ width: `${fill}%` }}
+            >
               ★
             </span>
           </span>

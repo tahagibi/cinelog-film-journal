@@ -11,6 +11,7 @@ export type Preferences = {
   pins: string[];
   history: string[];
   muted: string[];
+  requested: Record<string, string>;
   goals: Record<string, number>;
   rewatches: Record<string, string[]>;
   recent: FilmLite[];
@@ -31,6 +32,7 @@ const initial: Preferences = {
   pins: [],
   history: [],
   muted: [],
+  requested: {},
   goals: {},
   rewatches: {},
   recent: [],
@@ -71,13 +73,12 @@ export function useLibrary() {
       return initial;
     }
   }, [raw]);
-  function update(patch: Partial<Preferences>) {
+  function update(patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) {
     if (!userId) return false;
     try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({ ...initial, ...JSON.parse(snapshot() ?? "{}"), ...patch }),
-      );
+      const current: Preferences = { ...initial, ...JSON.parse(snapshot() ?? "{}") };
+      const changes = typeof patch === "function" ? patch(current) : patch;
+      localStorage.setItem(key, JSON.stringify({ ...current, ...changes }));
       window.dispatchEvent(new Event("journal"));
       return true;
     } catch {

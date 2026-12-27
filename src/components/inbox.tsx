@@ -7,7 +7,7 @@ import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
 import { useMe } from "@/hooks/use-me";
 import { useLang } from "@/lib/i18n";
-import { getReview } from "@/lib/api";
+import { getReview, mutedNames } from "@/lib/api";
 import { events } from "@/lib/social";
 import { Button } from "./ui/button";
 import { ReviewCard } from "./review-card";
@@ -175,6 +175,12 @@ export function Preferences() {
   const { prefs, update } = useLibrary();
   const { state, tr, send, busy } = useSocial();
   const s = state.data?.settings;
+  const { userId } = useMe();
+  const muted = useQuery({
+    queryKey: ["profile", "muted", userId, prefs.muted],
+    queryFn: () => mutedNames(prefs.muted),
+    enabled: !!userId && prefs.muted.length > 0,
+  });
   return (
     <section className="space-y-4 text-sm">
       <div className="space-y-3 rounded-xl border bg-card p-5">
@@ -208,7 +214,7 @@ export function Preferences() {
             variant="outline"
             onClick={() => update({ muted: prefs.muted.filter((x) => x !== id) })}
           >
-            {tr ? "Sesi aç" : "Unmute"} · {id.slice(0, 8)}
+            {tr ? "Sesi aç" : "Unmute"} · {muted.data?.[id] ? "@" + muted.data[id] : id.slice(0, 8)}
           </Button>
         ))}
       </div>
@@ -259,9 +265,16 @@ export function Preferences() {
             </p>
             {events.map(
               (kind, i) =>
-                ["request", "follow", "like", "comment", "reply", "mention", "helpful"].includes(
-                  kind,
-                ) && (
+                [
+                  "request",
+                  "accepted",
+                  "follow",
+                  "like",
+                  "comment",
+                  "reply",
+                  "mention",
+                  "helpful",
+                ].includes(kind) && (
                   <label className="block" key={kind}>
                     <input
                       type="checkbox"

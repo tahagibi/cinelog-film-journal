@@ -102,13 +102,32 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
     mine = userId === user;
   const { prefs } = useLibrary();
   const qc = useQueryClient();
-  const [page, setPage] = useState(1),
-    [term, setTerm] = useState(""),
-    [genre, setGenre] = useState(""),
-    [year, setYear] = useState(""),
-    [sort, setSort] = useState("recent"),
-    [score, setScore] = useState(0),
+  const viewKey = ["library-state", userId, user, watchlist];
+  const prior = qc.getQueryData<{
+    page: number;
+    term: string;
+    genre: string;
+    year: string;
+    sort: string;
+    score: number;
+  }>(viewKey);
+  const [page, setPage] = useState(prior?.page ?? 1),
+    [term, setTerm] = useState(prior?.term ?? ""),
+    [genre, setGenre] = useState(prior?.genre ?? ""),
+    [year, setYear] = useState(prior?.year ?? ""),
+    [sort, setSort] = useState(prior?.sort ?? "recent"),
+    [score, setScore] = useState(prior?.score ?? 0),
     [pending, setPending] = useState(false);
+  useEffect(() => {
+    qc.setQueryData(["library-state", userId, user, watchlist], {
+      page,
+      term,
+      genre,
+      year,
+      sort,
+      score,
+    });
+  }, [qc, userId, user, watchlist, page, term, genre, year, sort, score]);
   const top = useRef<HTMLDivElement>(null);
   const q = useQuery({
     queryKey: [watchlist ? "watchlist" : "vault", "history", userId, user],
@@ -160,9 +179,9 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
   }
   const style = "min-w-0 rounded-lg border bg-card p-2 text-sm";
   useEffect(() => {
-    if (count !== undefined && page > 1 && (page - 1) * size >= count)
+    if (q.data && page > 1 && (page - 1) * size >= count)
       setPage(Math.max(1, Math.ceil(count / size)));
-  }, [count, page]);
+  }, [count, page, q.data]);
   const pager = (
     <Pager
       page={page}

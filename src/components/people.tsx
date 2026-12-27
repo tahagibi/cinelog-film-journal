@@ -1,5 +1,6 @@
+import { together } from "@/lib/journal";
 import { More } from "./journal";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSearchTerm } from "@/hooks/use-search-term";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { ErrorNote } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
-import { searchProfiles, suggestedProfiles } from "@/lib/api";
+import { searchProfiles, suggestedProfiles, watchedHistory } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export function People({
@@ -69,6 +70,7 @@ export function People({
                   <span className="block truncate text-xs text-muted-foreground">
                     @{p.username}
                   </span>
+                  {!term && !p.is_private && userId && <SharedTaste me={userId} id={p.user_id} />}
                 </span>
               </Link>
               <FollowButton targetId={p.user_id} name={p.display_name} />
@@ -84,5 +86,27 @@ export function People({
         />
       )}
     </section>
+  );
+}
+
+function SharedTaste({ me, id }: { me: string; id: string }) {
+  const tr = useLang().lang === "tr";
+  const self = useQuery({
+    queryKey: ["vault", "history", me, me],
+    queryFn: () => watchedHistory(me),
+  });
+  const other = useQuery({
+    queryKey: ["vault", "history", me, id],
+    queryFn: () => watchedHistory(id),
+    enabled: !!self.data?.length,
+    staleTime: 180000,
+  });
+  if (!self.data?.length || !other.data?.length) return null;
+  const { shared, score } = together(self.data, other.data, []);
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {score !== null && <strong className="text-gold">{score}% · </strong>}
+      {shared} {tr ? "ortak film" : "in common"}
+    </span>
   );
 }

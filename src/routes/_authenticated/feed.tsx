@@ -100,6 +100,7 @@ function Stream() {
     enabled: !!userId,
   });
   const list = useInfiniteQuery({
+    refetchOnWindowFocus: false,
     queryKey: ["reviews", "stream", userId, explore, explore ? "" : ids.join(",")],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => reviewPage(explore ? {} : { circle: ids }, pageParam),
@@ -145,10 +146,18 @@ function Stream() {
     );
   if (explore && entries) {
     const favourites = new Set(prefs.favorites.map((f) => f.ref));
-    const similar = new Set(picks.map((f) => f.ref));
+    const similar = new Set(recs.data?.items.map((f) => f.ref));
+    const rated = new Set(history.data?.filter((e) => (e.rating ?? 0) >= 4).map((e) => e.film.ref));
+    const authors = new Map<string, number>();
+    for (const r of entries)
+      if (r.likedByMe || prefs.saved.includes(r.id))
+        authors.set(r.userId, (authors.get(r.userId) ?? 0) + 1);
+
     const affinity = (r: (typeof entries)[number]) =>
       Number(favourites.has(r.filmId)) * 4 +
       Number(similar.has(r.filmId)) * 3 +
+      Number(rated.has(r.filmId)) * 2 +
+      Math.min(3, authors.get(r.userId) ?? 0) +
       Number(ids.includes(r.userId)) +
       Number(prefs.saved.includes(r.id));
     for (let i = 0; i < entries.length; i += 30) {
@@ -265,6 +274,10 @@ function Stream() {
                     "Follow people to see their reviews here. Explore shows what everyone is posting.",
                   )}
             </EmptyState>
+          ) : !entries?.length && !list.hasNextPage && !explore ? (
+            <EmptyState
+              title={lang === "tr" ? "Gösterilecek inceleme kalmadı" : "No more visible reviews"}
+            />
           ) : (
             entries?.map((r) => <ReviewCard key={r.id} review={r} />)
           )}

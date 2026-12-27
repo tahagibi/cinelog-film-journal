@@ -208,7 +208,13 @@ export function Collections() {
                         action: {
                           label: tr ? "Geri al" : "Undo",
                           onClick: () => {
-                            update({ lists: prefs.lists });
+                            update((current) => ({
+                              lists: current.lists.map((item) =>
+                                item.name !== l.name || item.films.some((old) => old.ref === f.ref)
+                                  ? item
+                                  : { ...item, films: [...item.films, f] },
+                              ),
+                            }));
                           },
                         },
                       });

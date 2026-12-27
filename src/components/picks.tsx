@@ -80,8 +80,8 @@ export function PickOptions({ film }: { film: FilmLite & { reason?: string | nul
   const reason = film.reason;
   const why = !reason
     ? tr
-      ? "Gündemdeki filmlerden"
-      : "Trending now"
+      ? "Genel film seçkisi"
+      : "General selection"
     : !tr
       ? reason
       : reason.startsWith("Directed by ")
@@ -101,7 +101,9 @@ export function PickOptions({ film }: { film: FilmLite & { reason?: string | nul
               action: {
                 label: tr ? "Geri al" : "Undo",
                 onClick: () => {
-                  update({ dismissed: prefs.dismissed });
+                  update((current) => ({
+                    dismissed: current.dismissed.filter((id) => id !== film.ref),
+                  }));
                 },
               },
             });

@@ -1,0 +1,63 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { replyLink } from "@/lib/threads";
+import { activity } from "@/lib/activity";
+const source = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: source } }));
+const created_at = "2026-12-27T13:40:26Z",
+  user_id = "other",
+  review_id = "review";
+const parent = "12345678-1234-1234-1234-123456789012";
+const actor = { user_id, display_name: "Mehmet", username: "mehmet" };
+function sequence(...results: unknown[][]) {
+  for (const data of results) {
+    const chain: Record<string, unknown> = { data, error: null };
+    for (const key of ["select", "eq", "neq", "ilike", "like", "order", "limit", "in"])
+      chain[key] = () => chain;
+    source.mockReturnValueOnce(chain);
+  }
+}
+describe("Existing review activity", () => {
+  beforeEach(() => source.mockReset());
+  it("combines reactions, recognizes own thread replies and skips other members' threads", async () => {
+    const event = { created_at, user_id, review_id };
+    const reply = { ...event, id: "child", body: replyLink(parent) + "hello" };
+    sequence(
+      [{ follower_id: user_id, status: "pending", created_at }],
+      [event],
+      [event],
+      [reply],
+      [{ id: parent, review_id }],
+      [],
+      [],
+      [reply, { ...reply, id: "wrong", review_id: "another" }],
+      [actor],
+    );
+    const items = await activity("me", "john", {});
+    expect(items.map((i) => i.kind).sort()).toEqual(["helpful", "like", "reply", "request"]);
+    expect(items.filter((i) => i.review)).toHaveLength(3);
+  });
+  it("matches complete handles, omits email fragments and does not infer acceptance from a public follow", async () => {
+    const row = { created_at, user_id };
+    sequence(
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        { ...row, id: "a", body: "hi @JOHN" },
+        { ...row, id: "b", body: "@john2" },
+        { ...row, id: "c", body: "test@john.org" },
+      ],
+      [],
+      [{ following_id: user_id, created_at }],
+      [actor],
+    );
+    const items = await activity("me", "john", { other: "older" });
+    expect(items.map((i) => i.review)).toEqual(["a"]);
+  });
+  it("shows acceptance for a matching outgoing private request", async () => {
+    sequence([], [], [], [], [], [], [], [{ following_id: user_id, created_at }], [actor]);
+    expect((await activity("me", "john", { other: created_at }))[0]?.kind).toBe("accepted");
+  });
+});

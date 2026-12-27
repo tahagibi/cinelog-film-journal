@@ -1,16 +1,16 @@
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd } from "./picks";
 import { Posts } from "./posts";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Search } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useSearchTerm } from "@/hooks/use-search-term";
 import { searchArtists, searchFilms } from "@/lib/films.functions";
-import { popularFilms, reviewPage } from "@/lib/api";
+import { popularFilms, reviewPage, sharedCatalogue } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { closeMatch } from "@/lib/journal";
 import { filterFilms } from "@/lib/discovery";
@@ -28,6 +28,8 @@ import { ErrorNote } from "./states";
 export function SearchButton({ compact = false }: { compact?: boolean }) {
   const tr = useLang().lang === "tr";
   const [open, setOpen] = useState(false);
+  const href = useRouterState({ select: (s) => s.location.href });
+  useEffect(() => setOpen(false), [href]);
   const title = tr ? "CineLog’da ara" : "Search CineLog";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -84,7 +86,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       });
   }
   function select(term: string) {
-    setTab(0);
+    setTab(term.startsWith("#") ? 4 : 0);
     setValue(term);
     remember(term);
   }
@@ -95,7 +97,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         onSubmit={(e) => {
           e.preventDefault();
           remember(value);
-          setTab(0);
+          setTab(value.startsWith("#") ? 4 : 0);
         }}
       >
         <Input
@@ -246,6 +248,19 @@ function Results({
     year,
     score,
   ).filter((f) => !seen.has(f.ref));
+  const catalogue = useQuery({
+    queryKey: ["search", "catalogue", userId],
+    queryFn: sharedCatalogue,
+    enabled: (!tab || tab >= 6) && (persons.isError || persons.data?.pages[0] === null),
+    staleTime: 300000,
+  });
+  const localPeople = new Map<string, NonNullable<typeof catalogue.data>>();
+  if (persons.isError || persons.data?.pages[0] === null)
+    for (const film of catalogue.data ?? []) {
+      const names = [...(tab === 7 ? [] : film.cast), ...(tab === 6 ? [] : film.directors)];
+      for (const name of new Set(names))
+        if (closeMatch(name, term)) localPeople.set(name, [...(localPeople.get(name) ?? []), film]);
+    }
   const people =
     persons.data?.pages
       .flatMap((p) => p?.items ?? [])
@@ -356,15 +371,16 @@ function Results({
               />
             ))}
           </div>
+          {[...localPeople].slice(0, tab ? undefined : 4).map(([name, items]) => (
+            <Shelf title={name} key={name} items={items} />
+          ))}
           {tab > 0 &&
+            !localPeople.size &&
+            !catalogue.isFetching &&
             !people.length &&
             persons.isSuccess &&
-            (persons.data.pages[0]
-              ? none
-              : tr
-                ? "Kişi araması için TMDB gerekli."
-                : "People credits require TMDB.")}
-          {more(persons)}
+            none}
+          {!localPeople.size && more(persons)}
         </>
       )}
       {(!tab || tab === 5) && (

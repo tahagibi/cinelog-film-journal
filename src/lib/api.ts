@@ -110,21 +110,29 @@ export async function profileCounts(userId: string) {
 export type FollowState = "none" | "pending" | "accepted";
 
 export async function myFollowLinks(me: string) {
-  const { data, error } = await supabase
-    .from("follows")
-    .select("following_id, status")
-    .eq("follower_id", me)
-    .limit(1000);
-  fail(error, "Could not load who you follow.");
-  return data ?? [];
+  const links: { following_id: string; status: string }[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await supabase
+      .from("follows")
+      .select("following_id,status")
+      .eq("follower_id", me)
+      .order("following_id")
+      .range(start, start + 499);
+    if (error) throw new Error("Could not load who you follow.");
+    links.push(...data);
+    if (data.length < 500) return links;
+  }
 }
 
 export async function follow(me: string, target: string) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("follows")
-    .insert({ follower_id: me, following_id: target });
+    .insert({ follower_id: me, following_id: target })
+    .select("status,created_at")
+    .single();
   if (error?.code === "23505") return;
   fail(error, "Could not follow.");
+  return data;
 }
 
 export async function unfollow(me: string, target: string) {
@@ -598,4 +606,13 @@ export async function weeklyFilms() {
     if (data.length < 500) break;
   }
   return weeklyGrowth(entries, now);
+}
+
+export async function mutedNames(ids: string[]) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("user_id,username")
+    .in("user_id", ids);
+  if (error) throw new Error("Could not load profiles.");
+  return Object.fromEntries(data.map((p) => [p.user_id, p.username]));
 }

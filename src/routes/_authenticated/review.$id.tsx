@@ -1,3 +1,5 @@
+import { CardText } from "@/components/card-interactions";
+import { Mentions } from "@/components/mentions";
 import { threadRows, replyLink } from "@/lib/threads";
 import { useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -167,6 +169,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
           disabled={post.isPending}
           onChange={(e) => setBody(e.target.value)}
         />
+        <Mentions body={body} max={max} change={setBody} />
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground">
             {body.length}/{max}
@@ -252,9 +255,12 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   </Button>
                 )}
               </div>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">
-                {c.body}
-              </p>
+              <CardText
+                body={c.body}
+                full
+                tr={lang === "tr"}
+                className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]"
+              />
             </li>
           ))}
           {comments.hasNextPage && (

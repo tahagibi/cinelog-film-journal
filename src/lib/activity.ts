@@ -4,8 +4,8 @@ import { parseReply } from "./threads";
 
 type EventRow = Omit<Notification, "read" | "actor"> & { user: string };
 // Read only activity the signed-in member can see. No changes to database policies.
-export async function activity(me: string, username: string) {
-  const [incoming, likes, ratings, comments, own, mentions] = await Promise.all([
+export async function activity(me: string, username: string, requested: Record<string, string>) {
+  const [incoming, likes, ratings, comments, own, mentions, tags] = await Promise.all([
     supabase
       .from("follows")
       .select("follower_id,status,created_at")
@@ -46,8 +46,15 @@ export async function activity(me: string, username: string) {
       .ilike("body", "%@" + username.replaceAll("_", "\\_") + "%")
       .order("created_at", { ascending: false })
       .limit(60),
+    supabase
+      .from("review_comments")
+      .select("id,user_id,body,review_id,created_at")
+      .neq("user_id", me)
+      .ilike("body", "%@" + username.replaceAll("_", "\\_") + "%")
+      .order("created_at", { ascending: false })
+      .limit(60),
   ]);
-  for (const r of [incoming, likes, ratings, comments, own, mentions])
+  for (const r of [incoming, likes, ratings, comments, own, mentions, tags])
     if (r.error) throw new Error("Activity unavailable");
   const rows = new Map<string, EventRow>();
   function add(
@@ -75,10 +82,18 @@ export async function activity(me: string, username: string) {
   for (const r of mentions.data ?? [])
     if (
       r.body
-        .match(/@[a-z0-9_]+/gi)
+        .match(/(?<![\p{L}\p{N}_])@[a-z0-9_]+/giu)
         ?.some((tag) => tag.toLowerCase() === "@" + username.toLowerCase())
     )
       add("mention", r.user_id, r.created_at, r.id, r.id);
+  for (const c of tags.data ?? [])
+    if (
+      c.body
+        .match(/(?<![\p{L}\p{N}_])@[a-z0-9_]+/giu)
+        ?.some((tag) => tag.toLowerCase() === "@" + username.toLowerCase()) &&
+      !comments.data?.some((other) => other.id === c.id)
+    )
+      add("mention", c.user_id, c.created_at, c.review_id, c.id);
   const parents = new Map(own.data?.map((c) => [c.id, c.review_id]));
   const ids = [...new Set(parents.values())];
   const replies = ids.length
@@ -98,6 +113,18 @@ export async function activity(me: string, username: string) {
     const reply = !!parent && parents.get(parent) === c.review_id;
     if (reply || mine.has(c.id))
       add(reply ? "reply" : "comment", c.user_id, c.created_at, c.review_id, c.id);
+  }
+  if (Object.keys(requested).length) {
+    const accepted = await supabase
+      .from("follows")
+      .select("following_id,created_at")
+      .eq("follower_id", me)
+      .eq("status", "accepted")
+      .order("created_at", { ascending: false })
+      .limit(300);
+    for (const f of accepted.data ?? [])
+      if (requested[f.following_id] === f.created_at)
+        add("accepted", f.following_id, f.created_at, null, f.following_id);
   }
   const recent = [...rows.values()]
     .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))

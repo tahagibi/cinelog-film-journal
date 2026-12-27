@@ -171,3 +171,17 @@
 }
 .card-like { animation: card-like 400ms ease-out both; }
 .card-unlike { animation: card-unlike 400ms ease-in both; }
+
+@keyframes page-appear {
+  from { opacity: .75; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.less-motion) main#main > div:first-child {
+    animation: page-appear 180ms ease-out;
+  }
+}
+@media (max-width: 480px) {
+  main#main { overflow-wrap: anywhere; }
+  main#main :is(input, select, textarea) { font-size: 1rem; max-width: 100%; }
+}

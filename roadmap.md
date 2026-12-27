@@ -1,17 +1,35 @@
-# CineLog roadmap
+# CineLog geliştirme durumu
 
-Done
-- Lovable Cloud database: profiles, shared film catalogue, vault/watchlist, private notes, follows (with requests for private profiles), reviews, likes, helpful ratings, comments, feed view, stats and suggestion functions, access rules
-- Sign-in set up (Lovable Auth: email code, Google, Lovable) — not yet wired into pages
-- Midnight Premiere tokens and fonts tokens in src/styles.css (Google Fonts link in __root still to add)
-- Sample catalogue (10 made-up films with generated posters) and 4 sample members with reviews
-- Rule-based recommendation and trending logic with tests; TMDB server helper; film search/ensure/recommendation server functions; browser data layer (src/lib/api.ts)
+27 Aralık 2026 · Ana referans, kullanıcının onayladığı 25 bölümlük CineLog planıdır. Film oynatma ve açık tema kapsam dışındadır. Sol menü ikonlarını koru.
 
-Open (waits on credits)
-- __root: session loading, AuthSessionProvider, fonts, app shell (sidebar, mobile nav), Toaster, head metadata, favicon link
-- Landing page with Sign in / Create account, sign-in error state
-- Screens: feed (For you tonight, From your circle, right rail), Explore tab, vault, watchlist, discover/search, film detail, review composer, review page with comments, profile + edit + privacy, follow requests, stats
-- Sign-in hook that creates the profile on first sign-in (client fallback exists in api.ts)
-- Index on film_notes(film_id)
-- Compare home feed with the mockup at 1280x832; responsive and accessibility pass
-- Ask for TMDB_API_KEY through the secrets form (waits on the user)
+## Mevcut hesap altyapısıyla çalışan bölümler
+
+- Oturum açma, korumalı ekranlar, İngilizce ve Türkçe dil seçimi, koyu tema, mobil navigasyon, dar menü, hesap menüsü, arama ve gönderi kısayolları.
+- Takip, gizli profil, istek onaylama ve reddetme, kendi takipçi ve takip edilen listelerinde arama. Fotoğraf seçimi mevcut profil alanına küçük bir JPEG kaydeder.
+- Film incelemeleri, puan, spoiler, özel not, yorum, yanıt, beğeni, faydalılık ve bağlantı paylaşımı. Yeni yanıtlar aynı incelemedeki üst yoruma metin bağlantısı taşır.
+- Arşiv ve izleme listesinde 30 film, arama, yıl, tür, minimum puan, sıralama ve kaldırmayı geri alma. Filtreler tüm erişilebilir kayıtları tarar. Büyük arşivlerde istemci maliyetini ölç.
+- Keşfet, film ve kullanıcı arama, kullanıcı adı tamamlama, tıklanabilir etiketler, benzer zevkler, haftalık yükselen filmler, arkadaş incelemeleri, öneri gerekçeleri ve hızlı liste işlemleri.
+- Mevcut takip ve inceleme tablolarından türetilen son etkinlikler. En fazla 80 olay gösterilir. Uygulama açıkken bildirimler yaklaşık 90 saniyede, akış kontrolü 60 saniyede yenilenir. Eski veya silinmiş olaylar kaybolabilir. İstek kabulü, bu tarayıcıda kaydedilen istekle eşleşmeye dayanır. Tarih, isteğin gönderildiği tarihtir.
+- TMDB verisi mevcut olduğunda özgün ad, Türkiye sınıflandırması, fragman, ekip, benzer yapımlar, seri ve izleme platformları. Katalog modunda oyuncu ve yönetmen eşleşmeleri sınırlıdır.
+
+## Bu tarayıcıda saklananlar
+
+- Kapak, kişisel film listeleri, dört favori, en fazla üç sabit, kaydedilenler, son görüntülenenler, arama geçmişi, sessize alınan hesaplar ve gizlenen öneriler.
+- Tekrar izleme tarihleri, takvim ve yıllık hedef. İlk izleme veritabanındadır. Ek tarihler takvim, hedef ve Wrapped toplamlarına dahildir.
+- Bildirim tercihleri, okundu bilgisi ve erişilebilirlik ayarları. Gönderi metni taslağı yalnızca ilgili sekmede saklanır.
+- Tarayıcı verileri silinirse bu bilgiler kaybolur. Ortak cihazlarda yerel veriler için hesap değiştirme ve çıkış senaryolarını test et.
+
+## Lovable gerekiyor
+
+1. Lovable Cloud üzerinden şema ve erişim kuralları. Ayrıntılar için [LOVABLE_SOCIAL.md](./LOVABLE_SOCIAL.md) ve [istemci sözleşmesi](./src/lib/social.ts). Mevcut yorum bağlantılarını doğrulayarak parent_id alanına taşı. Silinen üst yorumların yanıtlarını koru. Beğeni sahiplerini gizlerken toplam sayıları koru. Diğer profillerin takip listelerinin görünürlüğünü uygula.
+2. Bağımsız metin ve fotoğraf gönderileri, repost, alıntı, anket, yanıt izinleri, gönderi düzenleme ve silme, medya, etiket ve film bağlantıları. İstemcide bazı denetimler yalnızca hizmet hazırsa gösterilir. Anket ve izinler için sözleşme genişletilmeli.
+3. Hesaplar arası kalıcı listeler, herkese açık listeler ve arama, favori ve sabitlerin profil sahipliği, kapak depolama, yerel verileri onaylı taşıma. Arama popülerliği için kişisel arama geçmişini yayımlamadan toplu istatistik üret.
+4. Kalıcı bildirim olayları, gerçek zamanlı sayaçlar, tercih senkronizasyonu, kullanıcı engelleme, gizli şikâyet kanalı, moderasyon ve etkileşim izinleri.
+5. DM, istekler, gruplar, üyelik, mesaj tepkileri, görüldü, film paylaşımı, ortak izleme listeleri ve üç öneri modu. Sunucuda oy tekilliği, son tarih ve kazananı doğrula.
+6. Yönetilen hesap ekranında dondurma ve silme olanaklarını doğrula. Film notları için film_id indeks ihtiyacını değerlendir. Canlı TMDB erişimini proje sırlarından doğrula.
+
+## Yayın öncesi kalan kontroller
+
+- İki gerçek hesapta gizlilik, bildirimler, takip istekleri, yorum ve geri alma akışlarını doğrula. Otomatik testler gerçek hesap doğrulamasının yerini tutmaz.
+- Masaüstünde 1280×832, mobilde 320–430 piksel ve tablette taşma, fontlar, dokunma, gezinme ve kaydırma konumlarını görsel olarak denetle. Türkçe ve İngilizce metinleri son kez kontrol et.
+- İşletmeci ve veri işleme ayrıntılarına göre kullanım koşulları ile gizlilik politikasını onaylat. Mevcut yardım sayfası uygulama davranışını açıklar.
