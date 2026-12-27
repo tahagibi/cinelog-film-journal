@@ -6,6 +6,7 @@ import { SignOutControl } from "@/components/auth-controls";
 import { MemberAvatar } from "@/components/member-avatar";
 import { useMe } from "@/hooks/use-me";
 import { pendingRequests } from "@/lib/api";
+import { LangSwitch, useLang } from "@/lib/i18n";
 
 const NAV = [
   { to: "/feed", label: "Feed", icon: Newspaper },
@@ -36,6 +37,7 @@ function Wordmark() {
 export function AppShell() {
   const { user, profile, profileError } = useMe();
   const requests = usePendingRequests();
+  const { t } = useLang();
   const pending = requests.data?.length ?? 0;
   const name = profile?.display_name ?? user?.name ?? user?.email ?? "Member";
   const avatar = profile?.avatar_url ?? user?.image ?? null;
@@ -63,7 +65,7 @@ export function AppShell() {
                   "!border-primary bg-linear-to-r from-primary/25 to-primary/5 font-medium !text-foreground",
               }}
             >
-              {item.label}
+              {t(item.label)}
               {item.to === "/profile" && pending > 0 ? (
                 <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
                   {pending}
@@ -74,6 +76,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="mt-auto space-y-3 border-t border-border pt-4">
+          <LangSwitch />
           <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-md">
             <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
             <span className="min-w-0 truncate text-sm font-medium">{name}</span>
@@ -95,6 +98,7 @@ export function AppShell() {
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur-sm lg:hidden">
         <Wordmark />
         <div className="flex items-center gap-1">
+          <LangSwitch />
           <Link
             to="/settings"
             aria-label="Settings"
@@ -136,7 +140,7 @@ export function AppShell() {
             activeProps={{ className: "!text-foreground font-medium [&_svg]:text-primary" }}
           >
             <item.icon className="size-5" aria-hidden />
-            {item.label}
+            {t(item.label)}
             {item.to === "/profile" && pending > 0 ? (
               <span className="absolute right-[26%] top-2 size-2 rounded-full bg-primary">
                 <span className="sr-only">{pending} follow requests</span>

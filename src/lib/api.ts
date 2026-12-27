@@ -293,7 +293,7 @@ export async function saveReview(
     watched: true,
     rating: input.rating,
     on_watchlist: false,
-    watched_on: existing?.watched_on ?? new Date().toISOString().slice(0, 10),
+    watched_on: existing?.watched_on ?? new Date().toLocaleDateString("sv"),
   });
   return data!.id;
 }
@@ -305,7 +305,7 @@ export async function deleteReview(id: string) {
 
 export async function setLike(me: string, reviewId: string, liked: boolean) {
   const { error } = liked
-    ? await supabase.from("review_likes").upsert({ review_id: reviewId, user_id: me })
+    ? await supabase.from("review_likes").upsert({ review_id: reviewId, user_id: me }, { onConflict: "review_id,user_id", ignoreDuplicates: true })
     : await supabase.from("review_likes").delete().eq("review_id", reviewId).eq("user_id", me);
   fail(error, "Could not update your like.");
 }
