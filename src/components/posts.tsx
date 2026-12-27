@@ -1,3 +1,4 @@
+import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -325,7 +326,17 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
   const saved = "post:" + post.id;
   const pinned = prefs.pins.includes(saved);
   return (
-    <article className="space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]">
+    <InteractiveCard
+      open={embedded || comments ? null : () => setComments(true)}
+      liked={post.liked}
+      reduced={prefs.motion}
+      toggle={
+        embedded || busy || !userId || (post.spoiler && !reveal)
+          ? null
+          : () => send("like", { post: post.id, liked: !post.liked })
+      }
+      className="space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]"
+    >
       <Link
         className="flex items-center gap-2 text-sm"
         to="/u/$username"
@@ -344,7 +355,13 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
         </Button>
       ) : (
         <>
-          <p className="whitespace-pre-wrap">{post.body}</p>
+          <CardText
+            key={post.body}
+            body={post.body}
+            tr={tr}
+            full={comments}
+            className="whitespace-pre-wrap"
+          />
           {post.photo && (
             <img
               className="max-h-[32rem] rounded-lg object-contain"
@@ -408,7 +425,7 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
             )}
           </div>
           {comments && (
-            <div className="space-y-2">
+            <div data-card-control className="space-y-2">
               {post.replies.map((c) => (
                 <div key={c.id} className={c.parent ? "ml-5 border-l pl-3" : ""}>
                   <strong>{c.author.name}</strong> {c.body}
@@ -445,7 +462,7 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
           )}
         </>
       )}
-    </article>
+    </InteractiveCard>
   );
 }
 export function Posts({ filter }: { filter: Record<string, string> }) {

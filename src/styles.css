@@ -158,3 +158,16 @@
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+@keyframes card-like {
+  0% { opacity: 0; transform: scale(.35); }
+  38% { opacity: 1; transform: scale(1.2); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+@keyframes card-unlike {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.2); }
+}
+.card-like { animation: card-like 400ms ease-out both; }
+.card-unlike { animation: card-unlike 400ms ease-in both; }

@@ -1,9 +1,10 @@
+import { InteractiveCard, CardText } from "./card-interactions";
 import { useLibrary } from "@/hooks/use-library";
 import { Repost } from "./posts";
 import { Button } from "./ui/button";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Heart, Bookmark, MessageCircle, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import type { ReviewItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function ReviewCard({ review, full = false }: { review: ReviewItem; full?: boolean }) {
+  const navigate = useNavigate();
   const { t, lang } = useLang();
   const { userId } = useMe();
   const qc = useQueryClient();
@@ -46,7 +48,13 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
   const hidden = review.containsSpoilers && !revealed;
 
   return (
-    <article className="flex gap-4 rounded-[14px] border border-border bg-card p-4 sm:gap-5 sm:p-5">
+    <InteractiveCard
+      open={full ? null : () => void navigate({ to: "/review/$id", params: { id: review.id } })}
+      liked={liked}
+      reduced={prefs.motion}
+      toggle={hidden || !userId || like.isPending ? null : () => like.mutate(!liked)}
+      className="flex gap-4 rounded-[14px] border border-border bg-card p-4 sm:gap-5 sm:p-5"
+    >
       <Link
         to="/film/$ref"
         params={{ ref: review.filmId }}
@@ -93,22 +101,15 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           ) : null}
           <Stars value={review.rating} className="text-[13px]" />
         </div>
-        <div
-          className="relative mt-2"
-          onDoubleClick={() => {
-            if (!hidden && !liked && userId && !like.isPending) like.mutate(true);
-          }}
-        >
-          <p
-            className={cn(
-              "[overflow-wrap:anywhere] whitespace-pre-line text-base leading-6 text-soft",
-              !full && "line-clamp-5",
-              hidden && "select-none blur-[6px]",
-            )}
-            aria-hidden={hidden}
-          >
-            {review.body}
-          </p>
+        <div className="relative mt-2">
+          <CardText
+            key={review.body}
+            body={review.body}
+            tr={tr}
+            full={full}
+            hidden={hidden}
+            className="[overflow-wrap:anywhere] whitespace-pre-line text-base leading-6 text-soft"
+          />
           {hidden ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <button
@@ -198,15 +199,6 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           )}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
-          {!full && (
-            <Link
-              className="mr-auto text-xs hover:underline"
-              to="/review/$id"
-              params={{ id: review.id }}
-            >
-              {tr ? "Devamını oku" : "Read more"}
-            </Link>
-          )}
           <Repost target={{ review: review.id }} />
           <Button
             size="sm"
@@ -259,6 +251,6 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           )}
         </div>
       </div>
-    </article>
+    </InteractiveCard>
   );
 }
