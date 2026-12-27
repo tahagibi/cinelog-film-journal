@@ -1,0 +1,126 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { StarInput } from "@/components/stars";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { useMe } from "@/hooks/use-me";
+import { saveReview } from "@/lib/api";
+
+export const REVIEW_MAX = 2000;
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  filmTitle: string;
+  /** Resolves the catalogue id, adding the film to the catalogue first when needed. */
+  getFilmId: () => Promise<string>;
+  initial?: { rating: number; body: string; containsSpoilers: boolean } | null;
+  defaultRating?: number | null;
+  onPosted?: (reviewId: string) => void;
+};
+
+export function ReviewComposer({ open, onOpenChange, filmTitle, getFilmId, initial, defaultRating, onPosted }: Props) {
+  const { userId } = useMe();
+  const qc = useQueryClient();
+  const [rating, setRating] = useState<number | null>(null);
+  const [body, setBody] = useState("");
+  const [spoilers, setSpoilers] = useState(false);
+  const [tried, setTried] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setRating(initial?.rating ?? defaultRating ?? null);
+    setBody(initial?.body ?? "");
+    setSpoilers(initial?.containsSpoilers ?? false);
+    setTried(false);
+    // Only when the dialog opens: typing must not be reset by a background refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const text = body.trim();
+  const problem = !rating ? "Choose a star rating." : !text ? "Write a few words about the film." : null;
+
+  const post = useMutation({
+    mutationFn: async () => {
+      const filmId = await getFilmId();
+      return saveReview(userId!, filmId, { rating: rating!, body: text, contains_spoilers: spoilers });
+    },
+    onSuccess: async (id) => {
+      await Promise.all(
+        ["reviews", "vault", "watchlist", "stats", "recs", "user-film", "films-of"].map((k) =>
+          qc.invalidateQueries({ queryKey: [k] }),
+        ),
+      );
+      toast.success(initial ? "Review updated" : "Review posted");
+      onOpenChange(false);
+      onPosted?.(id);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !post.isPending && onOpenChange(o)}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="font-display text-xl">
+            {initial ? "Edit your review of" : "Review"} <em>{filmTitle}</em>
+          </DialogTitle>
+          <DialogDescription>Posting logs the film as watched with this rating.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTried(true);
+            if (!problem && userId) post.mutate();
+          }}
+        >
+          <div>
+            <Label className="mb-1 block">Your rating</Label>
+            <StarInput value={rating} onChange={setRating} half label="Your rating" className="text-4xl" />
+          </div>
+          <div>
+            <Label htmlFor="review-body" className="mb-2 block">
+              Your review
+            </Label>
+            <Textarea
+              id="review-body"
+              value={body}
+              onChange={(e) => setBody(e.target.value.slice(0, REVIEW_MAX))}
+              rows={6}
+              placeholder="What stayed with you?"
+            />
+            <p className="mt-1 text-right text-xs text-muted-foreground">
+              {body.length}/{REVIEW_MAX}
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
+            <Label htmlFor="review-spoilers" className="leading-snug">
+              Contains spoilers
+              <span className="block text-xs font-normal text-muted-foreground">Readers see it blurred until they choose to reveal it.</span>
+            </Label>
+            <Switch id="review-spoilers" checked={spoilers} onCheckedChange={setSpoilers} />
+          </div>
+          {tried && problem ? (
+            <p role="alert" className="text-sm text-destructive">
+              {problem}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={post.isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={post.isPending}>
+              {post.isPending ? "Posting…" : initial ? "Save review" : "Post review"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
