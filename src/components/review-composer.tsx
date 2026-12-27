@@ -1,7 +1,8 @@
+import { EmojiPicker } from "@/components/emoji-picker";
 import { Mentions } from "@/components/mentions";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { StarInput } from "@/components/stars";
@@ -48,6 +49,7 @@ export function ReviewComposer({
   const { userId } = useMe();
   const qc = useQueryClient();
   const [rating, setRating] = useState<number | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState("");
   const [spoilers, setSpoilers] = useState(false);
   const [tried, setTried] = useState(false);
@@ -140,15 +142,24 @@ export function ReviewComposer({
             </Label>
             <Textarea
               id="review-body"
+              ref={editor}
+              maxLength={REVIEW_MAX}
               value={body}
               onChange={(e) => setBody(e.target.value.slice(0, REVIEW_MAX))}
               rows={6}
               placeholder={t("What stayed with you?")}
             />
             <Mentions body={body} max={REVIEW_MAX} change={setBody} />
-            <p className="mt-1 text-right text-xs text-muted-foreground">
+            <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+              <EmojiPicker
+                editor={editor}
+                body={body}
+                max={REVIEW_MAX}
+                change={setBody}
+                disabled={post.isPending}
+              />
               {body.length}/{REVIEW_MAX}
-            </p>
+            </div>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
             <Label htmlFor="review-spoilers" className="leading-snug">

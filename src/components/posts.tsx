@@ -1,10 +1,11 @@
+import { EmojiPicker } from "@/components/emoji-picker";
 import { RepostButton } from "./reposts";
 import { readText, writeText, type TextAction } from "@/lib/text-posts.functions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -173,6 +174,7 @@ function DraftComposer({
   const writer = useTextWriter(tr);
   const plain = !target && state.error?.message === "unavailable";
   const busy = sending || writer.isPending;
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [photo, setPhoto] = useState("");
   const [draft, setDraft] = useState(() => {
     try {
@@ -214,6 +216,7 @@ function DraftComposer({
           <MemberAvatar name={profile.display_name} src={profile.avatar_url} className="size-10" />
         )}
         <Textarea
+          ref={editor}
           rows={body ? 4 : 2}
           disabled={busy}
           className="min-h-12 resize-y border-none bg-transparent md:text-base shadow-none focus:min-h-28 transition-[min-height]"
@@ -257,54 +260,13 @@ function DraftComposer({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!target && !photo && <FilmPicker pick={setFilm} />}
-        <Dialog>
-          <DialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              aria-label={tr ? "Emoji ekle" : "Insert emoji"}
-            >
-              ☺
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-xs" aria-describedby={undefined}>
-            <DialogTitle>Emoji</DialogTitle>
-            <div className="grid grid-cols-5 gap-1">
-              {[
-                "🎬",
-                "🍿",
-                "🎥",
-                "🎞️",
-                "⭐",
-                "❤️",
-                "👏",
-                "🔥",
-                "💯",
-                "🤯",
-                "😂",
-                "😍",
-                "😭",
-                "😱",
-                "🤔",
-                "🏆",
-                "🎭",
-                "💔",
-                "👀",
-                "👍",
-              ].map((emoji) => (
-                <button
-                  className="rounded p-2 text-xl hover:bg-accent"
-                  key={emoji}
-                  disabled={body.length + emoji.length > 500}
-                  onClick={() => edit({ ...draft, body: body + emoji })}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </DialogContent>
-        </Dialog>
+        <EmojiPicker
+          editor={editor}
+          body={body}
+          max={500}
+          disabled={busy}
+          change={(value) => edit({ ...draft, body: value })}
+        />
         {state.data && <Photo onChange={setPhoto} />}
         <label className="flex items-center gap-1 text-xs">
           <input
@@ -409,6 +371,7 @@ export function Repost({ target }: { target: { original?: string; review?: strin
 }
 export function PostCard({ post, embedded = false }: { post: Post; embedded?: boolean }) {
   const { send: rpc, tr, busy: sending, userId } = useSocial();
+  const commentEditor = useRef<HTMLInputElement>(null);
   const plain = post.id.includes("_");
   const writer = useTextWriter(tr);
   const busy = sending || writer.isPending;
@@ -590,10 +553,18 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
                 }}
               >
                 <Input
+                  ref={commentEditor}
                   maxLength={2000}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   placeholder={tr ? "Yorum yaz" : "Comment"}
+                />
+                <EmojiPicker
+                  editor={commentEditor}
+                  body={body}
+                  max={2000}
+                  change={setBody}
+                  disabled={busy}
                 />
                 <Button disabled={busy || !body.trim()}>{tr ? "Gönder" : "Send"}</Button>
               </form>

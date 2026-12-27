@@ -106,3 +106,34 @@ it("publishes text without a film and clears the draft on success", async () => 
   expect(view.field.value).toBe("");
   view.unmount();
 });
+it("inserts an emoji at the cursor and restores focus without posting", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  sessionStorage.setItem("cinelog-compose:a:home", JSON.stringify({ body: "Film harika" }));
+  const view = show();
+  view.field.focus();
+  view.field.setSelectionRange(5, 5);
+  await act(async () =>
+    view.container.querySelector<HTMLButtonElement>('[aria-label="Emoji ekle"]')!.click(),
+  );
+  const emoji = Array.from(document.querySelectorAll("button")).find(
+    (b) => b.textContent === "🎬",
+  )!;
+  await act(async () => {
+    emoji.click();
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(view.field.value).toBe("Film 🎬harika");
+  expect(document.activeElement).toBe(view.field);
+  expect(view.field.selectionStart).toBe(7);
+  view.unmount();
+});

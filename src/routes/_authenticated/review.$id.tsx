@@ -1,3 +1,4 @@
+import { EmojiPicker } from "@/components/emoji-picker";
 import { CardText } from "@/components/card-interactions";
 import { Mentions } from "@/components/mentions";
 import { threadRows, replyLink } from "@/lib/threads";
@@ -171,7 +172,14 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
         />
         <Mentions body={body} max={max} change={setBody} />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">
+          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+            <EmojiPicker
+              editor={editor}
+              body={body}
+              max={max}
+              change={setBody}
+              disabled={post.isPending}
+            />
             {body.length}/{max}
           </span>
           <Button disabled={!valid}>
