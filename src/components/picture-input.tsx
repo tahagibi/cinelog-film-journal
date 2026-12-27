@@ -1,4 +1,4 @@
-import { centered, frame, coverCrop } from "@/lib/cover-crop";
+import { centered, coverFrame, avatarFrame, pictureCrop } from "@/lib/cover-crop";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
@@ -14,40 +14,23 @@ function encode(canvas: HTMLCanvasElement, limit: number) {
   throw Error();
 }
 
-function avatar(source: ImageBitmap) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 160;
-  const size = Math.min(source.width, source.height);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw Error();
-  ctx.drawImage(
-    source,
-    (source.width - size) / 2,
-    (source.height - size) / 2,
-    size,
-    size,
-    0,
-    0,
-    160,
-    160,
-  );
-  return encode(canvas, 20000);
-}
-
-function CoverEditor({
+function PictureEditor({
   source,
+  cover,
   close,
   apply,
 }: {
   source: ImageBitmap;
+  cover: boolean;
   close: () => void;
   apply: (value: string) => void;
 }) {
   const tr = useLang().lang === "tr";
+  const frame = cover ? coverFrame : avatarFrame;
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [position, setPosition] = useState(centered);
-  const crop = coverCrop(source, position);
+  const crop = pictureCrop(source, position, frame);
   const draw = useCallback(
     (node: HTMLCanvasElement | null) => {
       canvas.current = node;
@@ -57,10 +40,10 @@ function CoverEditor({
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(source, crop.left, crop.top, crop.width, crop.height);
     },
-    [source, crop.left, crop.top, crop.width, crop.height],
+    [source, frame, crop.left, crop.top, crop.width, crop.height],
   );
   function pan(dx: number, dy: number) {
-    setPosition((prev) => coverCrop(source, { ...prev, x: prev.x + dx, y: prev.y + dy }));
+    setPosition((prev) => pictureCrop(source, { ...prev, x: prev.x + dx, y: prev.y + dy }, frame));
   }
   return (
     <Dialog
@@ -71,7 +54,13 @@ function CoverEditor({
     >
       <DialogContent className="max-h-[95dvh] w-[95vw] max-w-3xl overflow-y-auto rounded-xl p-4 sm:p-6">
         <DialogTitle className="pr-6">
-          {tr ? "Kapak fotoğrafını ayarla" : "Adjust cover photo"}
+          {cover
+            ? tr
+              ? "Kapak fotoğrafını ayarla"
+              : "Adjust cover photo"
+            : tr
+              ? "Profil fotoğrafını ayarla"
+              : "Adjust profile picture"}
         </DialogTitle>
         <DialogDescription>
           {tr
@@ -83,8 +72,19 @@ function CoverEditor({
           width={frame.width}
           height={frame.height}
           tabIndex={0}
-          className="block w-full touch-none cursor-grab rounded-lg bg-card ring-1 ring-border active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label={tr ? "Kapak önizlemesi" : "Cover preview"}
+          className={
+            "block touch-none cursor-grab bg-card ring-1 ring-border active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-primary " +
+            (cover ? "w-full rounded-lg" : "mx-auto w-56 max-w-full rounded-full")
+          }
+          aria-label={
+            cover
+              ? tr
+                ? "Kapak önizlemesi"
+                : "Cover preview"
+              : tr
+                ? "Profil fotoğrafı önizlemesi"
+                : "Profile picture preview"
+          }
           onPointerDown={(e) => {
             if (!e.isPrimary || e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -133,7 +133,9 @@ function CoverEditor({
             onChange={(e) => {
               const zoom = e.currentTarget.valueAsNumber;
               const ratio = zoom / crop.zoom;
-              setPosition(coverCrop(source, { zoom, x: crop.x * ratio, y: crop.y * ratio }));
+              setPosition(
+                pictureCrop(source, { zoom, x: crop.x * ratio, y: crop.y * ratio }, frame),
+              );
             }}
           />
           <span className="tabular-nums">{Math.round(crop.zoom * 100)}%</span>
@@ -155,12 +157,12 @@ function CoverEditor({
             onClick={() => {
               try {
                 if (!canvas.current?.getContext("2d")) throw Error();
-                apply(encode(canvas.current, 300000));
+                apply(encode(canvas.current, cover ? 300000 : 20000));
               } catch {
                 toast.error(
                   tr
-                    ? "Kapak hazırlanamadı. Başka bir fotoğraf dene."
-                    : "Could not prepare this cover. Try another photo.",
+                    ? "Fotoğraf hazırlanamadı. Başka bir fotoğraf dene."
+                    : "Could not prepare this picture. Try another photo.",
                 );
               }
             }}
@@ -195,8 +197,9 @@ export function PictureInput({
   return (
     <section className="space-y-2">
       {source && (
-        <CoverEditor
+        <PictureEditor
           source={source}
+          cover={cover}
           close={() => setSource(null)}
           apply={(url) => {
             change(url);
@@ -234,14 +237,7 @@ export function PictureInput({
               )
                 throw Error();
               const bitmap = await createImageBitmap(file);
-              if (cover) setSource(bitmap);
-              else {
-                try {
-                  change(avatar(bitmap));
-                } finally {
-                  bitmap.close();
-                }
-              }
+              setSource(bitmap);
             } catch {
               toast.error(
                 tr

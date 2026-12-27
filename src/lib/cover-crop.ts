@@ -1,8 +1,13 @@
-export const frame = { width: 1080, height: 300 };
+export const avatarFrame = { width: 160, height: 160 };
+export const coverFrame = { width: 1080, height: 300 };
 export const centered = { x: 0, y: 0, zoom: 1 };
 
 // Offsets use output pixels, independent of the CSS width of the preview.
-export function coverCrop(image: { width: number; height: number }, position: typeof centered) {
+export function pictureCrop(
+  image: { width: number; height: number },
+  position: typeof centered,
+  frame = coverFrame,
+) {
   const zoom = Math.min(4, Math.max(1, position.zoom));
   const scale = Math.max(frame.width / image.width, frame.height / image.height) * zoom;
   const width = image.width * scale,
