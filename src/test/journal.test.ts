@@ -1,0 +1,144 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { pageNumbers, distribution, closeMatch, together, wrapped } from "@/lib/journal";
+import { extraDetails, artistDetails } from "@/lib/tmdb.server";
+import { pollRules, type Poll } from "@/lib/social";
+import type { VaultEntry } from "@/lib/api";
+
+const entry = (ref: string, rating: number): VaultEntry => ({
+  film: {
+    id: ref,
+    ref,
+    title: ref,
+    year: 2025,
+    genres: ["Drama"],
+    cast: ["B"],
+    directors: ["A"],
+    runtime: 95,
+    overview: "",
+    posterUrl: null,
+  },
+  rating,
+  watchedOn: "2025-05-11",
+  hasNote: false,
+});
+describe("Journal", () => {
+  it("keeps the first and final pages reachable beyond 500 films", () => {
+    expect(pageNumbers(18, 750)).toEqual([1, 17, 18, 19, 25]);
+    expect(pageNumbers(1, 30)).toEqual([1]);
+    expect(pageNumbers(2, 61)).toEqual([1, 2, 3]);
+  });
+  it("uses half-star bins without treating absent ratings as zero", () => {
+    const summary = distribution([0.5, 4, 4, 5, 0, 8, 3.7]);
+    expect(summary.count).toBe(4);
+    expect(summary.average).toBe(3.375);
+    expect(summary.bins[7]).toBe(2);
+    expect(distribution([]).average).toBeNull();
+  });
+  it("tolerates single key errors and diacritics", () => {
+    expect(closeMatch("Kış Uykusu", "kis uykusu")).toBe(true);
+    expect(closeMatch("Interstellar", "Interstelar")).toBe(true);
+    expect(closeMatch("Interstellar", "Unrelated")).toBe(false);
+  });
+  it("does not recommend films watched by either person", () => {
+    const a = entry("a", 5),
+      b = entry("b", 4),
+      c = entry("c", 5);
+    const data = together([a], [a, b], [a.film, b.film, c.film]);
+    expect(data).toEqual({ score: 100, shared: 1, picks: [c.film] });
+    expect(together([], [], []).score).toBeNull();
+  });
+  it("only counts films in the requested year", () => {
+    expect(
+      wrapped([entry("a", 5), { ...entry("b", 4), watchedOn: "2024-11-10" }], 2025),
+    ).toMatchObject({
+      count: 1,
+      minutes: 95,
+      genre: "Drama",
+      actor: "B",
+      director: "A",
+      month: "05",
+    });
+  });
+});
+describe("Poll controls", () => {
+  const poll: Poll = {
+    id: "p",
+    owner: "a",
+    mode: "approval",
+    phase: "draft",
+    end: null,
+    choice: null,
+    options: ["a", "b"].map((by) => ({ ...entry(by, 4).film, by, votes: 0, approved: true })),
+  };
+  it("restricts closed nominations to the organiser and limits open nominations", () => {
+    expect(pollRules({ ...poll, mode: "closed" }, "b", 0).canSuggest).toBe(false);
+    expect(pollRules({ ...poll, mode: "open" }, "b", 0).canSuggest).toBe(false);
+    expect(pollRules({ ...poll, mode: "open" }, "c", 0).canSuggest).toBe(true);
+  });
+  it("requires at least two approved options and stops suggestions on start", () => {
+    expect(pollRules(poll, "a", 0).canStart).toBe(true);
+    expect(pollRules({ ...poll, options: poll.options.slice(1) }, "a", 0).canStart).toBe(false);
+    expect(pollRules({ ...poll, phase: "voting" }, "c", 0).canSuggest).toBe(false);
+  });
+  it("closes at the deadline", () => {
+    const p: Poll = { ...poll, phase: "voting", end: new Date(1000).toISOString() };
+    expect(pollRules(p, "c", 999).canVote).toBe(true);
+    expect(pollRules(p, "c", 1000).canVote).toBe(false);
+  });
+});
+describe("TMDB details with fixtures", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  it("uses Turkish providers, a safe trailer, and excludes the current film", async () => {
+    vi.stubEnv("TMDB_API_KEY", "test");
+    vi.stubGlobal("fetch", async (url: URL) => ({
+      ok: true,
+      json: async () =>
+        url.pathname.includes("collection")
+          ? {
+              parts: [
+                { id: 4, title: "A" },
+                { id: 8, title: "B" },
+              ],
+            }
+          : {
+              id: 4,
+              title: "A",
+              vote_average: 8,
+              vote_count: 10,
+              belongs_to_collection: { id: 2 },
+              videos: {
+                results: [
+                  { site: "YouTube", type: "Trailer", key: "bad&x=12345" },
+                  { site: "YouTube", type: "Trailer", key: "abcDEF12345" },
+                ],
+              },
+              "watch/providers": {
+                results: { TR: { flatrate: [{ provider_name: "Service", logo_path: "/a.jpg" }] } },
+              },
+            },
+    }));
+    const d = await extraDetails(4, "tr-TR");
+    expect(d.providers[0]?.name).toBe("Service");
+    expect(d.parts.map((f) => f.ref)).toEqual(["tmdb-8"]);
+    expect(d.clip).toBe("abcDEF12345");
+    expect(d.score).toBe(8);
+  });
+  it("deduplicates an actor who directed the same film", async () => {
+    vi.stubEnv("TMDB_API_KEY", "test");
+    const film = { id: 1, title: "First" };
+    vi.stubGlobal("fetch", async () => ({
+      ok: true,
+      json: async () => ({
+        id: 7,
+        name: "Person",
+        movie_credits: { cast: [film], crew: [{ ...film, job: "Director" }] },
+      }),
+    }));
+    const p = await artistDetails(7, "en-US");
+    expect(p?.films).toHaveLength(1);
+    expect(p?.films[0]?.director).toBe(true);
+  });
+});

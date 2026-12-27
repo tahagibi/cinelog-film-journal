@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { lovable } from "@/integrations/lovable-client";
-import { ensureProfile, myFollowLinks } from "@/lib/api";
+import { ensureProfile, myFollowLinks, pendingRequests } from "@/lib/api";
 
 /** The signed-in member: their id as soon as the session is known, their profile once loaded. */
 export function useMe() {
@@ -13,7 +13,12 @@ export function useMe() {
     enabled: !!user,
     staleTime: 60_000,
   });
-  return { userId: user?.id ?? null, user, profile: profile.data ?? null, profileError: profile.isError };
+  return {
+    userId: user?.id ?? null,
+    user,
+    profile: profile.data ?? null,
+    profileError: profile.isError,
+  };
 }
 
 /** Who I follow (accepted) and who I asked to follow (pending). */
@@ -22,6 +27,15 @@ export function useFollowLinks() {
   return useQuery({
     queryKey: ["follows", "mine", userId],
     queryFn: () => myFollowLinks(userId!),
+    enabled: !!userId,
+  });
+}
+
+export function usePendingRequests() {
+  const { userId } = useMe();
+  return useQuery({
+    queryKey: ["requests", userId],
+    queryFn: () => pendingRequests(userId!),
     enabled: !!userId,
   });
 }

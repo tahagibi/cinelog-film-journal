@@ -2,7 +2,14 @@
 // access rules decide what comes back.
 import { supabase } from "@/integrations/supabase/client";
 import { rankTrending, TRENDING_WINDOW_DAYS } from "./trending";
-import { rowToFilm, toReviewItem, type Film, type FilmStats, type Profile, type ReviewItem } from "./types";
+import {
+  rowToFilm,
+  toReviewItem,
+  type Film,
+  type FilmStats,
+  type Profile,
+  type ReviewItem,
+} from "./types";
 import { suggestUsername } from "./username";
 
 function fail(error: { message: string } | null, fallback: string): never | void {
@@ -43,7 +50,11 @@ export async function ensureProfile(user: {
 }
 
 export async function getProfileByUsername(username: string) {
-  const { data, error } = await supabase.from("profiles").select("*").eq("username", username).maybeSingle();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("username", username)
+    .maybeSingle();
   fail(error, "Could not load this profile.");
   return data;
 }
@@ -57,15 +68,21 @@ export async function updateProfile(
   fail(error, "Could not save your profile.");
 }
 
-export async function searchProfiles(q: string) {
-  const term = q.replace(/[%_\\,()]/g, " ").trim();
+export async function searchProfiles(q: string, page = 0) {
+  const term = q
+    .trim()
+    .replace(/^@/, "")
+    .replace(/[%*\\,()"\s]+/g, " ")
+    .trim()
+    .replaceAll("_", "\\_");
   if (!term) return [];
   const { data, error } = await supabase
     .from("profiles")
     .select("*")
     .or(`display_name.ilike.%${term}%,username.ilike.%${term}%`)
     .order("display_name")
-    .limit(20);
+    .order("user_id")
+    .range(page * 20, page * 20 + 19);
   fail(error, "Could not search people.");
   return data ?? [];
 }
@@ -96,13 +113,19 @@ export async function myFollowLinks(me: string) {
 }
 
 export async function follow(me: string, target: string) {
-  const { error } = await supabase.from("follows").insert({ follower_id: me, following_id: target });
+  const { error } = await supabase
+    .from("follows")
+    .insert({ follower_id: me, following_id: target });
   if (error?.code === "23505") return;
   fail(error, "Could not follow.");
 }
 
 export async function unfollow(me: string, target: string) {
-  const { error } = await supabase.from("follows").delete().eq("follower_id", me).eq("following_id", target);
+  const { error } = await supabase
+    .from("follows")
+    .delete()
+    .eq("follower_id", me)
+    .eq("following_id", target);
   fail(error, "Could not unfollow.");
 }
 
@@ -114,12 +137,18 @@ export async function pendingRequests(me: string) {
     .eq("status", "pending")
     .order("created_at", { ascending: false });
   fail(error, "Could not load follow requests.");
-  return (data ?? []).flatMap((r) => (r.follower ? [{ createdAt: r.created_at, profile: r.follower }] : []));
+  return (data ?? []).flatMap((r) =>
+    r.follower ? [{ createdAt: r.created_at, profile: r.follower }] : [],
+  );
 }
 
 export async function answerRequest(me: string, follower: string, approve: boolean) {
   const q = approve
-    ? supabase.from("follows").update({ status: "accepted" }).eq("following_id", me).eq("follower_id", follower)
+    ? supabase
+        .from("follows")
+        .update({ status: "accepted" })
+        .eq("following_id", me)
+        .eq("follower_id", follower)
     : supabase.from("follows").delete().eq("following_id", me).eq("follower_id", follower);
   const { error } = await q;
   fail(error, "Could not update that request.");
@@ -140,7 +169,12 @@ export async function getUserFilm(me: string, filmId: string) {
 export async function saveUserFilm(
   me: string,
   filmId: string,
-  patch: { watched?: boolean; watched_on?: string | null; rating?: number | null; on_watchlist?: boolean },
+  patch: {
+    watched?: boolean;
+    watched_on?: string | null;
+    rating?: number | null;
+    on_watchlist?: boolean;
+  },
 ) {
   const { error } = await supabase
     .from("user_films")
@@ -148,7 +182,12 @@ export async function saveUserFilm(
   fail(error, "Could not save that.");
 }
 
-export type VaultEntry = { film: Film; watchedOn: string | null; rating: number | null; hasNote: boolean };
+export type VaultEntry = {
+  film: Film;
+  watchedOn: string | null;
+  rating: number | null;
+  hasNote: boolean;
+};
 
 export async function listWatched(userId: string, limit = 500): Promise<VaultEntry[]> {
   const { data, error } = await supabase
@@ -163,7 +202,14 @@ export async function listWatched(userId: string, limit = 500): Promise<VaultEnt
   fail(error, "Could not load these films.");
   return (data ?? []).flatMap((r) =>
     r.film
-      ? [{ film: rowToFilm(r.film), watchedOn: r.watched_on, rating: r.rating === null ? null : Number(r.rating), hasNote: false }]
+      ? [
+          {
+            film: rowToFilm(r.film),
+            watchedOn: r.watched_on,
+            rating: r.rating === null ? null : Number(r.rating),
+            hasNote: false,
+          },
+        ]
       : [],
   );
 }
@@ -255,7 +301,10 @@ export async function trendingReviews(limit: number): Promise<ReviewItem[]> {
   return rankTrending((data ?? []).map(toReviewItem), new Date(), limit);
 }
 
-export async function reviewsWhere(column: "film_id" | "user_id", value: string): Promise<ReviewItem[]> {
+export async function reviewsWhere(
+  column: "film_id" | "user_id",
+  value: string,
+): Promise<ReviewItem[]> {
   const { data, error } = await supabase
     .from("review_feed")
     .select("*")
@@ -277,15 +326,16 @@ export async function saveReview(
   me: string,
   filmId: string,
   input: { rating: number; body: string; contains_spoilers: boolean },
+  edit = false,
 ) {
-  const { data, error } = await supabase
-    .from("reviews")
-    .upsert(
-      { user_id: me, film_id: filmId, ...input, updated_at: new Date().toISOString() },
-      { onConflict: "user_id,film_id" },
-    )
-    .select("id")
-    .single();
+  const values = { ...input, updated_at: new Date().toISOString() };
+  const table = supabase.from("reviews");
+  const change = edit
+    ? table.update(values).eq("user_id", me).eq("film_id", filmId)
+    : table.insert({ ...values, user_id: me, film_id: filmId });
+  const { data, error } = await change.select("id").single();
+  if (error?.code === "23505")
+    throw new Error("You already reviewed this film. Edit it on the film page.");
   fail(error, "Could not post your review.");
   // A review means the film was watched: log it with the same rating.
   const existing = await getUserFilm(me, filmId);
@@ -305,7 +355,12 @@ export async function deleteReview(id: string) {
 
 export async function setLike(me: string, reviewId: string, liked: boolean) {
   const { error } = liked
-    ? await supabase.from("review_likes").upsert({ review_id: reviewId, user_id: me }, { onConflict: "review_id,user_id", ignoreDuplicates: true })
+    ? await supabase
+        .from("review_likes")
+        .upsert(
+          { review_id: reviewId, user_id: me },
+          { onConflict: "review_id,user_id", ignoreDuplicates: true },
+        )
     : await supabase.from("review_likes").delete().eq("review_id", reviewId).eq("user_id", me);
   fail(error, "Could not update your like.");
 }
@@ -318,24 +373,171 @@ export async function setHelpful(me: string, reviewId: string, stars: number | n
   fail(error, "Could not save your rating.");
 }
 
-export async function listComments(reviewId: string) {
+export async function listComments(reviewId: string, page = 0) {
   const { data, error } = await supabase
     .from("review_comments")
     .select("id, body, created_at, user_id, author:profiles(username, display_name, avatar_url)")
     .eq("review_id", reviewId)
     .order("created_at")
     .order("id")
-    .limit(500);
+    .range(page * 30, page * 30 + 30);
   fail(error, "Could not load comments.");
   return data ?? [];
 }
 
 export async function addComment(me: string, reviewId: string, body: string) {
-  const { error } = await supabase.from("review_comments").insert({ review_id: reviewId, user_id: me, body });
+  const { error } = await supabase
+    .from("review_comments")
+    .insert({ review_id: reviewId, user_id: me, body });
   fail(error, "Could not post your comment.");
 }
 
 export async function deleteComment(id: string) {
   const { error } = await supabase.from("review_comments").delete().eq("id", id);
   fail(error, "Could not delete that comment.");
+}
+
+export async function libraryPage(user: string, watchlist: boolean, page: number) {
+  const start = (page - 1) * 30;
+  const { data, count, error } = await supabase
+    .from("user_films")
+    .select("rating,film:films(*)", { count: "exact" })
+    .eq("user_id", user)
+    .eq(watchlist ? "on_watchlist" : "watched", true)
+    .order(watchlist ? "updated_at" : "watched_on", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .order("film_id")
+    .range(start, start + 29);
+  fail(error, "Could not load these films.");
+  return {
+    count: count ?? 0,
+    items: (data ?? []).flatMap((row) =>
+      row.film ? [{ film: rowToFilm(row.film), rating: row.rating }] : [],
+    ),
+  };
+}
+
+export async function audience(id: string) {
+  const ratings: {
+    user_id: string;
+    rating: number;
+    author: { username: string; display_name: string; avatar_url: string | null } | null;
+  }[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await supabase
+      .from("user_films")
+      .select("user_id,rating,author:profiles(username,display_name,avatar_url)")
+      .eq("film_id", id)
+      .eq("watched", true)
+      .not("rating", "is", null)
+      .order("user_id")
+      .range(start, start + 499);
+    if (error) throw new Error("Could not load ratings.");
+    for (const r of data) if (r.rating !== null) ratings.push({ ...r, rating: Number(r.rating) });
+    if (data.length < 500) return ratings;
+  }
+}
+export async function reviewPage(
+  options: { film?: string; author?: string; circle?: string[]; term?: string; popular?: boolean },
+  page: number,
+) {
+  let q = supabase.from("review_feed").select("*");
+  if (options.film) q = q.eq("film_id", options.film);
+  if (options.author) q = q.eq("user_id", options.author);
+  if (options.circle) q = q.in("user_id", options.circle);
+  if (options.term)
+    q = q.ilike("body", "%" + options.term.replace(/[%_\\]/g, (c) => "\\" + c) + "%");
+  if (options.popular)
+    q = q.order("like_count", { ascending: false }).order("comment_count", { ascending: false });
+  const { data, error } = await q
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(page * 30, page * 30 + 30);
+  fail(error, "Could not load reviews.");
+  return { items: (data ?? []).slice(0, 30).map(toReviewItem), more: (data?.length ?? 0) > 30 };
+}
+
+export async function popularFilms() {
+  const { data, error } = await supabase
+    .from("review_feed")
+    .select("film_title,film_id")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  fail(error, "Could not load reviews.");
+  const counts = new Map<string, number>();
+  for (const r of data ?? [])
+    if (r.film_title) counts.set(r.film_title, (counts.get(r.film_title) ?? 0) + 1);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([name]) => name);
+}
+
+export async function watchedHistory(id: string) {
+  const records: VaultEntry[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await supabase
+      .from("user_films")
+      .select("watched_on,created_at,rating,film:films(*)")
+      .eq("watched", true)
+      .eq("user_id", id)
+      .order("film_id")
+      .range(start, start + 499);
+    if (error) throw new Error("Could not load these films.");
+    for (const entry of data)
+      if (entry.film)
+        records.push({
+          film: rowToFilm(entry.film),
+          watchedOn: entry.watched_on ?? entry.created_at.slice(0, 10),
+          rating: entry.rating,
+          hasNote: false,
+        });
+    if (data.length < 500) return records;
+  }
+}
+export async function sharedCatalogue() {
+  const { data, error } = await supabase
+    .from("films")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(400);
+  if (error) throw new Error("Could not load these films.");
+  return data.map(rowToFilm);
+}
+export async function personalReviews(me: string, tab: "likes" | "replies", page: number) {
+  if (tab === "replies") {
+    const { data, error } = await supabase
+      .from("review_comments")
+      .select("id,body,review_id")
+      .eq("user_id", me)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(page * 30, page * 30 + 30);
+    if (error) throw new Error("Could not load comments.");
+    return data.map((r) => ({ id: r.id, review: r.review_id, text: r.body }));
+  }
+  const { data, error } = await supabase
+    .from("review_likes")
+    .select("review_id")
+    .eq("user_id", me)
+    .order("created_at", { ascending: false })
+    .order("review_id")
+    .range(page * 30, page * 30 + 30);
+  if (error) throw new Error("Could not load reviews.");
+  const { data: rows, error: err } = await supabase
+    .from("review_feed")
+    .select("id,film_title,author_name")
+    .in(
+      "id",
+      data.map((d) => d.review_id),
+    );
+  if (err) throw new Error("Could not load reviews.");
+  return data.map((r) => {
+    const item = rows.find((i) => i.id === r.review_id);
+    return {
+      id: r.review_id,
+      review: r.review_id,
+      text: item ? item.film_title + " · " + item.author_name : "—",
+    };
+  });
 }

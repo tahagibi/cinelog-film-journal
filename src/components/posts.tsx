@@ -1,0 +1,397 @@
+import { useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { ImagePlus, Heart, Repeat2, MessageCircle } from "lucide-react";
+import { useSocial } from "@/hooks/use-social";
+import { useLibrary } from "@/hooks/use-library";
+import { useSearchTerm } from "@/hooks/use-search-term";
+import { searchFilms, ensureFilm } from "@/lib/films.functions";
+import { community, type Post } from "@/lib/social";
+import type { FilmLite } from "@/lib/types";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { MemberAvatar } from "./member-avatar";
+import { ReviewComposer } from "./review-composer";
+import { Poster } from "./poster";
+import { More } from "./journal";
+import { useQuery } from "@tanstack/react-query";
+import { useLang } from "@/lib/i18n";
+
+export function Photo({ onChange }: { onChange: (s: string) => void }) {
+  const tr = useLang().lang === "tr";
+  return (
+    <label className="relative flex cursor-pointer items-center gap-1 rounded-md p-2 hover:bg-muted focus-within:ring">
+      <ImagePlus size={18} />
+      <input
+        className="absolute inset-0 w-full cursor-pointer opacity-0"
+        aria-label={tr ? "Fotoğraf seç" : "Choose photo"}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          e.target.value = "";
+          try {
+            if (
+              file.size > 8000000 ||
+              !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+            )
+              throw Error();
+            const image = await createImageBitmap(file);
+            const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.width * ratio));
+            canvas.height = Math.max(1, Math.round(image.height * ratio));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw Error();
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            image.close();
+            const src = canvas.toDataURL("image/jpeg", 0.78);
+            if (src.length > 1400000) throw Error();
+            onChange(src);
+          } catch {
+            toast.error(
+              tr ? "Daha küçük bir JPG, PNG veya WebP seç." : "Choose a smaller JPEG, PNG or WebP.",
+            );
+          }
+        }}
+      />
+    </label>
+  );
+}
+export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
+  const [open, setOpen] = useState(false),
+    [value, setValue] = useState("");
+  const { t, lang } = useLang();
+  const q = useSearchTerm(value);
+  const fn = useServerFn(searchFilms);
+  const films = useQuery({
+    queryKey: ["picker", q, lang],
+    queryFn: () =>
+      fn({
+        data: { q, category: "Trending", language: lang === "tr" ? "tr-TR" : "en-US", page: 1 },
+      }),
+    enabled: open,
+  });
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          + Film
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-auto" aria-describedby={undefined}>
+        <DialogTitle>{t("Search films")}</DialogTitle>
+        <Input
+          aria-label={t("Search films")}
+          type="search"
+          value={value}
+          maxLength={100}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        {films.isError
+          ? t("Search failed.")
+          : !films.data
+            ? t("Loading")
+            : !films.data.results.length
+              ? t("No films found")
+              : films.data.results.map((f) => (
+                  <button
+                    type="button"
+                    key={f.ref}
+                    className="flex cursor-pointer items-center gap-3 text-left hover:bg-muted"
+                    onClick={() => {
+                      pick(f);
+                      setOpen(false);
+                    }}
+                  >
+                    <Poster title={f.title} src={f.posterUrl} className="w-10 shrink-0" />
+                    {f.title} · {f.year}
+                  </button>
+                ))}
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function Compose({
+  target,
+  done,
+}: {
+  target?: { review?: string; original?: string };
+  done?: () => void;
+}) {
+  const { state, send, busy, reason, tr } = useSocial();
+  const [body, setBody] = useState(""),
+    [photo, setPhoto] = useState(""),
+    [spoiler, setSpoiler] = useState(false);
+  const [film, setFilm] = useState<FilmLite | null>(null);
+  const ensure = useServerFn(ensureFilm);
+  function reset() {
+    setBody("");
+    setPhoto("");
+    setSpoiler(false);
+    done?.();
+  }
+  return (
+    <section
+      id={target ? undefined : "compose"}
+      className="scroll-mt-20 space-y-3 rounded-xl border bg-card p-4"
+    >
+      <Textarea
+        rows={3}
+        className="resize-none border-none bg-transparent text-base shadow-none"
+        maxLength={500}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder={tr ? "Aklında ne var?" : "What’s on your mind?"}
+      />
+      {photo && (
+        <button className="block" onClick={() => setPhoto("")}>
+          <img className="max-h-52 rounded-lg" src={photo} alt="" />
+          {tr ? "Kaldır" : "Remove"} ×
+        </button>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {!target && !photo && <FilmPicker pick={setFilm} />}
+        {state.data && <Photo onChange={setPhoto} />}
+        <label className="flex items-center gap-1 text-xs">
+          <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />{" "}
+          Spoiler
+        </label>
+        <small className="ml-auto text-muted-foreground">{body.length}/500</small>
+        <Button
+          disabled={!state.data || busy || (!body.trim() && !photo)}
+          onClick={() =>
+            send(
+              "publish",
+              { body: body.trim(), photo: photo || null, spoiler, ...target, repost: false },
+              reset,
+            )
+          }
+        >
+          {tr ? "Paylaş" : "Post"}
+        </Button>
+      </div>
+      {state.isError && (
+        <p className="text-xs text-muted-foreground">
+          {reason}{" "}
+          {!target &&
+            (tr ? "Film seçerek inceleme yazabilirsin." : "Choose a film to write a review.")}
+        </p>
+      )}
+      {film && (
+        <ReviewComposer
+          open
+          onOpenChange={(v) => {
+            if (!v) setFilm(null);
+          }}
+          filmTitle={film.title}
+          draft={{ body, containsSpoilers: spoiler }}
+          getFilmId={async () => (await ensure({ data: { ref: film.ref } })).id}
+          onPosted={reset}
+        />
+      )}
+    </section>
+  );
+}
+export function Repost({ target }: { target: { original?: string; review?: string } }) {
+  const { state, send, busy, tr } = useSocial();
+  const [open, setOpen] = useState(false);
+  if (!state.data) return null;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm">
+          <Repeat2 /> Repost
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>{tr ? "Yeniden paylaş" : "Repost"}</DialogTitle>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            send(
+              "publish",
+              { ...target, repost: true, body: "", photo: null, spoiler: false },
+              () => setOpen(false),
+            )
+          }
+        >
+          Repost
+        </Button>
+        <p>{tr ? "Alıntıla" : "Quote"}</p>
+        <Compose target={target} done={() => setOpen(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function PostCard({ post, embedded = false }: { post: Post; embedded?: boolean }) {
+  const { send, tr, busy, userId } = useSocial();
+  const { prefs, update } = useLibrary();
+  const [reveal, setReveal] = useState(false),
+    [comments, setComments] = useState(false),
+    [body, setBody] = useState(""),
+    [parent, setParent] = useState<string | null>(null);
+  const saved = "post:" + post.id;
+  const pinned = prefs.pins.includes(saved);
+  return (
+    <article className="space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]">
+      <Link
+        className="flex items-center gap-2 text-sm"
+        to="/u/$username"
+        params={{ username: post.author.username }}
+      >
+        <MemberAvatar name={post.author.name} src={post.author.photo} />
+        <strong>{post.author.name}</strong> @{post.author.username}
+      </Link>
+      <small className="text-muted-foreground">
+        {post.repost ? "↻ Repost · " : ""}
+        {new Date(post.created).toLocaleString(tr ? "tr" : "en")}
+      </small>
+      {post.spoiler && !reveal ? (
+        <Button variant="outline" onClick={() => setReveal(true)}>
+          {tr ? "Spoiler · Göster" : "Spoiler · Reveal"}
+        </Button>
+      ) : (
+        <>
+          <p className="whitespace-pre-wrap">{post.body}</p>
+          {post.photo && (
+            <img
+              className="max-h-[32rem] rounded-lg object-contain"
+              src={post.photo}
+              alt={tr ? "Gönderi fotoğrafı" : "Post photo"}
+            />
+          )}
+        </>
+      )}
+      {post.review && (
+        <Link className="block underline" to="/review/$id" params={{ id: post.review }}>
+          {tr ? "İncelemeyi aç" : "Open review"}
+        </Link>
+      )}
+      {post.original && !embedded && <PostCard embedded post={post.original} />}
+      {!embedded && (
+        <>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={post.liked}
+              disabled={busy}
+              onClick={() => send("like", { post: post.id, liked: !post.liked })}
+            >
+              <Heart className={post.liked ? "fill-primary text-primary" : ""} />
+              {post.likes}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setComments(!comments)}>
+              <MessageCircle />
+              {post.replies.length}
+            </Button>
+            <Repost target={{ original: post.id }} />
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={prefs.saved.includes(saved)}
+              onClick={() =>
+                update({
+                  saved: prefs.saved.includes(saved)
+                    ? prefs.saved.filter((s) => s !== saved)
+                    : [saved, ...prefs.saved],
+                })
+              }
+            >
+              {prefs.saved.includes(saved) ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
+            </Button>
+            {post.author.id === userId && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={!pinned && prefs.pins.length >= 3}
+                onClick={() =>
+                  update({
+                    pins: pinned ? prefs.pins.filter((p) => p !== saved) : [saved, ...prefs.pins],
+                  })
+                }
+              >
+                {pinned ? (tr ? "Kaldır" : "Unpin") : tr ? "Sabitle" : "Pin"}
+              </Button>
+            )}
+          </div>
+          {comments && (
+            <div className="space-y-2">
+              {post.replies.map((c) => (
+                <div key={c.id} className={c.parent ? "ml-5 border-l pl-3" : ""}>
+                  <strong>{c.author.name}</strong> {c.body}
+                  <Button variant="ghost" size="sm" onClick={() => setParent(c.id)}>
+                    {tr ? "Yanıtla" : "Reply"}
+                  </Button>
+                </div>
+              ))}
+              {parent && (
+                <button onClick={() => setParent(null)}>
+                  ↳ {post.replies.find((c) => c.id === parent)?.author.name} ×
+                </button>
+              )}
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (body.trim())
+                    send("reply", { post: post.id, parent, body: body.trim() }, () => {
+                      setBody("");
+                      setParent(null);
+                    });
+                }}
+              >
+                <Input
+                  maxLength={2000}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder={tr ? "Yorum yaz" : "Comment"}
+                />
+                <Button disabled={busy || !body.trim()}>{tr ? "Gönder" : "Send"}</Button>
+              </form>
+            </div>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+export function Posts({ filter }: { filter: Record<string, string> }) {
+  const { userId, state, tr } = useSocial();
+  const { prefs } = useLibrary();
+  const q = useInfiniteQuery({
+    queryKey: ["posts", userId, filter],
+    queryFn: ({ pageParam }) => community<Post[]>("posts", { ...filter, page: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
+    enabled: !!state.data,
+  });
+  if (!state.data) return null;
+  return (
+    <div className="space-y-4">
+      {q.isError ? (
+        <Button variant="outline" onClick={() => void q.refetch()}>
+          {tr ? "Tekrar dene" : "Retry"}
+        </Button>
+      ) : (
+        q.data?.pages
+          .flat()
+          .filter((p) => !prefs.muted.includes(p.author.id))
+          .map((p) => <PostCard key={p.id} post={p} />)
+      )}
+      {q.hasNextPage && (
+        <More
+          busy={q.isFetching}
+          failed={q.isFetchNextPageError}
+          load={() => void q.fetchNextPage()}
+        />
+      )}
+    </div>
+  );
+}

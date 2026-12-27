@@ -1,0 +1,275 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { getArtist, getExtras } from "@/lib/films.functions";
+import { distribution } from "@/lib/journal";
+import { audience } from "@/lib/api";
+import { useFollowLinks, useMe } from "@/hooks/use-me";
+import { useLang } from "@/lib/i18n";
+import { Shelf } from "./journal";
+import { Button } from "./ui/button";
+import { MemberAvatar } from "./member-avatar";
+import { Dialog, DialogTitle, DialogContent, DialogTrigger } from "./ui/dialog";
+import { ErrorNote } from "./states";
+import { Poster } from "./poster";
+
+type Info = NonNullable<Awaited<ReturnType<typeof getExtras>>["details"]>;
+export function Artist({
+  id,
+  name,
+  photo,
+  role,
+}: {
+  id: number;
+  name: string;
+  photo: string | null;
+  role: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sort, setSort] = useState("popular");
+  const { lang, t } = useLang();
+  const tr = lang === "tr";
+  const { userId } = useMe();
+  const fetchArtist = useServerFn(getArtist);
+  const q = useQuery({
+    queryKey: ["artist", id, lang, userId],
+    queryFn: () => fetchArtist({ data: { id, language: tr ? "tr-TR" : "en-US" } }),
+    enabled: open,
+  });
+  const person = q.data;
+  const items = [...(person?.films ?? [])].sort((a, b) =>
+    sort === "rating"
+      ? (b.score ?? 0) - (a.score ?? 0)
+      : sort === "year"
+        ? (b.year ?? 0) - (a.year ?? 0)
+        : b.popularity - a.popularity,
+  );
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger className="flex w-full cursor-pointer items-center gap-3 text-left hover:underline">
+        <MemberAvatar name={name} src={photo} className="size-12 shrink-0" />
+        <span className="min-w-0">
+          <strong className="block truncate text-sm">{name}</strong>
+          <span className="block truncate text-xs text-muted-foreground">
+            {role === "Director" && tr ? "Yönetmen" : role}
+          </span>
+        </span>
+      </DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
+      >
+        <DialogTitle className="font-display text-2xl">{name}</DialogTitle>
+        {q.isError ? (
+          <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
+        ) : q.isPending ? (
+          t("Loading")
+        ) : !person ? (
+          tr ? (
+            "Kişi bilgisi alınamadı."
+          ) : (
+            "Person unavailable."
+          )
+        ) : (
+          <>
+            <div className="flex items-start gap-4">
+              {person.photo && <img className="w-24 rounded-lg" src={person.photo} alt={name} />}
+              <div>
+                <p className="mb-2 text-sm text-muted-foreground">
+                  {[person.born, person.place].filter(Boolean).join(" · ")}
+                </p>
+                <p className="max-h-48 overflow-auto whitespace-pre-line text-sm">{person.bio}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>
+                {tr ? "Filmografi" : "Filmography"} · {person.watched.length}/{items.length}{" "}
+                {items.length > 0 &&
+                  "(" + Math.round((100 * person.watched.length) / items.length) + "%)"}
+              </strong>
+              <select
+                className="rounded-md border bg-card p-2 text-sm"
+                aria-label={tr ? "Sırala" : "Sort"}
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="popular">{t("Popular")}</option>
+                <option value="rating">{t("Top rated")}</option>
+                <option value="year">{t("Year")}</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+              {items.map((f) => (
+                <Link
+                  key={f.ref}
+                  to="/film/$ref"
+                  params={{ ref: f.ref }}
+                  onClick={() => setOpen(false)}
+                  className="min-w-0 text-xs"
+                >
+                  <Poster title={f.title} src={f.posterUrl} />
+                  <span className="mt-2 block truncate">{f.title}</span>
+                  {f.year}{" "}
+                  {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
+                  {f.director && <p>{tr ? "Yönetmen" : "Director"}</p>}
+                  {person.watched.includes(f.ref) && <p>✓ {t("Watched")}</p>}
+                </Link>
+              ))}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function Credits({ info }: { info: Info }) {
+  const { lang } = useLang();
+  const tr = lang === "tr";
+  const names = {
+    flatrate: tr ? "Abonelik" : "Subscription",
+    rent: tr ? "Kirala" : "Rent",
+    buy: tr ? "Satın al" : "Buy",
+    ads: tr ? "Reklamlı" : "With ads",
+    free: tr ? "Ücretsiz" : "Free",
+  };
+  return (
+    <>
+      {!!info.people.length && (
+        <section className="my-8">
+          <h2 className="mb-4 font-display text-xl font-semibold">
+            {tr ? "Yönetmen ve oyuncular" : "Directors and cast"}
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+            {info.people.map((p, i) => (
+              <Artist key={p.id + "-" + i} {...p} />
+            ))}
+          </div>
+        </section>
+      )}
+      <section className="my-8 rounded-xl border bg-card p-5">
+        <h2 className="font-display text-xl font-semibold">
+          {tr ? "Nerede izleyebilirim?" : "Where to watch"} · Türkiye
+        </h2>
+        <div className="my-3 flex flex-wrap gap-4">
+          {info.providers.length ? (
+            info.providers.map((p) => (
+              <a
+                key={p.kind + p.name}
+                href={info.link}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2 text-sm"
+              >
+                {p.logo && <img src={p.logo} alt="" className="size-9 rounded-lg" />}
+                <span>
+                  {p.name}
+                  <small className="block text-muted-foreground">{names[p.kind]}</small>
+                </span>
+              </a>
+            ))
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {tr ? "Türkiye için platform bilgisi yok." : "No platforms listed for Türkiye."}
+            </p>
+          )}
+        </div>
+        <a className="text-xs underline" href={info.link} target="_blank" rel="noreferrer">
+          JustWatch · TMDB ↗
+        </a>
+      </section>
+      <Shelf title={tr ? "Serideki diğer filmler" : "More in this collection"} items={info.parts} />
+    </>
+  );
+}
+export function Audience({ id, info }: { id: string | null; info: Info | null }) {
+  const { lang, t } = useLang();
+  const tr = lang === "tr";
+  const { userId } = useMe();
+  const links = useFollowLinks();
+  const q = useQuery({
+    queryKey: ["audience", id, userId],
+    queryFn: () => audience(id!),
+    enabled: !!id && !!userId,
+  });
+  const rows = q.data ?? [];
+  const followed = new Set(
+    links.data?.filter((l) => l.status === "accepted").map((l) => l.following_id),
+  );
+  const friends = rows.filter((r) => r.author && followed.has(r.user_id));
+  const { bins, average, count } = distribution(rows.map((r) => r.rating));
+  return (
+    <section className="mt-6 rounded-xl border bg-card p-5">
+      <div className="flex flex-wrap items-center gap-5">
+        <div>
+          <div className="text-xs text-muted-foreground">
+            CineLog · {count} {tr ? "oy" : "ratings"}
+          </div>
+          <strong className="font-display text-2xl text-gold">
+            {id && q.isPending ? "…" : (average?.toFixed(1) ?? "—")} / 5
+          </strong>
+        </div>
+        <div>
+          <div className="text-xs text-muted-foreground">
+            TMDB {info?.votes ? "· " + info.votes.toLocaleString(lang) : ""}
+          </div>
+          <strong className="font-display text-2xl">{info?.score?.toFixed(1) ?? "—"} / 10</strong>
+        </div>
+        {info?.clip && (
+          <Button asChild className="ml-auto">
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={"https://www.youtube.com/watch?v=" + info.clip}
+            >
+              ▶ {tr ? "Fragmanı izle" : "Watch trailer"}
+            </a>
+          </Button>
+        )}
+      </div>
+      {q.isError ? (
+        <ErrorNote
+          message={tr ? "Puanlar alınamadı." : "Could not load ratings."}
+          onRetry={() => void q.refetch()}
+        />
+      ) : (
+        count > 0 && (
+          <figure className="mt-5">
+            <figcaption className="text-sm">{t("Rating distribution")}</figcaption>
+            <div className="mt-3 flex items-end gap-1">
+              {bins.map((n, i) => (
+                <div className="flex-1 text-center text-xs" key={i}>
+                  <span>{n || ""}</span>
+                  <div
+                    className="my-1 rounded-t bg-gold"
+                    style={{ height: Math.max(1, (70 * n) / Math.max(...bins)) }}
+                  />
+                  {(i + 1) / 2}
+                </div>
+              ))}
+            </div>
+          </figure>
+        )
+      )}
+      {!!friends.length && (
+        <div className="mt-5 flex flex-wrap gap-4 border-t pt-4">
+          <h3 className="w-full font-medium">
+            {tr ? "Takip ettiklerinin puanları" : "Ratings from your circle"}
+          </h3>
+          {friends.map((r) => (
+            <Link
+              key={r.user_id}
+              className="flex items-center gap-2 text-sm"
+              to="/u/$username"
+              params={{ username: r.author!.username }}
+            >
+              <MemberAvatar src={r.author!.avatar_url} name={r.author!.display_name} />
+              {r.author!.display_name} <span className="text-gold">★ {r.rating}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

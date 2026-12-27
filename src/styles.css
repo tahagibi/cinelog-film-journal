@@ -116,7 +116,8 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
-  --shadow-glow: 0 18px 40px -12px color-mix(in oklab, var(--primary) 35%, transparent),
+  --shadow-glow:
+    0 18px 40px -12px color-mix(in oklab, var(--primary) 35%, transparent),
     0 0 0 1px oklch(1 0 0 / 6%);
 }
 
@@ -148,4 +149,12 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+.less-motion *,
+.less-motion *::before,
+.less-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

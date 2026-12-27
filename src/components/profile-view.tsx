@@ -1,0 +1,490 @@
+import { useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useLibrary } from "@/hooks/use-library";
+import { useSocial } from "@/hooks/use-social";
+import { Shelf, More, LibraryGrid } from "./journal";
+import { Posts } from "./posts";
+import { Collections } from "./collections";
+import { Saved } from "./inbox";
+import { wrapped, together } from "@/lib/journal";
+import { reviewPage, personalReviews, watchedHistory, sharedCatalogue } from "@/lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { LockKeyhole } from "lucide-react";
+import { toast } from "sonner";
+import { usePendingRequests } from "@/hooks/use-me";
+import { FollowButton } from "@/components/follow-button";
+import { MemberAvatar } from "@/components/member-avatar";
+import { ReviewCard } from "@/components/review-card";
+import { EmptyState, ErrorNote, ReviewSkeleton } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { useFollowLinks } from "@/hooks/use-me";
+import { answerRequest, filmStats, profileCounts } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+import type { Profile } from "@/lib/types";
+
+const panel = "rounded-xl border border-border bg-card p-4 sm:p-5";
+const heading = "mb-4 font-display text-xl font-semibold";
+
+export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
+  const { t } = useLang();
+  const id = profile.user_id;
+  const mine = id === me;
+  const { prefs, update } = useLibrary();
+  const { tr, state, send } = useSocial();
+  const muted = prefs.muted.includes(id);
+  const links = useFollowLinks();
+  const counts = useQuery({ queryKey: ["counts", id], queryFn: () => profileCounts(id) });
+  const restricted = profile.is_private && !mine;
+  const allowed =
+    !restricted ||
+    (links.isSuccess && links.data.some((l) => l.following_id === id && l.status === "accepted"));
+  return (
+    <div className="space-y-8">
+      <section className={panel + " relative overflow-hidden"}>
+        <div className="-mx-5 -mt-5 mb-4 h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36" />
+
+        <div className="flex flex-wrap items-center gap-4">
+          <MemberAvatar
+            name={profile.display_name}
+            src={profile.avatar_url}
+            className="size-16 text-xl"
+          />
+          <div className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">
+            <h2 className="font-display text-2xl font-semibold">{profile.display_name}</h2>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              @{profile.username}
+              {profile.is_private && (
+                <LockKeyhole className="size-4 shrink-0" aria-label={t("Private account")} />
+              )}
+            </p>
+          </div>
+          {mine ? (
+            <Button asChild variant="outline">
+              <Link to="/settings">{t("Edit profile")}</Link>
+            </Button>
+          ) : (
+            <FollowButton name={profile.display_name} targetId={id} size="default" />
+          )}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {tr ? "Katılım" : "Joined"} ·{" "}
+          {new Date(profile.created_at).toLocaleDateString(tr ? "tr" : "en", {
+            month: "long",
+            year: "numeric",
+          })}
+          {!mine && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  update({
+                    muted: muted ? prefs.muted.filter((m) => m !== id) : [...prefs.muted, id],
+                  })
+                }
+              >
+                {muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
+              </Button>
+              {state.data && (
+                <>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      send("createRoom", { members: [id], group: false, name: "" }, () =>
+                        location.assign("/feed?tab=messages"),
+                      )
+                    }
+                  >
+                    {tr ? "Mesaj gönder" : "Message"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => send("block", { user: id, enabled: true })}
+                  >
+                    {tr ? "Engelle" : "Block"}
+                  </Button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+        {profile.bio && (
+          <p className="mt-4 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{profile.bio}</p>
+        )}
+        <div className="mt-5 flex flex-wrap gap-5 border-t border-border pt-4 text-sm">
+          {counts.isError ? (
+            <ErrorNote
+              message={t("Could not load follower counts.")}
+              onRetry={() => void counts.refetch()}
+            />
+          ) : (
+            <>
+              <span>
+                <strong>{counts.data?.followers ?? "–"}</strong> {t("followers")}
+              </span>
+              <span>
+                <strong>{counts.data?.following ?? "–"}</strong> {t("following")}
+              </span>
+            </>
+          )}
+        </div>
+      </section>
+      {mine && (
+        <>
+          <Requests me={me} />
+          <Shelf title={tr ? "Favori filmler" : "Favourite films"} items={prefs.favorites} />
+        </>
+      )}
+      {allowed ? (
+        <Activity key={id} id={id} me={me} />
+      ) : links.isError ? (
+        <ErrorNote
+          message={t("Could not load who you follow.")}
+          onRetry={() => void links.refetch()}
+        />
+      ) : links.isPending ? (
+        t("Loading")
+      ) : (
+        <EmptyState title={t("Private account")}>
+          {t("Follow this member to see their films and reviews.")}
+        </EmptyState>
+      )}
+    </div>
+  );
+}
+
+function Requests({ me }: { me: string }) {
+  const { t } = useLang();
+  const requests = usePendingRequests();
+  const qc = useQueryClient();
+  const answer = useMutation({
+    mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
+      answerRequest(me, id, approve),
+    onSuccess: () =>
+      Promise.all(
+        ["requests", "counts", "suggested"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ),
+    onError: (e) => toast.error(t(e.message)),
+  });
+  if (requests.isError)
+    return (
+      <ErrorNote
+        message={t("Could not load follow requests.")}
+        onRetry={() => void requests.refetch()}
+      />
+    );
+  if (!requests.data?.length) return null;
+  return (
+    <section>
+      <h2 className={heading}>
+        {t("Follow requests")} · {requests.data.length}
+      </h2>
+      <ul className="divide-y divide-border">
+        {requests.data.map(({ profile: p }) => (
+          <li key={p.user_id} className="flex flex-wrap items-center gap-2 py-3">
+            <Link
+              className="mr-auto flex min-w-0 items-center gap-2"
+              to="/u/$username"
+              params={{ username: p.username }}
+            >
+              <MemberAvatar name={p.display_name} src={p.avatar_url} />
+              <span className="truncate">
+                {p.display_name} · @{p.username}
+              </span>
+            </Link>
+            <Button
+              size="sm"
+              disabled={answer.isPending}
+              onClick={() => answer.mutate({ id: p.user_id, approve: true })}
+            >
+              {t("Approve")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={answer.isPending}
+              onClick={() => answer.mutate({ id: p.user_id, approve: false })}
+            >
+              {t("Decline")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Statistics({ me }: { me: string }) {
+  const { t } = useLang();
+  const stats = useQuery({ queryKey: ["stats", "all", me], queryFn: () => filmStats(null) });
+  if (stats.isError)
+    return (
+      <ErrorNote message={t("Could not load your stats.")} onRetry={() => void stats.refetch()} />
+    );
+  const s = stats.data;
+  if (!s) return <p>{t("Loading")}…</p>;
+  return (
+    <section>
+      <h2 className={heading}>{t("Film statistics")}</h2>
+      <div className="mb-4 flex flex-wrap gap-6 text-sm">
+        {t("Films watched")} · {s.watched}
+        <span className="text-gold">
+          ★ {t("Average rating")} · {s.avg_rating ?? "–"}
+        </span>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <Bars title={t("Films per year")} rows={s.per_year.map((r) => [String(r.year), r.count])} />
+        <Bars title={t("Top genres")} rows={s.genres.map((r) => [t(r.genre), r.count])} />
+        <Bars
+          title={t("Rating distribution")}
+          rows={s.ratings.map((r) => [r.rating + " ★", r.count])}
+        />
+      </div>
+    </section>
+  );
+}
+function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  const { t } = useLang();
+  return (
+    <div className={panel}>
+      <h3 className="mb-4 text-sm font-medium">{title}</h3>
+      {!rows.length && <p className="text-xs text-muted-foreground">{t("No data yet")}</p>}
+      {rows.map(([name, count]) => (
+        <div key={name} className="mt-3 text-xs">
+          <div className="mb-1 flex justify-between gap-2">
+            <span>{name}</span>
+            {count}
+          </div>
+          <div className="h-1.5 rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary"
+              style={{ width: (100 * count) / max + "%" }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Activity({ id, me }: { id: string; me: string }) {
+  const { t, lang } = useLang();
+  const tr = lang === "tr";
+  const mine = id === me;
+  const { prefs } = useLibrary();
+  const { state } = useSocial();
+  const [tab, setTab] = useState("posts");
+  const tabs: Record<string, string> = {
+    posts: tr ? "Gönderiler" : "Posts",
+    reviews: t("Reviews"),
+    films: t("Films watched"),
+    ...(mine
+      ? {
+          replies: tr ? "Yanıtlar" : "Replies",
+          lists: tr ? "Listeler" : "Lists",
+          stats: tr ? "İstatistikler" : "Statistics",
+          likes: tr ? "Beğeniler" : "Likes",
+        }
+      : {}),
+    ...(state.data ? { media: tr ? "Medya" : "Media" } : {}),
+  };
+  const reviews = useInfiniteQuery({
+    queryKey: ["reviews", "profile", me, id],
+    queryFn: ({ pageParam }) => reviewPage({ author: id }, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (p, pages) => (p.more ? pages.length : undefined),
+    enabled: tab === "posts" || tab === "reviews",
+  });
+  const history = useQuery({
+    queryKey: ["vault", "history", me, id],
+    queryFn: () => watchedHistory(id),
+  });
+  const [year, setYear] = useState(new Date().getFullYear());
+  const summary = wrapped(history.data ?? [], year);
+  const years = [
+    ...new Set([
+      new Date().getFullYear(),
+      ...(history.data ?? []).map((e) => Number(e.watchedOn?.slice(0, 4))),
+    ]),
+  ].sort((a, b) => b - a);
+  const compare = useQuery({
+    queryKey: ["vault", "together", me, id],
+    queryFn: async () => together(await watchedHistory(me), history.data!, await sharedCatalogue()),
+    enabled: !mine && !!history.data,
+  });
+  const personal = useInfiniteQuery({
+    queryKey: ["reviews", "personal", me, tab],
+    queryFn: ({ pageParam }) =>
+      personalReviews(me, tab === "likes" ? "likes" : "replies", pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
+    enabled: mine && (tab === "likes" || tab === "replies"),
+  });
+  return (
+    <>
+      {history.data && (
+        <p className="text-sm text-muted-foreground">
+          {t("Films watched")} · {history.data.length}
+        </p>
+      )}
+      {compare.data && (
+        <div className={panel}>
+          <p>
+            {tr ? "Film zevki uyumu" : "Taste match"} ·{" "}
+            <strong className="text-gold">
+              {compare.data.score === null ? "—" : compare.data.score + "%"}
+            </strong>{" "}
+            · {compare.data.shared} {tr ? "ortak film" : "films in common"}
+          </p>
+          <Shelf
+            title={tr ? "Birlikte ne izleyelim?" : "Watch together"}
+            items={compare.data.picks}
+          />
+        </div>
+      )}
+      <nav className="flex flex-wrap gap-1 border-b pb-3">
+        {Object.entries(tabs).map(([key, label]) => (
+          <Button
+            key={key}
+            size="sm"
+            variant={tab === key ? "default" : "ghost"}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </Button>
+        ))}
+      </nav>
+      {tab === "films" && <LibraryGrid user={id} />}
+      {tab === "lists" && mine && <Collections />}
+      {tab === "stats" && mine && (
+        <>
+          <Statistics me={me} />
+          <section className="rounded-xl border bg-linear-to-br from-primary/30 via-card to-background p-5">
+            <div className="flex flex-wrap justify-between">
+              <h2 className={heading}>CineLog Wrapped</h2>
+              <select
+                className="rounded bg-card p-2"
+                aria-label={t("Year")}
+                value={year}
+                onChange={(e) => setYear(+e.target.value)}
+              >
+                {years.map((y) => (
+                  <option key={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+            <p className="my-4 font-display text-3xl">
+              {summary.count} film · {Math.round(summary.minutes / 60)} {tr ? "saat" : "hours"}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[
+                [tr ? "Tür" : "Genre", t(summary.genre)],
+                [tr ? "Yönetmen" : "Director", summary.director],
+                [tr ? "Oyuncu" : "Actor", summary.actor],
+                [
+                  tr ? "En aktif ay" : "Most active month",
+                  summary.month === "—"
+                    ? "—"
+                    : new Date(year, +summary.month - 1).toLocaleString(lang, { month: "long" }),
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <small className="block text-muted-foreground">{label}</small>
+                  {value}
+                </div>
+              ))}
+            </div>
+            <Shelf title={t("Top rated")} items={summary.best} />
+            <Button
+              variant="outline"
+              onClick={async () => {
+                const text =
+                  "CineLog Wrapped " +
+                  year +
+                  " · " +
+                  summary.count +
+                  " film · " +
+                  summary.best.map((f) => f.title).join(", ");
+                try {
+                  if (navigator.share) await navigator.share({ text });
+                  else window.prompt(tr ? "Kopyala" : "Copy", text);
+                } catch {
+                  /* cancelled */
+                }
+              }}
+            >
+              {tr ? "Paylaş" : "Share"}
+            </Button>
+          </section>
+        </>
+      )}
+      {mine && (tab === "likes" || tab === "replies") && (
+        <div className="space-y-3">
+          {personal.isError ? (
+            <ErrorNote message={t("Could not load reviews.")} />
+          ) : !personal.data ? (
+            t("Loading")
+          ) : personal.data.pages[0]?.length ? (
+            personal.data.pages
+              .flatMap((p) => p.slice(0, 30))
+              .map((item) => (
+                <Link
+                  className="block rounded-xl border bg-card p-4"
+                  key={item.id}
+                  to="/review/$id"
+                  params={{ id: item.review }}
+                >
+                  {item.text}
+                </Link>
+              ))
+          ) : (
+            <EmptyState title={tr ? "Henüz içerik yok" : "Nothing here yet"} />
+          )}
+          {personal.hasNextPage && (
+            <More
+              busy={personal.isFetching}
+              failed={personal.isFetchNextPageError}
+              load={() => void personal.fetchNextPage()}
+            />
+          )}
+        </div>
+      )}
+      {tab === "posts" && mine && !!prefs.pins.length && (
+        <>
+          <h2 className={heading}>{tr ? "Sabitlenenler" : "Pinned"}</h2>
+          <Saved pins />
+        </>
+      )}
+      {(tab === "posts" || tab === "media") && <Posts filter={{ author: id, type: tab }} />}
+      {(tab === "posts" || tab === "reviews") && (
+        <section className="max-w-3xl space-y-4">
+          {reviews.isError && !reviews.data ? (
+            <ErrorNote
+              message={t("Could not load reviews.")}
+              onRetry={() => void reviews.refetch()}
+            />
+          ) : !reviews.data ? (
+            <ReviewSkeleton />
+          ) : !reviews.data.pages[0]?.items.length ? (
+            <EmptyState title={t("No reviews yet")} />
+          ) : (
+            reviews.data.pages
+              .flatMap((p) => p.items)
+              .filter((r) => !mine || tab !== "posts" || !prefs.pins.includes(r.id))
+              .map((r) => <ReviewCard key={r.id} review={r} />)
+          )}
+          {reviews.hasNextPage && (
+            <More
+              busy={reviews.isFetching}
+              failed={reviews.isFetchNextPageError}
+              load={() => void reviews.fetchNextPage()}
+            />
+          )}
+        </section>
+      )}
+    </>
+  );
+}

@@ -1,4 +1,6 @@
+import { closeMatch } from "./journal";
 import { createServerFn } from "@tanstack/react-start";
+import { categories, cataloguePicks, type PickFilm } from "./discovery";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -17,44 +19,85 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TMDB_REF = /^tmdb-(\d{1,10})$/;
 const refSchema = z.object({ ref: z.string().min(1).max(60) });
 
-const lite = (f: Film): FilmLite => ({ ref: f.ref, title: f.title, year: f.year, posterUrl: f.posterUrl });
+const lite = (f: Film): FilmLite => ({
+  ref: f.ref,
+  title: f.title,
+  year: f.year,
+  posterUrl: f.posterUrl,
+});
 
-export type FilmSearch = {
-  /** "tmdb": live results. "catalogue": the shared catalogue, used until TMDB is connected or when it fails. */
-  mode: "tmdb" | "catalogue";
-  tmdbFailed: boolean;
-  results: FilmLite[];
-};
-
+export type FilmSearch = { mode: "tmdb" | "catalogue"; more: boolean; results: PickFilm[] };
 export const searchFilms = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ q: z.string().trim().min(1).max(100) }).parse(d))
+  .validator((d) =>
+    z
+      .object({
+        q: z.string().trim().max(100),
+        category: z.enum(categories),
+        language: z.enum(["en-US", "tr-TR"]).optional(),
+        page: z.number().int().min(1).max(500),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }): Promise<FilmSearch> => {
-    let tmdbFailed = false;
+    const { q, category, page } = data;
     if (tmdbConfigured()) {
       try {
-        return { mode: "tmdb", tmdbFailed, results: (await searchMovies(data.q)).map(lite) };
+        return { mode: "tmdb", ...(await searchMovies(q, category, page, data.language)) };
       } catch {
-        tmdbFailed = true;
+        if (page > 1) throw new Error("Search failed.");
       }
     }
-    const pattern = `%${data.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
-    const { data: rows, error } = await context.supabase
+    if (!q && (category === "Coming soon" || category === "Now playing"))
+      return { mode: "catalogue", more: false, results: [] };
+    let films = context.supabase
       .from("films")
-      .select("*")
-      .ilike("title", pattern)
-      .order("title")
-      .limit(18);
-    if (error) throw new Error("Search is unavailable right now.");
-    return { mode: "catalogue", tmdbFailed, results: rows.map((r) => lite(rowToFilm(r))) };
+      .select("id,title,year,poster_url,genres")
+      .order("created_at", { ascending: false })
+      .limit(400);
+    if (q) films = films.ilike("title", "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%");
+    const [rows, reviews] = await Promise.all([
+      films,
+      context.supabase
+        .from("reviews")
+        .select("film_id,rating,created_at")
+        .order("created_at", { ascending: false })
+        .limit(1000),
+    ]);
+    if (rows.error || reviews.error) throw new Error("Search failed.");
+    let matches = rows.data;
+    if (q && !matches.length) {
+      const { data: near } = await context.supabase
+        .from("films")
+        .select("id,title,year,poster_url,genres")
+        .limit(400);
+      matches = (near ?? []).filter((f) => closeMatch(f.title, q));
+    }
+    const picks = cataloguePicks(
+      matches.map((f) => ({
+        ref: f.id,
+        title: f.title,
+        year: f.year,
+        posterUrl: f.poster_url,
+        genres: f.genres,
+      })),
+      reviews.data,
+      category,
+      Date.now(),
+    );
+    return { mode: "catalogue", more: false, results: picks };
   });
 
 export const getFilm = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => refSchema.parse(d))
+  .validator((d) => refSchema.parse(d))
   .handler(async ({ data, context }): Promise<Film | null> => {
     if (UUID.test(data.ref)) {
-      const { data: row } = await context.supabase.from("films").select("*").eq("id", data.ref).maybeSingle();
+      const { data: row } = await context.supabase
+        .from("films")
+        .select("*")
+        .eq("id", data.ref)
+        .maybeSingle();
       return row ? rowToFilm(row) : null;
     }
     const m = TMDB_REF.exec(data.ref);
@@ -85,10 +128,14 @@ export const getFilm = createServerFn({ method: "GET" })
 /** Puts the picked film in the shared catalogue (once) and returns its catalogue id. */
 export const ensureFilm = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => refSchema.parse(d))
+  .validator((d) => refSchema.parse(d))
   .handler(async ({ data, context }): Promise<{ id: string }> => {
     if (UUID.test(data.ref)) {
-      const { data: row } = await context.supabase.from("films").select("id").eq("id", data.ref).maybeSingle();
+      const { data: row } = await context.supabase
+        .from("films")
+        .select("id")
+        .eq("id", data.ref)
+        .maybeSingle();
       if (!row) throw new Error("That film is not in the catalogue.");
       return { id: row.id };
     }
@@ -117,108 +164,204 @@ export const ensureFilm = createServerFn({ method: "POST" })
   });
 
 function topKeys(map: Map<string, number>, n: number) {
-  return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+  return [...map.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([k]) => k);
 }
 
 export const getRecommendations = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ limit: z.number().int().min(1).max(24) }).parse(d))
-  .handler(async ({ data, context }): Promise<{ personalised: boolean; items: Recommendation[] }> => {
-    const { supabase, userId } = context;
-    const [{ data: vault, error: vaultError }, { data: catalogue, error: catError }] = await Promise.all([
-      supabase.from("user_films").select("rating, watched, film:films(*)").eq("user_id", userId).limit(1000),
-      supabase.from("films").select("*").order("created_at", { ascending: false }).limit(400),
-    ]);
-    if (vaultError || catError) throw new Error("Recommendations are unavailable right now.");
+  .validator((d) => z.object({ limit: z.number().int().min(1).max(24) }).parse(d))
+  .handler(
+    async ({ data, context }): Promise<{ personalised: boolean; items: Recommendation[] }> => {
+      const { supabase, userId } = context;
+      const [{ data: vault, error: vaultError }, { data: catalogue, error: catError }] =
+        await Promise.all([
+          supabase
+            .from("user_films")
+            .select("rating, watched, film:films(*)")
+            .eq("user_id", userId)
+            .limit(1000),
+          supabase.from("films").select("*").order("created_at", { ascending: false }).limit(400),
+        ]);
+      if (vaultError || catError) throw new Error("Recommendations are unavailable right now.");
 
-    const seen = new Set<string>();
-    const rated: RatedFilm[] = [];
-    const personIds = new Map<string, number>();
-    for (const v of vault) {
-      if (!v.film) continue;
-      if (v.watched) {
-        seen.add(v.film.id);
-        if (v.film.source === "tmdb") seen.add(`tmdb-${v.film.source_id}`);
-      }
-      if (v.rating !== null && Number(v.rating) >= HIGH_RATING) {
-        rated.push({
-          rating: Number(v.rating),
-          genres: v.film.genres,
-          directors: v.film.directors,
-          cast: v.film.cast_names,
-        });
-        v.film.directors.forEach((n, i) => {
-          const id = v.film?.director_ids[i];
-          if (id) personIds.set(n, id);
-        });
-        v.film.cast_names.forEach((n, i) => {
-          const id = v.film?.cast_ids[i];
-          if (id) personIds.set(n, id);
-        });
-      }
-    }
-
-    const candidates = new Map<string, Film>();
-    const inCatalogue = new Set<string>();
-    for (const row of catalogue) {
-      candidates.set(row.id, rowToFilm(row));
-      if (row.source === "tmdb") inCatalogue.add(`tmdb-${row.source_id}`);
-    }
-
-    const taste = buildTaste(rated);
-    const personalised = hasTaste(taste);
-
-    if (tmdbConfigured()) {
-      try {
-        if (personalised) {
-          const jobs: Promise<void>[] = [];
-          const add = (films: Film[], extra: Partial<Pick<Film, "directors" | "cast">>) => {
-            for (const f of films) {
-              if (inCatalogue.has(f.ref)) continue;
-              const prev = candidates.get(f.ref);
-              candidates.set(f.ref, {
-                ...f,
-                directors: [...(prev?.directors ?? []), ...(extra.directors ?? [])],
-                cast: [...(prev?.cast ?? []), ...(extra.cast ?? [])],
-              });
-            }
-          };
-          for (const g of topKeys(taste.genres, 2)) {
-            const id = genreIdByName(g);
-            if (id) jobs.push(discoverMovies({ with_genres: String(id) }).then((r) => add(r, {})));
-          }
-          for (const d of topKeys(taste.directors, 2)) {
-            const id = personIds.get(d);
-            if (id) jobs.push(discoverMovies({ with_crew: String(id) }).then((r) => add(r, { directors: [d] })));
-          }
-          for (const c of topKeys(taste.cast, 2)) {
-            const id = personIds.get(c);
-            if (id) jobs.push(discoverMovies({ with_cast: String(id) }).then((r) => add(r, { cast: [c] })));
-          }
-          await Promise.all(jobs);
-        } else {
-          const trending = (await trendingMovies()).filter((f) => !seen.has(f.ref) && !inCatalogue.has(f.ref));
-          return {
-            personalised,
-            items: trending.slice(0, data.limit).map((f) => ({ ...lite(f), match: null, reason: null })),
-          };
+      const seen = new Set<string>();
+      const rated: RatedFilm[] = [];
+      const personIds = new Map<string, number>();
+      for (const v of vault) {
+        if (!v.film) continue;
+        if (v.watched) {
+          seen.add(v.film.id);
+          if (v.film.source === "tmdb") seen.add(`tmdb-${v.film.source_id}`);
         }
-      } catch {
-        // TMDB is down: fall back to the shared catalogue alone.
+        if (v.rating !== null && Number(v.rating) >= HIGH_RATING) {
+          rated.push({
+            rating: Number(v.rating),
+            genres: v.film.genres,
+            directors: v.film.directors,
+            cast: v.film.cast_names,
+          });
+          v.film.directors.forEach((n, i) => {
+            const id = v.film?.director_ids[i];
+            if (id) personIds.set(n, id);
+          });
+          v.film.cast_names.forEach((n, i) => {
+            const id = v.film?.cast_ids[i];
+            if (id) personIds.set(n, id);
+          });
+        }
+      }
+
+      const candidates = new Map<string, Film>();
+      const inCatalogue = new Set<string>();
+      for (const row of catalogue) {
+        candidates.set(row.id, rowToFilm(row));
+        if (row.source === "tmdb") inCatalogue.add(`tmdb-${row.source_id}`);
+      }
+
+      const taste = buildTaste(rated);
+      const personalised = hasTaste(taste);
+
+      if (tmdbConfigured()) {
+        try {
+          if (personalised) {
+            const jobs: Promise<void>[] = [];
+            const add = (films: Film[], extra: Partial<Pick<Film, "directors" | "cast">>) => {
+              for (const f of films) {
+                if (inCatalogue.has(f.ref)) continue;
+                const prev = candidates.get(f.ref);
+                candidates.set(f.ref, {
+                  ...f,
+                  directors: [...(prev?.directors ?? []), ...(extra.directors ?? [])],
+                  cast: [...(prev?.cast ?? []), ...(extra.cast ?? [])],
+                });
+              }
+            };
+            for (const g of topKeys(taste.genres, 2)) {
+              const id = genreIdByName(g);
+              if (id)
+                jobs.push(discoverMovies({ with_genres: String(id) }).then((r) => add(r, {})));
+            }
+            for (const d of topKeys(taste.directors, 2)) {
+              const id = personIds.get(d);
+              if (id)
+                jobs.push(
+                  discoverMovies({ with_crew: String(id) }).then((r) => add(r, { directors: [d] })),
+                );
+            }
+            for (const c of topKeys(taste.cast, 2)) {
+              const id = personIds.get(c);
+              if (id)
+                jobs.push(
+                  discoverMovies({ with_cast: String(id) }).then((r) => add(r, { cast: [c] })),
+                );
+            }
+            await Promise.all(jobs);
+          } else {
+            const trending = (await trendingMovies()).filter(
+              (f) => !seen.has(f.ref) && !inCatalogue.has(f.ref),
+            );
+            return {
+              personalised,
+              items: trending
+                .slice(0, data.limit)
+                .map((f) => ({ ...lite(f), match: null, reason: null })),
+            };
+          }
+        } catch {
+          // TMDB is down: fall back to the shared catalogue alone.
+        }
+      }
+
+      if (!personalised) {
+        const items = [...candidates.values()]
+          .filter((f) => !seen.has(f.ref))
+          .slice(0, data.limit)
+          .map((f) => ({ ...lite(f), match: null, reason: null }));
+        return { personalised, items };
+      }
+
+      const scored = recommend(rated, [...candidates.values()], seen, data.limit);
+      return {
+        personalised,
+        items: scored.map((s) => ({ ...lite(s.film), match: s.match, reason: s.reason })),
+      };
+    },
+  );
+
+const locale = z.enum(["tr-TR", "en-US"]);
+export const getExtras = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => refSchema.extend({ language: locale }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { extraDetails } = await import("./tmdb.server");
+    let id = TMDB_REF.exec(data.ref)?.[1];
+    let related: FilmLite[] = [];
+    if (UUID.test(data.ref)) {
+      const { data: film } = await context.supabase
+        .from("films")
+        .select("source,source_id,genres")
+        .eq("id", data.ref)
+        .maybeSingle();
+      if (film?.source === "tmdb") id = film.source_id;
+      if (film?.genres.length) {
+        const { data: rows } = await context.supabase
+          .from("films")
+          .select("*")
+          .neq("id", data.ref)
+          .overlaps("genres", film.genres)
+          .limit(12);
+        related = (rows ?? []).map((r) => lite(rowToFilm(r)));
       }
     }
-
-    if (!personalised) {
-      const items = [...candidates.values()]
-        .filter((f) => !seen.has(f.ref))
-        .slice(0, data.limit)
-        .map((f) => ({ ...lite(f), match: null, reason: null }));
-      return { personalised, items };
+    const details =
+      id && /^\d+$/.test(id) && tmdbConfigured()
+        ? await extraDetails(Number(id), data.language)
+        : null;
+    return { details, related };
+  });
+export const searchArtists = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        query: z.string().trim().min(1).max(100),
+        page: z.number().int().min(1).max(500),
+        language: locale,
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }) => {
+    if (!tmdbConfigured()) return null;
+    const { findArtists } = await import("./tmdb.server");
+    return findArtists(data.query, data.page, data.language);
+  });
+export const getArtist = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ id: z.number().int().positive(), language: locale }).parse(d))
+  .handler(async ({ data, context }) => {
+    if (!tmdbConfigured()) return null;
+    const { artistDetails } = await import("./tmdb.server");
+    const person = await artistDetails(data.id, data.language);
+    if (!person) return null;
+    const watched: string[] = [];
+    for (let start = 0; ; start += 500) {
+      const { data: rows, error } = await context.supabase
+        .from("user_films")
+        .select("film:films(source,source_id)")
+        .eq("user_id", context.userId)
+        .eq("watched", true)
+        .order("film_id")
+        .range(start, start + 499);
+      if (error) throw new Error("Could not load your vault.");
+      for (const row of rows)
+        if (row.film?.source === "tmdb") watched.push("tmdb-" + row.film.source_id);
+      if (rows.length < 500) break;
     }
-
-    const scored = recommend(rated, [...candidates.values()], seen, data.limit);
     return {
-      personalised,
-      items: scored.map((s) => ({ ...lite(s.film), match: s.match, reason: s.reason })),
+      ...person,
+      watched: person.films.filter((f) => watched.includes(f.ref)).map((f) => f.ref),
     };
   });

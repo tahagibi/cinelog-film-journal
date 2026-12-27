@@ -5,12 +5,7 @@ import type { Film } from "./types";
 const BASE = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p/w500";
 
-export const TMDB_GENRES: Record<number, string> = {
-  28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary",
-  18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music",
-  9648: "Mystery", 10749: "Romance", 878: "Science Fiction", 10770: "TV Movie", 53: "Thriller",
-  10752: "War", 37: "Western",
-};
+import { TMDB_GENRES, type Category } from "./discovery";
 
 export function genreIdByName(name: string): number | null {
   for (const [id, n] of Object.entries(TMDB_GENRES)) if (n === name) return Number(id);
@@ -30,7 +25,7 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
   // A v4 read token is a JWT sent as a bearer; a v3 key goes in the query string.
   if (key.startsWith("eyJ")) headers["authorization"] = `Bearer ${key}`;
   else url.searchParams.set("api_key", key);
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
     console.error(`TMDB request failed [${res.status}] ${path}: ${await res.text()}`);
     throw new Error(`TMDB request failed (${res.status})`);
@@ -39,6 +34,10 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
 }
 
 type TmdbListItem = {
+  popularity?: number;
+  vote_average?: number;
+  vote_count?: number;
+  adult?: boolean;
   id: number;
   title: string;
   release_date?: string;
@@ -46,7 +45,7 @@ type TmdbListItem = {
   overview?: string;
   genre_ids?: number[];
 };
-type TmdbList = { results: TmdbListItem[] };
+type TmdbList = { total_pages?: number; results: TmdbListItem[] };
 
 const yearOf = (d?: string) => (d && d.length >= 4 ? Number(d.slice(0, 4)) : null);
 const poster = (p?: string | null) => (p ? IMG + p : null);
@@ -69,9 +68,39 @@ function listItemToFilm(m: TmdbListItem): TmdbCandidate {
   };
 }
 
-export async function searchMovies(query: string): Promise<TmdbCandidate[]> {
-  const data = await tmdb<TmdbList>("/search/movie", { query, include_adult: "false" });
-  return data.results.slice(0, 18).map(listItemToFilm);
+const paths: Record<Category, string> = {
+  Trending: "/trending/movie/week",
+  Popular: "/movie/popular",
+  "Top rated": "/movie/top_rated",
+  "Now playing": "/movie/now_playing",
+  "Coming soon": "/movie/upcoming",
+};
+export async function searchMovies(
+  query: string,
+  category: Category,
+  page: number,
+  language = "en-US",
+) {
+  const params: Record<string, string> = { page: String(page), language };
+  if (query) {
+    params["query"] = query;
+    params["include_adult"] = "false";
+  } else if (category === "Now playing" || category === "Coming soon") params["region"] = "TR";
+  const data = await tmdb<TmdbList>(query ? "/search/movie" : paths[category], params);
+  const results = data.results
+    .filter((m) => !m.adult)
+    .map((m) => {
+      const { ref, title, year, posterUrl, genres } = listItemToFilm(m);
+      return {
+        ref,
+        title,
+        year,
+        posterUrl,
+        genres,
+        score: m.vote_count && m.vote_average != null ? m.vote_average / 2 : null,
+      };
+    });
+  return { results, more: page < Math.min(data.total_pages ?? 1, 500) };
 }
 
 export async function trendingMovies(): Promise<TmdbCandidate[]> {
@@ -121,5 +150,140 @@ export async function movieDetails(tmdbId: number) {
     director_ids: directors.map((d) => d.id),
     cast_names: cast.map((c) => c.name),
     cast_ids: cast.map((c) => c.id),
+  };
+}
+
+type Person = {
+  id: number;
+  name: string;
+  profile_path?: string | null;
+  job?: string;
+  character?: string;
+  adult?: boolean;
+};
+type Video = { key: string; type: string; site: string; official?: boolean };
+type Provider = { provider_name: string; logo_path: string };
+type Offers = {
+  link?: string;
+  flatrate?: Provider[];
+  free?: Provider[];
+  ads?: Provider[];
+  rent?: Provider[];
+  buy?: Provider[];
+};
+type Extended = TmdbListItem & {
+  backdrop_path?: string | null;
+  credits?: { cast: Person[]; crew: Person[] };
+  belongs_to_collection?: { id: number };
+  similar?: TmdbList;
+  videos?: { results: Video[] };
+  "watch/providers"?: { results: { TR?: Offers } };
+};
+const card = (m: TmdbListItem) => {
+  const { ref, title, posterUrl, year } = listItemToFilm(m);
+  return {
+    ref,
+    title,
+    posterUrl,
+    year,
+    score: m.vote_count && m.vote_average ? m.vote_average / 2 : null,
+  };
+};
+const portrait = (p: Person) => ({
+  id: p.id,
+  name: p.name,
+  photo: p.profile_path ? "https://image.tmdb.org/t/p/w185" + p.profile_path : null,
+  role: p.job ?? p.character ?? "",
+});
+function trailer(videos: Video[]) {
+  const valid = videos.filter(
+    (v) => v.site === "YouTube" && v.type === "Trailer" && /^[\w-]{11}$/.test(v.key),
+  );
+  return (valid.find((v) => v.official) ?? valid[0])?.key ?? null;
+}
+export async function extraDetails(id: number, language: string) {
+  const m = await tmdb<Extended>("/movie/" + id, {
+    language,
+    append_to_response: "videos,similar,credits,watch/providers",
+  });
+  const group = m.belongs_to_collection?.id;
+  const [parts, clip] = await Promise.all([
+    group
+      ? tmdb<{ parts: TmdbListItem[] }>("/collection/" + group, { language })
+          .then((r) => r.parts)
+          .catch(() => [])
+      : [],
+    trailer(m.videos?.results ?? []) ??
+      (language === "tr-TR"
+        ? tmdb<{ results: Video[] }>("/movie/" + id + "/videos", { language: "en-US" })
+            .then((r) => trailer(r.results))
+            .catch(() => null)
+        : null),
+  ]);
+  const offers = m["watch/providers"]?.results.TR;
+  const providers = (["flatrate", "free", "ads", "rent", "buy"] as const).flatMap((kind) =>
+    (offers?.[kind] ?? []).map((p) => ({ kind, name: p.provider_name, logo: poster(p.logo_path) })),
+  );
+  return {
+    title: m.title,
+    overview: m.overview ?? "",
+    clip,
+    providers,
+    link: offers?.link?.startsWith("https://www.themoviedb.org/")
+      ? offers.link
+      : "https://www.themoviedb.org/movie/" + id + "/watch?locale=TR",
+    backdrop: m.backdrop_path ? "https://image.tmdb.org/t/p/w1280" + m.backdrop_path : null,
+    score: m.vote_count && m.vote_average ? m.vote_average : null,
+    votes: m.vote_count ?? 0,
+    people: [
+      ...(m.credits?.crew ?? []).filter((p) => p.job === "Director"),
+      ...(m.credits?.cast ?? []).slice(0, 16),
+    ]
+      .filter((p) => !p.adult)
+      .map(portrait),
+    similar: (m.similar?.results ?? []).filter((f) => !f.adult && f.id !== id).map(card),
+    parts: parts
+      .filter((f) => !f.adult && f.id !== id)
+      .sort((a, b) => (a.release_date ?? "").localeCompare(b.release_date ?? ""))
+      .map(card),
+  };
+}
+export async function findArtists(query: string, page: number, language: string) {
+  const data = await tmdb<{
+    results: (Person & { known_for_department: string })[];
+    total_pages: number;
+  }>("/search/person", { query, page: String(page), language, include_adult: "false" });
+  return {
+    items: data.results
+      .filter((p) => !p.adult)
+      .map((p) => ({ ...portrait(p), department: p.known_for_department })),
+    more: page < Math.min(500, data.total_pages),
+  };
+}
+export async function artistDetails(id: number, language: string) {
+  const data = await tmdb<
+    Person & {
+      biography: string;
+      birthday: string | null;
+      place_of_birth: string | null;
+      movie_credits: { cast: TmdbListItem[]; crew: (TmdbListItem & { job: string })[] };
+    }
+  >("/person/" + id, { language, append_to_response: "movie_credits" });
+  if (data.adult) return null;
+  const directed = data.movie_credits.crew.filter((f) => f.job === "Director");
+  const ids = new Set(directed.map((f) => f.id));
+  const titles = new Map(
+    [...data.movie_credits.cast, ...directed].filter((f) => !f.adult).map((f) => [f.id, f]),
+  );
+  return {
+    ...portrait(data),
+    bio: data.biography,
+    born: data.birthday,
+    place: data.place_of_birth,
+    films: [...titles.values()].map((f) => ({
+      ...card(f),
+      director: ids.has(f.id),
+      popularity: f.popularity ?? 0,
+    })),
   };
 }
