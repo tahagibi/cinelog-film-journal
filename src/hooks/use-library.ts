@@ -20,7 +20,6 @@ export type Preferences = {
   disabledEvents: string[];
   readEvents: string[];
   cover: string;
-  compact: boolean;
   hideWatched: boolean;
   large: boolean;
   motion: boolean;
@@ -41,7 +40,6 @@ const initial: Preferences = {
   disabledEvents: [],
   readEvents: [],
   cover: "",
-  compact: false,
   hideWatched: false,
   large: false,
   motion: false,

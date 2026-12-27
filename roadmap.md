@@ -4,7 +4,7 @@
 
 ## Mevcut hesap altyapısıyla çalışan bölümler
 
-- Oturum açma, korumalı ekranlar, İngilizce ve Türkçe dil seçimi, koyu tema, mobil navigasyon, dar menü, hesap menüsü, arama ve gönderi kısayolları.
+- Oturum açma, korumalı ekranlar, İngilizce ve Türkçe dil seçimi, koyu tema, mobil navigasyon, 220 piksel genişliğinde sabit masaüstü menüsü, hesap menüsü, arama ve gönderi kısayolları.
 - Takip, gizli profil, istek onaylama ve reddetme, kendi takipçi ve takip edilen listelerinde arama. Fotoğraf seçimi mevcut profil alanına küçük bir JPEG kaydeder.
 - Film incelemeleri, puan, spoiler, özel not, yorum, yanıt, beğeni, faydalılık ve bağlantı paylaşımı. Yeni yanıtlar aynı incelemedeki üst yoruma metin bağlantısı taşır.
 - Arşiv ve izleme listesinde 30 film, arama, yıl, tür, minimum puan, sıralama ve kaldırmayı geri alma. Filtreler tüm erişilebilir kayıtları tarar. Büyük arşivlerde istemci maliyetini ölç.

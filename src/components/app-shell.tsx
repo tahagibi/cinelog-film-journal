@@ -38,7 +38,7 @@ export function AppShell() {
   const requests = usePendingRequests();
   const { t } = useLang();
   const { state, tr } = useSocial(true);
-  const { prefs, update } = useLibrary();
+  const { prefs } = useLibrary();
   const navigate = useNavigate();
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -109,21 +109,9 @@ export function AppShell() {
       </a>
 
       {/* Desktop sidebar */}
-      <aside
-        className={
-          "fixed inset-y-0 left-0 z-30 hidden overflow-y-auto flex-col border-r border-border bg-background/80 pb-6 pt-[38px] lg:flex " +
-          (prefs.compact ? "w-[170px] px-2" : "w-[220px] px-6")
-        }
-      >
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col overflow-y-auto border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex">
         <Wordmark />
-        <button
-          className="mt-2 self-start px-2 text-xs text-muted-foreground hover:underline"
-          aria-pressed={prefs.compact}
-          onClick={() => update({ compact: !prefs.compact })}
-        >
-          {prefs.compact ? (tr ? "Genişlet" : "Expand") : tr ? "Daralt" : "Compact"}
-        </button>
-        <nav aria-label={t("Main")} className="mt-[34px] flex flex-col gap-[5px]">
+        <nav aria-label={t("Main")} className="mt-[58px] flex flex-col gap-[5px]">
           {NAV.map((item) => (
             <Link
               key={item.to}
@@ -220,10 +208,7 @@ export function AppShell() {
         </div>
       </header>
 
-      <main
-        id="main"
-        className={"pb-24 lg:pb-0 " + (prefs.compact ? "lg:pl-[170px]" : "lg:pl-[220px]")}
-      >
+      <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
         {profileError ? (
           <div role="alert" className="border-b border-primary/40 bg-primary/10 px-6 py-3 text-sm">
             {t(
