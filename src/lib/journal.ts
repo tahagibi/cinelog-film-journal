@@ -106,3 +106,64 @@ export function wrapped(entries: VaultEntry[], year: number) {
       .map((r) => r.film),
   };
 }
+
+export function viewings(rows: VaultEntry[], extra: Record<string, string[]>) {
+  return rows.flatMap((row) => [
+    row,
+    ...(extra[row.film.ref] ?? []).map((watchedOn) => ({ ...row, watchedOn })),
+  ]);
+}
+export function filterLibrary(
+  rows: VaultEntry[],
+  query: string,
+  genre: string,
+  sort: string,
+  minimum: number,
+  year: string,
+) {
+  const norm = (v: string) =>
+    v.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
+  const needle = norm(query.trim());
+  return rows
+    .filter(
+      ({ film: f, rating }) =>
+        (!needle || norm([f.title, ...f.directors, ...f.cast].join(" ")).includes(needle)) &&
+        (!genre || f.genres.includes(genre)) &&
+        (!year || f.year === Number(year)) &&
+        (!minimum || (rating ?? 0) >= minimum),
+    )
+    .sort((a, b) => {
+      const date = (b.watchedOn ?? "").localeCompare(a.watchedOn ?? "");
+      return (
+        (sort === "name"
+          ? a.film.title.localeCompare(b.film.title)
+          : sort === "old"
+            ? -date
+            : sort === "score"
+              ? (b.rating ?? 0) - (a.rating ?? 0)
+              : sort === "year"
+                ? (b.film.year ?? 0) - (a.film.year ?? 0)
+                : date) || a.film.ref.localeCompare(b.film.ref)
+      );
+    });
+}
+export function monthGrid(month: string) {
+  const start = new Date(month + "-01T12:00:00");
+  const total = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const offset = (start.getDay() + 6) % 7;
+  return Array.from({ length: offset + total }, (_, i) =>
+    i < offset ? "" : month + "-" + String(i - offset + 1).padStart(2, "0"),
+  );
+}
+
+export function rotatePicks<T extends { ref: string }>(
+  films: T[],
+  hidden: string[],
+  offset: number,
+  limit: number,
+) {
+  const allowed = films.filter((f) => !hidden.includes(f.ref));
+  if (!allowed.length) return [];
+  const i = offset % allowed.length;
+  return [...allowed.slice(i), ...allowed.slice(0, i)].slice(0, limit);
+}

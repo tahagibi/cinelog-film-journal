@@ -115,6 +115,11 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
 export function Collections() {
   const { prefs, update } = useLibrary();
   const tr = useLang().lang === "tr";
+  const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState("");
+  const valid =
+    title.trim() &&
+    !prefs.lists.some((l) => l.name.toLocaleLowerCase() === title.trim().toLocaleLowerCase());
   return (
     <section>
       <h2 className="font-display text-xl">{tr ? "Özel listelerim" : "My private lists"}</h2>
@@ -123,6 +128,49 @@ export function Collections() {
           ? "Film sayfasından liste oluşturabilirsin. Listeler bu tarayıcıda saklanır."
           : "Create lists on a film page. Lists are stored in this browser."}
       </p>
+      <form
+        className="my-4 flex flex-wrap gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          const name = title.trim();
+          if (
+            update({
+              lists: editing
+                ? prefs.lists.map((l) => (l.name === editing ? { ...l, name } : l))
+                : [...prefs.lists, { name, films: [] }],
+            })
+          ) {
+            setTitle("");
+            setEditing("");
+          }
+        }}
+      >
+        <Input
+          required
+          className="min-w-32 flex-1"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={36}
+          placeholder={tr ? "Liste adı" : "List name"}
+          aria-label={tr ? "Liste adı" : "List name"}
+        />
+        <Button disabled={!valid}>
+          {editing ? (tr ? "Yeniden adlandır" : "Rename") : tr ? "Liste oluştur" : "Create list"}
+        </Button>
+        {editing && (
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => {
+              setEditing("");
+              setTitle("");
+            }}
+          >
+            {tr ? "İptal" : "Cancel"}
+          </Button>
+        )}
+      </form>
       {prefs.lists.map((l) => (
         <div className="border-b py-4" key={l.name}>
           <h3 className="font-medium">
@@ -130,10 +178,57 @@ export function Collections() {
           </h3>
           <Shelf title="" items={l.films} />
           <Button
+            variant="ghost"
+            onClick={() => {
+              setEditing(l.name);
+              setTitle(l.name);
+            }}
+          >
+            {tr ? "Adı değiştir" : "Rename"}
+          </Button>
+          <details className="my-2">
+            <summary className="cursor-pointer text-sm">
+              {tr ? "Filmleri düzenle" : "Edit films"}
+            </summary>
+            {l.films.map((f) => (
+              <div key={f.ref} className="flex justify-between gap-2 py-1 text-sm">
+                {f.title}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    if (
+                      update({
+                        lists: prefs.lists.map((a) =>
+                          a === l ? { ...l, films: l.films.filter((x) => x.ref !== f.ref) } : a,
+                        ),
+                      })
+                    )
+                      toast(tr ? "Film kaldırıldı" : "Removed film", {
+                        action: {
+                          label: tr ? "Geri al" : "Undo",
+                          onClick: () => {
+                            update({ lists: prefs.lists });
+                          },
+                        },
+                      });
+                  }}
+                >
+                  {tr ? "Kaldır" : "Remove"}
+                </Button>
+              </div>
+            ))}
+          </details>
+          <Button
             variant="outline"
             onClick={() => {
-              if (confirm(tr ? "Liste silinsin mi?" : "Delete list?"))
+              if (confirm(tr ? "Liste silinsin mi?" : "Delete list?")) {
                 update({ lists: prefs.lists.filter((item) => item !== l) });
+                if (editing === l.name) {
+                  setEditing("");
+                  setTitle("");
+                }
+              }
             }}
           >
             {tr ? "Listeyi sil" : "Delete list"}

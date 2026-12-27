@@ -1,3 +1,9 @@
+import { useSeen } from "@/hooks/use-seen";
+import { HideWatched, QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
+import { useLibrary } from "@/hooks/use-library";
+import { Shelf } from "@/components/journal";
+import { rotatePicks } from "@/lib/journal";
+import { useEffect } from "react";
 import { SearchBox } from "@/components/search";
 import { More } from "@/components/journal";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -25,6 +31,10 @@ import type { FilmLite } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/discover")({
   head: () => pageHead("Discover", "CineLog"),
+  validateSearch: (s: Record<string, unknown>): { genre?: string; q?: string } => ({
+    ...(typeof s["genre"] === "string" && s["genre"].length < 60 ? { genre: s["genre"] } : {}),
+    ...(typeof s["q"] === "string" ? { q: s["q"].slice(0, 100) } : {}),
+  }),
   component: Discover,
 });
 
@@ -35,9 +45,14 @@ function Discover() {
   const { userId } = useMe();
   const { t, lang } = useLang();
 
+  const { prefs } = useLibrary();
+  const seen = useSeen();
+  const { genre: seed, q: term } = Route.useSearch();
+  const [offset, setOffset] = useState(0);
   const q = "";
   const [category, setCategory] = useState<Category>("Trending");
-  const [genre, setGenre] = useState("");
+  const [genre, setGenre] = useState(seed ?? "");
+  useEffect(() => setGenre(seed ?? ""), [seed]);
   const [year, setYear] = useState("");
   const [minimum, setMinimum] = useState(0);
   const searchFn = useServerFn(searchFilms);
@@ -54,13 +69,16 @@ function Discover() {
     staleTime: 60000,
   });
   const recs = useQuery({
-    queryKey: ["recs", 10, userId],
-    queryFn: () => recsFn({ data: { limit: 10 } }),
+    queryKey: ["recs", 24, userId],
+    queryFn: () => recsFn({ data: { limit: 24 } }),
     enabled: !!userId,
   });
   const unique = new Map<string, PickFilm>();
   for (const page of films.data?.pages ?? []) for (const f of page.results) unique.set(f.ref, f);
-  const visible = filterFilms([...unique.values()], genre, year, minimum);
+  const visible = filterFilms([...unique.values()], genre, year, minimum).filter(
+    (f) => !seen.has(f.ref),
+  );
+  const picks = rotatePicks(recs.data?.items ?? [], prefs.dismissed, offset, 10);
   const catalogue = films.data?.pages[0]?.mode === "catalogue";
   const theatrical = !q && (category === "Now playing" || category === "Coming soon");
   const filtered = !!(genre || year || minimum);
@@ -74,7 +92,13 @@ function Discover() {
       }
     >
       <div className="mb-8">
-        <SearchBox />
+        <SearchBox key={term} initial={term ?? ""} />
+        {!term && (
+          <Shelf
+            items={prefs.recent}
+            title={lang === "tr" ? "Son görüntülenenler" : "Recently viewed"}
+          />
+        )}
       </div>
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-5">
@@ -93,6 +117,7 @@ function Discover() {
               </Button>
             ))}
           </div>
+          <HideWatched />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <select
               className={select}
@@ -193,6 +218,12 @@ function Discover() {
       </div>
       <section className="mt-10 space-y-4 border-t border-border pt-6">
         <h2 className="font-display text-2xl font-semibold">{t("For you")}</h2>
+        <RefreshPicks
+          reload={() => {
+            setOffset((o) => o + 5);
+            void recs.refetch();
+          }}
+        />
         {!recs.data?.personalised && (
           <p className="text-sm text-muted-foreground">
             {t("Rate films four stars or higher to personalise these picks.")}
@@ -205,8 +236,8 @@ function Discover() {
           />
         ) : !recs.data ? (
           <PosterRowSkeleton count={5} className={grid} />
-        ) : recs.data.items.length ? (
-          <FilmGrid items={recs.data.items} />
+        ) : picks.length ? (
+          <FilmGrid items={picks} picks />
         ) : (
           <EmptyState title={t("No picks yet")} />
         )}
@@ -217,14 +248,17 @@ function Discover() {
 
 function FilmGrid({
   items,
+  picks = false,
 }: {
-  items: (FilmLite & { score?: number | null; match?: number | null })[];
+  picks?: boolean;
+  items: (FilmLite & { reason?: string | null; score?: number | null; match?: number | null })[];
 }) {
   const { t, lang } = useLang();
   return (
     <ul className={grid}>
       {items.map((f) => (
-        <li key={f.ref} className="min-w-0">
+        <li key={f.ref} className="group relative min-w-0">
+          <QuickAdd film={f} />
           <Link to="/film/$ref" params={{ ref: f.ref }} className="group block">
             <div className="relative">
               <Poster src={f.posterUrl} title={f.title} />
@@ -242,6 +276,7 @@ function FilmGrid({
               {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
             </span>
           </Link>
+          {picks && <PickOptions film={f} />}
         </li>
       ))}
     </ul>

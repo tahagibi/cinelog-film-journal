@@ -11,6 +11,16 @@ export type Preferences = {
   pins: string[];
   history: string[];
   muted: string[];
+  goals: Record<string, number>;
+  rewatches: Record<string, string[]>;
+  recent: FilmLite[];
+  dismissed: string[];
+  hiddenReviews: string[];
+  disabledEvents: string[];
+  readEvents: string[];
+  cover: string;
+  compact: boolean;
+  hideWatched: boolean;
   large: boolean;
   motion: boolean;
 };
@@ -21,6 +31,16 @@ const initial: Preferences = {
   pins: [],
   history: [],
   muted: [],
+  goals: {},
+  rewatches: {},
+  recent: [],
+  dismissed: [],
+  hiddenReviews: [],
+  disabledEvents: [],
+  readEvents: [],
+  cover: "",
+  compact: false,
+  hideWatched: false,
   large: false,
   motion: false,
 };
@@ -54,7 +74,10 @@ export function useLibrary() {
   function update(patch: Partial<Preferences>) {
     if (!userId) return false;
     try {
-      localStorage.setItem(key, JSON.stringify({ ...prefs, ...patch }));
+      localStorage.setItem(
+        key,
+        JSON.stringify({ ...initial, ...JSON.parse(snapshot() ?? "{}"), ...patch }),
+      );
       window.dispatchEvent(new Event("journal"));
       return true;
     } catch {

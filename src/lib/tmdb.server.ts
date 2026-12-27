@@ -172,6 +172,8 @@ type Offers = {
   buy?: Provider[];
 };
 type Extended = TmdbListItem & {
+  original_title?: string;
+  release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
   backdrop_path?: string | null;
   credits?: { cast: Person[]; crew: Person[] };
   belongs_to_collection?: { id: number };
@@ -204,7 +206,7 @@ function trailer(videos: Video[]) {
 export async function extraDetails(id: number, language: string) {
   const m = await tmdb<Extended>("/movie/" + id, {
     language,
-    append_to_response: "videos,similar,credits,watch/providers",
+    append_to_response: "videos,similar,credits,watch/providers,release_dates",
   });
   const group = m.belongs_to_collection?.id;
   const [parts, clip] = await Promise.all([
@@ -227,6 +229,11 @@ export async function extraDetails(id: number, language: string) {
   return {
     title: m.title,
     overview: m.overview ?? "",
+    originalTitle: m.original_title ?? null,
+    certification:
+      m.release_dates?.results
+        .find((r) => r.iso_3166_1 === "TR")
+        ?.release_dates.find((d) => d.certification)?.certification ?? null,
     clip,
     providers,
     link: offers?.link?.startsWith("https://www.themoviedb.org/")

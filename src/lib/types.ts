@@ -7,6 +7,7 @@ export type UserFilm = Tables<"user_films">;
 /** A film as the app shows it. `id` is null for a TMDB film nobody has picked yet. */
 export type Film = {
   id: string | null;
+  tmdbRef?: string;
   /** Catalogue id, or `tmdb-<number>` for a film not yet in the shared catalogue. */
   ref: string;
   title: string;
@@ -74,6 +75,7 @@ export function toReviewItem(r: FeedRow): ReviewItem {
 export function rowToFilm(f: FilmRow): Film {
   return {
     id: f.id,
+    ...(f.source === "tmdb" ? { tmdbRef: "tmdb-" + f.source_id } : {}),
     ref: f.id,
     title: f.title,
     year: f.year,

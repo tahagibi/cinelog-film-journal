@@ -1,8 +1,14 @@
+import { Calendar, Goal } from "./diary";
+import { useMe } from "@/hooks/use-me";
+import { useLibrary } from "@/hooks/use-library";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { filterLibrary } from "@/lib/journal";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useLang } from "@/lib/i18n";
-import { libraryPage } from "@/lib/api";
+import { watchedHistory, saveUserFilm } from "@/lib/api";
 import { pageNumbers, size } from "@/lib/journal";
 import { Button } from "./ui/button";
 import { Poster } from "./poster";
@@ -90,14 +96,69 @@ export function Pager({
   );
 }
 export function LibraryGrid({ user, watchlist = false }: { user: string; watchlist?: boolean }) {
-  const { t } = useLang();
-  const [page, setPage] = useState(1);
+  const { t, lang } = useLang(),
+    tr = lang === "tr";
+  const { userId } = useMe(),
+    mine = userId === user;
+  const { prefs } = useLibrary();
+  const qc = useQueryClient();
+  const [page, setPage] = useState(1),
+    [term, setTerm] = useState(""),
+    [genre, setGenre] = useState(""),
+    [year, setYear] = useState(""),
+    [sort, setSort] = useState("recent"),
+    [score, setScore] = useState(0),
+    [pending, setPending] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const q = useQuery({
-    queryKey: [watchlist ? "watchlist" : "vault", "paged", user, page],
-    queryFn: () => libraryPage(user, watchlist, page),
+    queryKey: [watchlist ? "watchlist" : "vault", "history", userId, user],
+    queryFn: () => watchedHistory(user, watchlist),
+    enabled: !!userId,
   });
-  const count = q.data?.count;
+  const rows = q.data ?? [];
+  const items = filterLibrary(rows, term, genre, sort, score, year);
+  const count = items.length;
+  const invalidate = () =>
+    Promise.all(
+      ["vault", "watchlist", "user-film", "stats", "recs", "audience"].map((k) =>
+        qc.invalidateQueries({ queryKey: [k] }),
+      ),
+    );
+  async function remove(row: (typeof rows)[number]) {
+    if (!mine || pending) return;
+    setPending(true);
+    try {
+      const id = row.film.ref;
+      await saveUserFilm(
+        user,
+        id,
+        watchlist ? { on_watchlist: false } : { watched: false, watched_on: null, rating: null },
+      );
+      await invalidate();
+      toast(row.film.title + (tr ? " kaldırıldı" : " removed"), {
+        duration: 8000,
+        action: {
+          label: tr ? "Geri al" : "Undo",
+          onClick: () => {
+            void saveUserFilm(
+              user,
+              id,
+              watchlist
+                ? { on_watchlist: true }
+                : { watched: true, watched_on: row.watchedOn, rating: row.rating },
+            )
+              .then(invalidate)
+              .catch(() => toast.error(t("Could not save that.")));
+          },
+        },
+      });
+    } catch {
+      toast.error(t("Could not save that."));
+    } finally {
+      setPending(false);
+    }
+  }
+  const style = "min-w-0 rounded-lg border bg-card p-2 text-sm";
   useEffect(() => {
     if (count !== undefined && page > 1 && (page - 1) * size >= count)
       setPage(Math.max(1, Math.ceil(count / size)));
@@ -114,25 +175,138 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
   );
   return (
     <div ref={top} className="scroll-mt-16">
+      {mine && !watchlist && q.data && (
+        <>
+          <Goal rows={rows} year={new Date().getFullYear()} />
+          <Calendar rows={rows} />
+        </>
+      )}
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-3" onChange={() => setPage(1)}>
+        <input
+          type="search"
+          value={term}
+          className={style + " col-span-2"}
+          placeholder={tr ? "Film, oyuncu veya yönetmen ara" : "Search title, cast or director"}
+          aria-label={tr ? "Ara" : "Search"}
+          onChange={(e) => setTerm(e.target.value)}
+        />
+        <select
+          className={style}
+          aria-label={tr ? "Sırala" : "Sort"}
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+        >
+          {["recent", "old", "name", "score", "year"].map((v, i) => (
+            <option key={v} value={v}>
+              {
+                (tr
+                  ? ["En yeni kayıt", "En eski kayıt", "Ada göre", "Puan", "Yapım yılı"]
+                  : ["Newest first", "Oldest first", "Title", "Rating", "Release year"])[i]
+              }
+            </option>
+          ))}
+        </select>
+        <select
+          className={style}
+          aria-label={t("Genre")}
+          value={genre}
+          onChange={(e) => setGenre(e.target.value)}
+        >
+          <option value="">{t("All genres")}</option>
+          {[...new Set(rows.flatMap((r) => r.film.genres))].sort().map((g) => (
+            <option key={g} value={g}>
+              {t(g)}
+            </option>
+          ))}
+        </select>
+        <select
+          className={style}
+          aria-label={t("Year")}
+          value={year}
+          onChange={(e) => setYear(e.target.value)}
+        >
+          <option value="">{t("All years")}</option>
+          {[...new Set(rows.flatMap((r) => (r.film.year ? [r.film.year] : [])))]
+            .sort((a, b) => b - a)
+            .map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+        </select>
+        <select
+          className={style}
+          aria-label={t("Minimum rating")}
+          value={score}
+          onChange={(e) => setScore(Number(e.target.value))}
+        >
+          <option value={0}>{t("All ratings")}</option>
+          {[1, 2, 3, 3.5, 4, 4.5, 5].map((n) => (
+            <option key={n} value={n}>
+              ★ {n}+
+            </option>
+          ))}
+        </select>
+        {(term || year || genre || score > 0) && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setTerm("");
+              setYear("");
+              setGenre("");
+              setScore(0);
+              setPage(1);
+            }}
+          >
+            {t("Clear filters")}
+          </Button>
+        )}
+      </div>
       {q.isError ? (
         <ErrorNote message={t("Could not load these films.")} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         <PosterRowSkeleton count={6} className={POSTER_GRID} />
       ) : !count ? (
-        <EmptyState title={t(watchlist ? "Nothing on your watchlist" : "Nothing logged yet.")} />
+        <EmptyState
+          title={t(
+            rows.length
+              ? "No films found"
+              : watchlist
+                ? "Nothing on your watchlist"
+                : "Nothing logged yet.",
+          )}
+        />
       ) : (
         <>
           {pager}
           <ul className={POSTER_GRID}>
-            {q.data.items.map(({ film, rating }) => (
-              <li key={film.ref} className="min-w-0">
-                <Link to="/film/$ref" params={{ ref: film.ref }}>
-                  <Poster title={film.title} src={film.posterUrl} />
-                  <span className="mt-2 block truncate text-sm">{film.title}</span>
-                  {rating !== null && <Stars value={rating} className="text-xs" />}
-                </Link>
-              </li>
-            ))}
+            {items.slice((page - 1) * size, page * size).map((row) => {
+              const { film, rating } = row;
+              return (
+                <li key={film.ref} className="min-w-0">
+                  <Link to="/film/$ref" params={{ ref: film.ref }}>
+                    <Poster title={film.title} src={film.posterUrl} />
+                    <span className="mt-2 block truncate text-sm">{film.title}</span>
+                    {rating !== null && <Stars value={rating} className="text-xs" />}
+                  </Link>
+                  {!watchlist && (
+                    <p className="text-xs text-muted-foreground">
+                      {row.watchedOn}
+                      {mine && prefs.rewatches[film.ref]?.length
+                        ? " · ×" + (1 + prefs.rewatches[film.ref]!.length)
+                        : ""}
+                    </p>
+                  )}
+                  {mine && (
+                    <button
+                      className="mt-2 text-xs text-muted-foreground hover:underline"
+                      disabled={pending}
+                      onClick={() => void remove(row)}
+                    >
+                      {tr ? "Kaldır" : "Remove"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {count > size && pager}
         </>

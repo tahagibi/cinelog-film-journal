@@ -1,3 +1,5 @@
+import { Help } from "./help";
+import { useActivity } from "@/hooks/use-activity";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -41,28 +43,53 @@ const labels = {
 };
 export function Notifications() {
   const { state, reason, tr, send } = useSocial();
-  if (!state.data)
+  const local = state.error?.message === "unavailable";
+  const { items: activity, mark, result } = useActivity(local);
+  if (!state.data && !local)
     return state.isError ? (
       <ErrorNote message={reason} onRetry={() => void state.refetch()} />
     ) : (
       <p>…</p>
     );
-  const items = state.data.notifications;
+  if (local && result.isError)
+    return (
+      <ErrorNote
+        message={tr ? "Bildirimler yüklenemedi." : "Could not load notifications."}
+        onRetry={() => void result.refetch()}
+      />
+    );
+  if (local && result.isPending) return <p>…</p>;
+  const items = state.data?.notifications ?? activity;
   return (
     <section className="space-y-3">
       <Button
         variant="outline"
         disabled={!items.some((n) => !n.read)}
-        onClick={() => send("readAll")}
+        onClick={() => (local ? mark() : send("readAll"))}
       >
         {tr ? "Tümünü okundu işaretle" : "Mark all read"}
       </Button>
+      {local && (
+        <p className="text-xs text-muted-foreground">
+          {tr
+            ? "Son etkinlikler · Okundu bilgisi bu tarayıcıda saklanır."
+            : "Recent activity · Read status is stored in this browser."}
+        </p>
+      )}
       {!items.length && <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />}
       {items.map((n) => (
         <div
           key={n.id}
+          onClickCapture={() => {
+            if (local && !n.read) mark(n.id);
+          }}
           className={"rounded-xl border p-4 " + (n.read ? "bg-card" : "bg-primary/10")}
         >
+          {local && !n.read && (
+            <button className="float-right text-xs underline">
+              {tr ? "Okundu işaretle" : "Mark read"}
+            </button>
+          )}
           <Link className="font-semibold" to="/u/$username" params={{ username: n.actor.username }}>
             @{n.actor.username}
           </Link>{" "}
@@ -146,7 +173,7 @@ function StoredReview({ id, me }: { id: string; me: string }) {
 
 export function Preferences() {
   const { prefs, update } = useLibrary();
-  const { state, tr, send, busy, reason } = useSocial();
+  const { state, tr, send, busy } = useSocial();
   const s = state.data?.settings;
   return (
     <section className="space-y-4 text-sm">
@@ -226,27 +253,40 @@ export function Preferences() {
             ))}
           </fieldset>
         ) : (
-          <p className="mt-2">{state.isError ? reason : "…"}</p>
+          <div className="mt-3 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {tr ? "Bu tarayıcıdaki bildirimler" : "Notifications in this browser"}
+            </p>
+            {events.map(
+              (kind, i) =>
+                ["request", "follow", "like", "comment", "reply", "mention", "helpful"].includes(
+                  kind,
+                ) && (
+                  <label className="block" key={kind}>
+                    <input
+                      type="checkbox"
+                      checked={!prefs.disabledEvents.includes(kind)}
+                      onChange={(e) =>
+                        update({
+                          disabledEvents: e.target.checked
+                            ? prefs.disabledEvents.filter((k) => k !== kind)
+                            : [...prefs.disabledEvents, kind],
+                        })
+                      }
+                    />{" "}
+                    {labels[tr ? "tr" : "en"][i]}
+                  </label>
+                ),
+            )}
+            <p className="text-xs text-muted-foreground">
+              {tr
+                ? "Mesajlaşma ve engelleme henüz kullanıma açılmadı."
+                : "Messaging and blocking are not available yet."}
+            </p>
+          </div>
         )}
       </details>
-      <details className="rounded-xl border bg-card p-5">
-        <summary>{tr ? "Yardım ve destek" : "Help & support"}</summary>
-        <p className="mt-3">
-          {tr
-            ? "Film eklemek için Keşfet’te ara ve film sayfasından İzledim’i seç. Özel notlar yalnızca sana görünür."
-            : "Search Discover and mark a film watched on its page. Only you can read private notes."}
-        </p>
-        <a
-          className="underline"
-          href="https://github.com/tahagibi/cinelog-film-journal/issues/new"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {tr
-            ? "Herkese açık hata bildirimi · Kişisel bilgi paylaşma"
-            : "Public bug report · omit personal information"}
-        </a>
-      </details>
+      <Help />
     </section>
   );
 }

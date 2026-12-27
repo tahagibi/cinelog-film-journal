@@ -1,0 +1,122 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Notification } from "./social";
+import { parseReply } from "./threads";
+
+type EventRow = Omit<Notification, "read" | "actor"> & { user: string };
+// Read only activity the signed-in member can see. No changes to database policies.
+export async function activity(me: string, username: string) {
+  const [incoming, likes, ratings, comments, own, mentions] = await Promise.all([
+    supabase
+      .from("follows")
+      .select("follower_id,status,created_at")
+      .eq("following_id", me)
+      .order("created_at", { ascending: false })
+      .limit(60),
+    supabase
+      .from("review_likes")
+      .select("user_id,review_id,created_at,reviews!inner(user_id)")
+      .eq("reviews.user_id", me)
+      .neq("user_id", me)
+      .order("created_at", { ascending: false })
+      .limit(60),
+    supabase
+      .from("review_ratings")
+      .select("user_id,review_id,created_at,reviews!inner(user_id)")
+      .eq("reviews.user_id", me)
+      .neq("user_id", me)
+      .order("created_at", { ascending: false })
+      .limit(60),
+    supabase
+      .from("review_comments")
+      .select("id,user_id,body,review_id,created_at,reviews!inner(user_id)")
+      .eq("reviews.user_id", me)
+      .neq("user_id", me)
+      .order("created_at", { ascending: false })
+      .limit(60),
+    supabase
+      .from("review_comments")
+      .select("id,review_id")
+      .eq("user_id", me)
+      .order("created_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("reviews")
+      .select("id,user_id,body,created_at")
+      .neq("user_id", me)
+      .ilike("body", "%@" + username.replaceAll("_", "\\_") + "%")
+      .order("created_at", { ascending: false })
+      .limit(60),
+  ]);
+  for (const r of [incoming, likes, ratings, comments, own, mentions])
+    if (r.error) throw new Error("Activity unavailable");
+  const rows = new Map<string, EventRow>();
+  function add(
+    kind: EventRow["kind"],
+    user: string,
+    created: string,
+    review: string | null,
+    key: string,
+  ) {
+    const id = kind + ":" + key + ":" + created;
+    rows.set(id, { id, kind, user, created, review, post: null });
+  }
+  for (const f of incoming.data ?? [])
+    add(
+      f.status === "pending" ? "request" : "follow",
+      f.follower_id,
+      f.created_at,
+      null,
+      f.follower_id,
+    );
+  for (const r of likes.data ?? [])
+    add("like", r.user_id, r.created_at, r.review_id, r.review_id + r.user_id);
+  for (const r of ratings.data ?? [])
+    add("helpful", r.user_id, r.created_at, r.review_id, r.review_id + r.user_id);
+  for (const r of mentions.data ?? [])
+    if (
+      r.body
+        .match(/@[a-z0-9_]+/gi)
+        ?.some((tag) => tag.toLowerCase() === "@" + username.toLowerCase())
+    )
+      add("mention", r.user_id, r.created_at, r.id, r.id);
+  const parents = new Map(own.data?.map((c) => [c.id, c.review_id]));
+  const ids = [...new Set(parents.values())];
+  const replies = ids.length
+    ? await supabase
+        .from("review_comments")
+        .select("id,user_id,body,review_id,created_at")
+        .in("review_id", ids)
+        .neq("user_id", me)
+        .like("body", "[↩](#comment-%")
+        .order("created_at", { ascending: false })
+        .limit(150)
+    : { data: [], error: null };
+  if (replies.error) throw new Error("Replies unavailable");
+  const mine = new Set(comments.data?.map((c) => c.id));
+  for (const c of [...(comments.data ?? []), ...(replies.data ?? [])]) {
+    const parent = parseReply(c.body).parent;
+    const reply = !!parent && parents.get(parent) === c.review_id;
+    if (reply || mine.has(c.id))
+      add(reply ? "reply" : "comment", c.user_id, c.created_at, c.review_id, c.id);
+  }
+  const recent = [...rows.values()]
+    .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
+    .slice(0, 80);
+  if (!recent.length) return [];
+  const people = await supabase
+    .from("profiles")
+    .select("user_id,username,display_name")
+    .in("user_id", [...new Set(recent.map((r) => r.user))]);
+  if (people.error) throw new Error("People unavailable");
+  return recent.flatMap(({ user, ...row }) => {
+    const person = people.data.find((p) => p.user_id === user);
+    return person
+      ? [
+          {
+            ...row,
+            actor: { id: user, name: person.display_name, username: person.username, photo: null },
+          },
+        ]
+      : [];
+  });
+}

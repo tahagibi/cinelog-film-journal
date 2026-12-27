@@ -1,3 +1,5 @@
+import { ReviewOptions, HoverMember } from "./review-options";
+import { QuickAdd } from "./picks";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useLibrary } from "@/hooks/use-library";
 import { Repost } from "./posts";
@@ -55,36 +57,49 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
       toggle={hidden || !userId || like.isPending ? null : () => like.mutate(!liked)}
       className="flex gap-4 rounded-[14px] border border-border bg-card p-4 sm:gap-5 sm:p-5"
     >
-      <Link
-        to="/film/$ref"
-        params={{ ref: review.filmId }}
-        className="w-14 shrink-0 self-start rounded-[10px] sm:w-[86px]"
-        aria-label={review.filmTitle + (tr ? ", film sayfası" : ", film page")}
-      >
-        <Poster src={review.filmPosterUrl} title={review.filmTitle} />
-      </Link>
+      <div className="group relative w-14 shrink-0 self-start sm:w-[86px]">
+        <QuickAdd
+          film={{
+            ref: review.filmId,
+            title: review.filmTitle,
+            year: review.filmYear,
+            posterUrl: review.filmPosterUrl,
+          }}
+        />
+        <Link
+          to="/film/$ref"
+          params={{ ref: review.filmId }}
+          className="block rounded-[10px]"
+          aria-label={review.filmTitle + (tr ? ", film sayfası" : ", film page")}
+        >
+          <Poster src={review.filmPosterUrl} title={review.filmTitle} />
+        </Link>
+      </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2.5">
-          <Link
-            to="/u/$username"
-            params={{ username: review.authorUsername }}
-            className="flex min-w-0 items-center gap-2.5 rounded-sm"
-          >
-            <MemberAvatar
-              name={review.authorName}
-              src={review.authorAvatarUrl}
-              className="size-9"
-            />
-            <span className="truncate text-[15px] font-semibold">{review.authorName}</span>
-            <span className="hidden truncate text-sm text-muted-foreground sm:block">
-              @{review.authorUsername}
-            </span>
-          </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <HoverMember review={review}>
+            <Link
+              to="/u/$username"
+              params={{ username: review.authorUsername }}
+              className="flex min-w-0 items-center gap-2.5 rounded-sm"
+            >
+              <MemberAvatar
+                name={review.authorName}
+                src={review.authorAvatarUrl}
+                className="size-9"
+              />
+              <span className="truncate text-[15px] font-semibold">{review.authorName}</span>
+              <span className="hidden truncate text-sm text-muted-foreground sm:block">
+                @{review.authorUsername}
+              </span>
+            </Link>
+          </HoverMember>
           <time dateTime={review.createdAt} className="shrink-0 text-xs text-muted-foreground">
             {lang === "tr"
               ? new Date(review.createdAt).toLocaleDateString("tr-TR")
               : timeAgo(review.createdAt)}
           </time>
+          <ReviewOptions review={review} />
         </div>
         <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h3 className="font-display text-[19px] font-semibold leading-snug">

@@ -1,3 +1,4 @@
+import { viewings } from "@/lib/journal";
 import { Connections } from "./connections";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -43,7 +44,11 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   return (
     <div className="space-y-8">
       <section className={panel + " relative overflow-hidden"}>
-        <div className="-mx-5 -mt-5 mb-4 h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36" />
+        <div className="-mx-5 -mt-5 mb-4 h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36">
+          {mine && prefs.cover && (
+            <img alt="" className="size-full object-cover" src={prefs.cover} />
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-4">
           <MemberAvatar
@@ -309,12 +314,10 @@ function Activity({ id, me }: { id: string; me: string }) {
     queryFn: () => watchedHistory(id),
   });
   const [year, setYear] = useState(new Date().getFullYear());
-  const summary = wrapped(history.data ?? [], year);
+  const records = mine ? viewings(history.data ?? [], prefs.rewatches) : (history.data ?? []);
+  const summary = wrapped(records, year);
   const years = [
-    ...new Set([
-      new Date().getFullYear(),
-      ...(history.data ?? []).map((e) => Number(e.watchedOn?.slice(0, 4))),
-    ]),
+    ...new Set([new Date().getFullYear(), ...records.map((e) => Number(e.watchedOn?.slice(0, 4)))]),
   ].sort((a, b) => b - a);
   const compare = useQuery({
     queryKey: ["vault", "together", me, id],
@@ -383,7 +386,8 @@ function Activity({ id, me }: { id: string; me: string }) {
               </select>
             </div>
             <p className="my-4 font-display text-3xl">
-              {summary.count} film · {Math.round(summary.minutes / 60)} {tr ? "saat" : "hours"}
+              {summary.count} {tr ? "izleme" : "viewings"} · {Math.round(summary.minutes / 60)}{" "}
+              {tr ? "saat" : "hours"}
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {[

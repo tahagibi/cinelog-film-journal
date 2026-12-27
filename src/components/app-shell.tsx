@@ -1,3 +1,5 @@
+import { useActivity } from "@/hooks/use-activity";
+import { useNavigate } from "@tanstack/react-router";
 import { SearchButton } from "./search";
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
@@ -25,7 +27,10 @@ const NAV = [
 function Wordmark() {
   return (
     <Link to="/feed" className="inline-flex items-center gap-2.5 rounded-sm">
-      <span aria-hidden className="size-2.5 rounded-full bg-primary" />
+      <span
+        aria-hidden
+        className="h-7 w-3 -skew-x-12 rounded-sm border-y-4 border-primary bg-linear-to-b from-primary/20 via-primary to-primary/20 shadow-sm"
+      />
       <span className="font-display text-[22px] font-bold leading-none">CineLog</span>
     </Link>
   );
@@ -36,7 +41,41 @@ export function AppShell() {
   const requests = usePendingRequests();
   const { t } = useLang();
   const { state, tr } = useSocial(true);
-  const { prefs } = useLibrary();
+  const { prefs, update } = useLibrary();
+  const navigate = useNavigate();
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        document.querySelector('[role="dialog"]') ||
+        (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable]"))
+      )
+        return;
+      if (e.key === "/") {
+        e.preventDefault();
+        const trigger = Array.from(
+          document.querySelectorAll<HTMLButtonElement>("[data-cinelog-search]"),
+        ).find((el) => el.getClientRects().length);
+        if (trigger) trigger.click();
+        else
+          void navigate({ to: "/discover" }).then(() =>
+            document.querySelector<HTMLInputElement>('main input[type="search"]')?.focus(),
+          );
+      }
+      if (e.key === "n") {
+        e.preventDefault();
+        void navigate({ to: "/feed", search: {}, hash: "compose" }).then(() =>
+          document.querySelector<HTMLTextAreaElement>("#compose textarea")?.focus(),
+        );
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [navigate]);
   useEffect(() => {
     const root = document.documentElement;
     root.style.fontSize = prefs.large ? "112.5%" : "";
@@ -46,7 +85,8 @@ export function AppShell() {
       root.classList.remove("less-motion");
     };
   }, [prefs.large, prefs.motion]);
-  const alerts = state.data?.notifications.filter((n) => !n.read).length ?? 0;
+  const activity = useActivity(state.error?.message === "unavailable", true);
+  const alerts = (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
   const unread = state.data?.rooms.reduce((n, r) => n + r.unread, 0) ?? 0;
   const extras = [
     {
@@ -60,7 +100,7 @@ export function AppShell() {
   ];
   const pending = requests.data?.length ?? 0;
   const name = profile?.display_name ?? user?.name ?? user?.email ?? t("Member");
-  const avatar = profile?.avatar_url ?? user?.image ?? null;
+  const avatar = profile ? profile.avatar_url : (user?.image ?? null);
 
   return (
     <div className="grain min-h-screen">
@@ -72,8 +112,20 @@ export function AppShell() {
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden overflow-y-auto w-[220px] flex-col border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex">
+      <aside
+        className={
+          "fixed inset-y-0 left-0 z-30 hidden overflow-y-auto flex-col border-r border-border bg-background/80 pb-6 pt-[38px] lg:flex " +
+          (prefs.compact ? "w-[170px] px-2" : "w-[220px] px-6")
+        }
+      >
         <Wordmark />
+        <button
+          className="mt-2 self-start px-2 text-xs text-muted-foreground hover:underline"
+          aria-pressed={prefs.compact}
+          onClick={() => update({ compact: !prefs.compact })}
+        >
+          {prefs.compact ? (tr ? "Genişlet" : "Expand") : tr ? "Daralt" : "Compact"}
+        </button>
         <nav aria-label={t("Main")} className="mt-[34px] flex flex-col gap-[5px]">
           {NAV.map((item) => (
             <Link
@@ -118,20 +170,25 @@ export function AppShell() {
         </Button>
         <div className="mt-auto space-y-3 border-t border-border pt-4">
           <LangSwitch />
-          <Link to="/profile" className="flex min-w-0 items-center gap-2.5 rounded-md">
-            <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
-            <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-          </Link>
-          <div className="flex items-center gap-4 text-[13px] text-muted-foreground">
-            <Link to="/settings" className="rounded-sm hover:text-foreground">
-              {t("Settings")}
+          <details className="group">
+            <summary className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md">
+              <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
+              <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+            </summary>
+            <Link to="/profile" className="block py-2 text-sm hover:underline">
+              {t("Profile")}
             </Link>
-            <SignOutControl>
-              <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
-                {t("Sign out")}
-              </button>
-            </SignOutControl>
-          </div>
+            <div className="flex items-center gap-4 text-[13px] text-muted-foreground">
+              <Link to="/settings" className="rounded-sm hover:text-foreground">
+                {t("Settings")}
+              </Link>
+              <SignOutControl>
+                <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
+                  {t("Sign out")}
+                </button>
+              </SignOutControl>
+            </div>
+          </details>
         </div>
       </aside>
 
@@ -166,7 +223,10 @@ export function AppShell() {
         </div>
       </header>
 
-      <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
+      <main
+        id="main"
+        className={"pb-24 lg:pb-0 " + (prefs.compact ? "lg:pl-[170px]" : "lg:pl-[220px]")}
+      >
         {profileError ? (
           <div role="alert" className="border-b border-primary/40 bg-primary/10 px-6 py-3 text-sm">
             {t(

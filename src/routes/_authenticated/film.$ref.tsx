@@ -1,3 +1,7 @@
+import { Rewatch } from "@/components/diary";
+import { useFollowLinks } from "@/hooks/use-me";
+import { useLibrary } from "@/hooks/use-library";
+import { Link } from "@tanstack/react-router";
 import { Check, Plus, PenLine, LockKeyhole } from "lucide-react";
 import { SendFilm } from "@/components/messages";
 import { Audience, Credits } from "@/components/cinema";
@@ -36,6 +40,11 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   const { t, lang } = useLang();
   const tr = lang === "tr";
   const extraFn = useServerFn(getExtras);
+  const { prefs, update } = useLibrary();
+  const [circle, setCircle] = useState(false);
+  const links = useFollowLinks();
+  const friends =
+    links.data?.filter((l) => l.status === "accepted").map((l) => l.following_id) ?? [];
   const [popular, setPopular] = useState(false);
   const extra = useQuery({
     queryKey: ["extras", filmRef, lang],
@@ -53,6 +62,20 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     queryKey: ["film", filmRef],
     queryFn: () => getFn({ data: { ref: filmRef } }),
   });
+  useEffect(() => {
+    const f = film.data;
+    if (!f || !userId) return;
+    const item = { ref: f.ref, title: f.title, posterUrl: f.posterUrl, year: f.year };
+    if (prefs.recent[0]?.ref !== f.ref)
+      update({
+        recent: [item, ...prefs.recent.filter((r) => r.ref !== f.ref && r.ref !== filmRef)].slice(
+          0,
+          16,
+        ),
+      });
+    // Record a visit only when the film or account changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [film.data?.ref, userId]);
   const id = film.data?.id ?? null;
   const on = !!userId && !!id;
   const log = useQuery({
@@ -66,9 +89,12 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     enabled: on,
   });
   const reviews = useInfiniteQuery({
-    queryKey: ["reviews", "film", id, userId, popular],
+    queryKey: ["reviews", "film", id, userId, popular, circle, circle ? friends.join(",") : ""],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => reviewPage({ film: id!, popular }, pageParam),
+    queryFn: ({ pageParam }) =>
+      circle && !friends.length
+        ? Promise.resolve({ items: [], more: false })
+        : reviewPage({ film: id!, popular, ...(circle ? { circle: friends } : {}) }, pageParam),
     getNextPageParam: (last, pages) => (last.more ? pages.length : undefined),
     enabled: on,
   });
@@ -169,11 +195,28 @@ function FilmPage({ filmRef }: { filmRef: string }) {
           className="mx-auto w-48 self-start sm:w-full"
         />
         <div className="space-y-5">
-          <p className="text-sm text-muted-foreground">
-            {[f.year, f.runtime ? `${f.runtime} ${tr ? "dk" : "min"}` : null, ...f.genres.map(t)]
+          {info?.originalTitle && info.originalTitle !== title && (
+            <p className="italic text-muted-foreground">{info.originalTitle}</p>
+          )}
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {[
+              f.year,
+              f.runtime ? f.runtime + (tr ? " dk" : " min") : null,
+              info?.certification ? "TR · " + info.certification : null,
+            ]
               .filter(Boolean)
               .join(" · ")}
-          </p>
+            {f.genres.map((g) => (
+              <Link
+                key={g}
+                to="/discover"
+                search={{ genre: g }}
+                className="rounded-full border px-3 py-1 hover:bg-accent"
+              >
+                {t(g)}
+              </Link>
+            ))}
+          </div>
           <p className="max-w-prose text-soft">{info?.overview || f.overview}</p>
           {!info?.people.length && f.directors.length > 0 ? (
             <p className="text-sm">
@@ -272,6 +315,13 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               }
             />
           </div>
+          {watched && id && (
+            <Rewatch
+              key={id}
+              id={id}
+              first={log.data?.watched_on ?? log.data?.created_at.slice(0, 10) ?? today}
+            />
+          )}
           <details className="space-y-3 rounded-xl border bg-card px-4 py-3">
             <summary className="cursor-pointer text-sm font-medium">
               <LockKeyhole className="inline size-4 mr-2" />
@@ -339,18 +389,35 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       <div className="mt-8 mb-4 flex flex-wrap items-center gap-3">
         <h2 className="mr-auto font-display text-xl font-semibold">{t("Reviews")}</h2>
         <Button
-          variant={popular ? "outline" : "default"}
+          variant={circle ? "outline" : popular ? "outline" : "default"}
           size="sm"
-          onClick={() => setPopular(false)}
+          onClick={() => {
+            setCircle(false);
+            setPopular(false);
+          }}
         >
           {tr ? "En yeni" : "Latest"}
         </Button>
         <Button
-          variant={popular ? "default" : "outline"}
+          variant={circle ? "outline" : popular ? "default" : "outline"}
           size="sm"
-          onClick={() => setPopular(true)}
+          onClick={() => {
+            setCircle(false);
+            setPopular(true);
+          }}
         >
           {t("Popular")}
+        </Button>
+        <Button
+          variant={circle ? "default" : "outline"}
+          size="sm"
+          disabled={!links.isSuccess}
+          onClick={() => {
+            setCircle(true);
+            setPopular(false);
+          }}
+        >
+          {tr ? "Takip ettiklerim" : "My circle"}
         </Button>
       </div>
       <div className="space-y-4">

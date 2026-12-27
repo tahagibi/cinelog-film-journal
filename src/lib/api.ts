@@ -2,7 +2,7 @@ import { parseReply } from "./threads";
 // Browser data access. Every call runs as the signed-in member; the database's
 // access rules decide what comes back.
 import { supabase } from "@/integrations/supabase/client";
-import { rankTrending, TRENDING_WINDOW_DAYS } from "./trending";
+import { weeklyGrowth, rankTrending, TRENDING_WINDOW_DAYS } from "./trending";
 import {
   rowToFilm,
   toReviewItem,
@@ -62,7 +62,13 @@ export async function getProfileByUsername(username: string) {
 
 export async function updateProfile(
   userId: string,
-  patch: { display_name: string; username: string; bio: string; is_private: boolean },
+  patch: {
+    avatar_url?: string | null;
+    display_name: string;
+    username: string;
+    bio: string;
+    is_private: boolean;
+  },
 ) {
   const { error } = await supabase.from("profiles").update(patch).eq("user_id", userId);
   if (error?.code === "23505") throw new Error("That username is taken.");
@@ -474,13 +480,13 @@ export async function popularFilms() {
     .map(([name]) => name);
 }
 
-export async function watchedHistory(id: string) {
+export async function watchedHistory(id: string, watchlist = false) {
   const records: VaultEntry[] = [];
   for (let start = 0; ; start += 500) {
     const { data, error } = await supabase
       .from("user_films")
-      .select("watched_on,created_at,rating,film:films(*)")
-      .eq("watched", true)
+      .select("watched_on,created_at,updated_at,rating,film:films(*)")
+      .eq(watchlist ? "on_watchlist" : "watched", true)
       .eq("user_id", id)
       .order("film_id")
       .range(start, start + 499);
@@ -489,7 +495,9 @@ export async function watchedHistory(id: string) {
       if (entry.film)
         records.push({
           film: rowToFilm(entry.film),
-          watchedOn: entry.watched_on ?? entry.created_at.slice(0, 10),
+          watchedOn: watchlist
+            ? entry.updated_at.slice(0, 10)
+            : (entry.watched_on ?? entry.created_at.slice(0, 10)),
           rating: entry.rating,
           hasNote: false,
         });
@@ -572,4 +580,22 @@ export async function connections(
   const { data, error } = await query.range(page * 30, page * 30 + 30);
   fail(error, "Could not load who you follow.");
   return (data ?? []).map((row) => row.person);
+}
+
+export async function weeklyFilms() {
+  const now = Date.now(),
+    first = new Date(now - 14 * 86400000).toISOString();
+  const entries: { film_id: string; created_at: string; films: { title: string } }[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await supabase
+      .from("reviews")
+      .select("film_id,created_at,films!inner(title)")
+      .gte("created_at", first)
+      .order("id")
+      .range(start, start + 499);
+    if (error) throw new Error("Could not load reviews.");
+    entries.push(...data);
+    if (data.length < 500) break;
+  }
+  return weeklyGrowth(entries, now);
 }

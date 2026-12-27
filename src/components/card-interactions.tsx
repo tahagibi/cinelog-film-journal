@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Heart } from "lucide-react";
 
@@ -131,7 +132,35 @@ export function CardText({
           (hidden ? " select-none blur-[6px]" : "")
         }
       >
-        {body}
+        {hidden
+          ? body
+          : body
+              .split(
+                /((?<![\p{L}\p{N}_])(?:@[a-zA-Z0-9_]{3,24}|#[\p{L}\p{N}_]{1,90}))(?![\p{L}\p{N}_])/gu,
+              )
+              .map((v, i) =>
+                i % 2 === 0 ? (
+                  v
+                ) : v[0] === "@" ? (
+                  <Link
+                    key={i}
+                    className="font-medium underline underline-offset-2"
+                    to="/u/$username"
+                    params={{ username: v.slice(1).toLowerCase() }}
+                  >
+                    {v}
+                  </Link>
+                ) : (
+                  <Link
+                    key={i}
+                    className="font-medium underline underline-offset-2"
+                    to="/discover"
+                    search={{ q: v }}
+                  >
+                    {v}
+                  </Link>
+                ),
+              )}
       </p>
       {!full && !hidden && clipped && (
         <button

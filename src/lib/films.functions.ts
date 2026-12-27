@@ -50,11 +50,13 @@ export const searchFilms = createServerFn({ method: "GET" })
     }
     if (!q && (category === "Coming soon" || category === "Now playing"))
       return { mode: "catalogue", more: false, results: [] };
+    const start = (page - 1) * 30;
     let films = context.supabase
       .from("films")
       .select("id,title,year,poster_url,genres")
       .order("created_at", { ascending: false })
-      .limit(400);
+      .order("id")
+      .range(start, start + 30);
     if (q) films = films.ilike("title", "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%");
     const [rows, reviews] = await Promise.all([
       films,
@@ -65,13 +67,14 @@ export const searchFilms = createServerFn({ method: "GET" })
         .limit(1000),
     ]);
     if (rows.error || reviews.error) throw new Error("Search failed.");
-    let matches = rows.data;
-    if (q && !matches.length) {
+    let matches = rows.data.slice(0, 30);
+    const more = rows.data.length > 30;
+    if (q && !matches.length && page === 1) {
       const { data: near } = await context.supabase
         .from("films")
         .select("id,title,year,poster_url,genres")
         .limit(400);
-      matches = (near ?? []).filter((f) => closeMatch(f.title, q));
+      matches = (near ?? []).filter((f) => closeMatch(f.title, q)).slice(0, 30);
     }
     const picks = cataloguePicks(
       matches.map((f) => ({
@@ -85,7 +88,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       category,
       Date.now(),
     );
-    return { mode: "catalogue", more: false, results: picks };
+    return { mode: "catalogue", more, results: picks };
   });
 
 export const getFilm = createServerFn({ method: "GET" })

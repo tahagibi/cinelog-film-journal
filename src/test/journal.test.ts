@@ -142,3 +142,42 @@ describe("TMDB details with fixtures", () => {
     expect(p?.films[0]?.director).toBe(true);
   });
 });
+
+import { filterLibrary, viewings, monthGrid, rotatePicks } from "@/lib/journal";
+import { weeklyGrowth } from "@/lib/trending";
+describe("Viewing diary", () => {
+  it("filters before paging including Turkish spelling and keeps source order", () => {
+    const rows = [entry("Işık", 4), entry("B", 5)];
+    expect(filterLibrary(rows, "ışık", "Drama", "recent", 4, "2025")).toEqual([rows[0]]);
+    expect(filterLibrary(rows, "", "", "score", 0, "")[0]).toBe(rows[1]);
+    expect(rows[0]!.film.title).toBe("Işık");
+  });
+  it("counts repeated viewings on the correct days without changing the vault", () => {
+    const rows = [entry("A", 5)];
+    const events = viewings(rows, { A: ["2025-05-11", "2026-01-02"], B: ["2026-05-11"] });
+    expect(wrapped(events, 2025)).toMatchObject({ count: 2, minutes: 190 });
+    expect(wrapped(events, 2026).count).toBe(1);
+    expect(rows).toHaveLength(1);
+  });
+  it("aligns a leap month with Monday first", () => {
+    const days = monthGrid("2024-02");
+    expect(days[3]).toBe("2024-02-01");
+    expect(days.at(-1)).toBe("2024-02-29");
+  });
+  it("keeps hidden films out of rotating recommendations", () => {
+    const items = ["a", "b", "c"].map((ref) => ({ ref }));
+    expect(rotatePicks(items, ["a"], 1, 6)).toEqual([items[2], items[1]]);
+    expect(rotatePicks(items, ["a", "b", "c"], 3, 6)).toEqual([]);
+  });
+  it("compares seven-day windows without merging films with identical titles", () => {
+    const now = Date.now();
+    const row = (film_id: string, age: number) => ({
+      film_id,
+      created_at: new Date(now - age * 86400000).toISOString(),
+      films: { title: "A" },
+    });
+    expect(weeklyGrowth([row("a", 0), row("a", 7), row("b", 6), row("c", 15)], now)).toEqual([
+      { id: "b", title: "A", delta: 1 },
+    ]);
+  });
+});

@@ -1,3 +1,5 @@
+import { PictureInput } from "@/components/picture-input";
+import { useLibrary } from "@/hooks/use-library";
 import { Preferences } from "@/components/inbox";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -55,6 +57,9 @@ function Settings() {
 function Editor({ profile }: { profile: Profile }) {
   const { t } = useLang();
   const qc = useQueryClient();
+  const { prefs, update } = useLibrary();
+  const [avatar, setAvatar] = useState(profile.avatar_url);
+  const [cover, setCover] = useState(prefs.cover);
   const [name, setName] = useState(profile.display_name);
   const [username, setUsername] = useState(profile.username);
   const [bio, setBio] = useState(profile.bio);
@@ -63,6 +68,7 @@ function Editor({ profile }: { profile: Profile }) {
   const save = useMutation({
     mutationFn: () =>
       updateProfile(profile.user_id, {
+        avatar_url: avatar || null,
         display_name: name.trim(),
         username,
         bio,
@@ -81,6 +87,7 @@ function Editor({ profile }: { profile: Profile }) {
           "follows",
         ].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       );
+      if (cover !== prefs.cover) update({ cover });
       setName(name.trim());
       toast.success(t("Profile saved"));
     },
@@ -96,6 +103,8 @@ function Editor({ profile }: { profile: Profile }) {
         disabled={save.isPending}
         className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5 text-sm"
       >
+        <PictureInput cover value={cover} change={setCover} />
+        <PictureInput value={avatar} change={setAvatar} />
         <label className="block space-y-2">
           <span>{t("Display name")}</span>
           <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />

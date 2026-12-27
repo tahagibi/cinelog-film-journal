@@ -1,3 +1,5 @@
+import { useSeen } from "@/hooks/use-seen";
+import { HideWatched, QuickAdd } from "./picks";
 import { Posts } from "./posts";
 import { useState } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
@@ -31,6 +33,7 @@ export function SearchButton({ compact = false }: { compact?: boolean }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
+          data-cinelog-search=""
           aria-label={title}
           variant={compact ? "ghost" : "outline"}
           className={compact ? "size-9" : "w-full justify-start bg-card text-muted-foreground"}
@@ -49,12 +52,12 @@ export function SearchButton({ compact = false }: { compact?: boolean }) {
     </Dialog>
   );
 }
-export function SearchBox({ close }: { close?: () => void }) {
+export function SearchBox({ close, initial = "" }: { close?: () => void; initial?: string }) {
   const { userId } = useMe();
   const { prefs, update } = useLibrary();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initial);
   const q = useSearchTerm(value);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(initial.startsWith("#") ? 4 : 0);
   const { lang } = useLang();
   const tr = lang === "tr";
   const labels = tr
@@ -236,7 +239,13 @@ function Results({
   const [genre, setGenre] = useState(""),
     [year, setYear] = useState(""),
     [score, setScore] = useState(0);
-  const hits = filterFilms(films.data?.pages.flatMap((p) => p.results) ?? [], genre, year, score);
+  const seen = useSeen();
+  const hits = filterFilms(
+    films.data?.pages.flatMap((p) => p.results) ?? [],
+    genre,
+    year,
+    score,
+  ).filter((f) => !seen.has(f.ref));
   const people =
     persons.data?.pages
       .flatMap((p) => p?.items ?? [])
@@ -269,6 +278,7 @@ function Results({
     <div className="min-w-0 space-y-5">
       {tab === 1 && (
         <div className="flex flex-wrap gap-2 text-sm">
+          <HideWatched />
           <select
             aria-label={t("Genre")}
             className="rounded border bg-card p-2"
@@ -309,11 +319,14 @@ function Results({
         <>
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
             {hits.slice(0, tab ? undefined : 5).map((f) => (
-              <Link key={f.ref} to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
-                <Poster src={f.posterUrl} title={f.title} />
-                <span className="mt-2 block truncate">{f.title}</span>
-                <small>{f.year}</small>
-              </Link>
+              <div key={f.ref} className="group relative min-w-0">
+                <QuickAdd film={f} />
+                <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
+                  <Poster src={f.posterUrl} title={f.title} />
+                  <span className="mt-2 block truncate">{f.title}</span>
+                  <small>{f.year}</small>
+                </Link>
+              </div>
             ))}
           </div>
           {!hits.length && films.isSuccess && none}

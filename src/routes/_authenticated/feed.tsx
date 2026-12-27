@@ -1,3 +1,8 @@
+import { useState } from "react";
+import { Goal } from "@/components/diary";
+import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
+import { rotatePicks } from "@/lib/journal";
+import { weeklyFilms, watchedHistory } from "@/lib/api";
 import { Messages } from "@/components/messages";
 import { Notifications, Saved } from "@/components/inbox";
 import { Page } from "@/components/app-shell";
@@ -63,8 +68,8 @@ function Stream() {
   const links = useFollowLinks();
   const recsFn = useServerFn(getRecommendations);
   const recs = useQuery({
-    queryKey: ["recs", 6, userId],
-    queryFn: () => recsFn({ data: { limit: 6 } }),
+    queryKey: ["recs", 24, userId],
+    queryFn: () => recsFn({ data: { limit: 24 } }),
     enabled: !!userId,
   });
   const ids = [
@@ -72,7 +77,20 @@ function Stream() {
     userId ?? "",
   ];
   const { prefs } = useLibrary();
+  const [offset, setOffset] = useState(0);
+  const picks = rotatePicks(recs.data?.items ?? [], prefs.dismissed, offset, 6);
+  const history = useQuery({
+    queryKey: ["vault", "history", userId, userId],
+    queryFn: () => watchedHistory(userId!),
+    enabled: !!userId,
+  });
   const browse = useServerFn(searchFilms);
+  const rising = useQuery({
+    queryKey: ["reviews", "weekly", userId],
+    queryFn: weeklyFilms,
+    enabled: !!userId,
+    staleTime: 300000,
+  });
   const hot = useQuery({
     queryKey: ["discovery", "weekly", userId, lang],
     queryFn: () =>
@@ -88,6 +106,19 @@ function Stream() {
     getNextPageParam: (last, pages) => (last.more ? pages.length : undefined),
     enabled: !!userId && (explore || links.isSuccess),
   });
+  const fresh = useQuery({
+    queryKey: ["stream-updates", userId, explore, ids.join(",")],
+    enabled: !!list.data,
+    refetchInterval: 60000,
+    queryFn: () => reviewPage(explore ? {} : { circle: ids }, 0),
+  });
+  const newest = list.data?.pages[0]?.items[0];
+  const hasUpdates = fresh.data?.items.some(
+    (r) =>
+      (!newest || r.createdAt > newest.createdAt) &&
+      !prefs.muted.includes(r.userId) &&
+      !prefs.hiddenReviews.includes(r.id),
+  );
   const trending = useQuery({
     queryKey: ["reviews", "trending", userId],
     queryFn: () => trendingReviews(5),
@@ -109,8 +140,22 @@ function Stream() {
     .filter(
       (r) =>
         !prefs.muted.includes(r.userId) &&
+        !prefs.hiddenReviews.includes(r.id) &&
         (!explore || !trending.data?.some((item) => item.id === r.id)),
     );
+  if (explore && entries) {
+    const favourites = new Set(prefs.favorites.map((f) => f.ref));
+    const similar = new Set(picks.map((f) => f.ref));
+    const affinity = (r: (typeof entries)[number]) =>
+      Number(favourites.has(r.filmId)) * 4 +
+      Number(similar.has(r.filmId)) * 3 +
+      Number(ids.includes(r.userId)) +
+      Number(prefs.saved.includes(r.id));
+    for (let i = 0; i < entries.length; i += 30) {
+      const chunk = entries.slice(i, i + 30).sort((a, b) => affinity(b) - affinity(a));
+      entries.splice(i, chunk.length, ...chunk);
+    }
+  }
   const tab = (active: boolean) =>
     cn(
       "rounded-sm border-b-2 pb-1 font-display text-xl font-semibold",
@@ -150,6 +195,18 @@ function Stream() {
             {t("For you")}
           </Link>
         </nav>
+        {hasUpdates && (
+          <button
+            className="sticky top-16 z-10 mx-auto mt-3 block rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"
+            disabled={list.isFetching}
+            onClick={() => {
+              void list.refetch();
+              window.scrollTo({ top: 0 });
+            }}
+          >
+            {lang === "tr" ? "Yeni incelemeleri göster" : "Show new reviews"}
+          </button>
+        )}
         <div className="mt-4 space-y-4">
           <Posts filter={{ stream: explore ? "explore" : "circle" }} />
           {explore && trending.data && trending.data.length > 0 ? (
@@ -158,12 +215,14 @@ function Stream() {
                 {t("Trending")}
               </h2>
               {trending.data
-                .filter((r) => !prefs.muted.includes(r.userId))
+                .filter(
+                  (r) => !prefs.muted.includes(r.userId) && !prefs.hiddenReviews.includes(r.id),
+                )
                 .map((r) => (
                   <ReviewCard key={`t-${r.id}`} review={r} />
                 ))}
               <h2 className="pt-3 text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-                {t("Latest from everyone")}
+                {lang === "tr" ? "İlgini çekebilecek incelemeler" : "Reviews for you"}
               </h2>
             </>
           ) : null}
@@ -226,6 +285,7 @@ function Stream() {
           <SearchButton />
         </div>
         <h2 className="font-display text-lg font-semibold">{t("Your year in film")}</h2>
+        {history.data && <Goal rows={history.data} year={year} />}
         <div className="mt-4 flex items-center gap-3 rounded-[14px] bg-primary px-4 py-3 text-primary-foreground">
           <div className="font-display text-[32px] font-bold leading-none">
             {stats.data?.watched ?? "–"}
@@ -280,6 +340,12 @@ function Stream() {
           <em className="italic">{lang === "tr" ? "sana özel" : "tonight"}</em>
         </h2>
         <div className="mt-5">
+          <RefreshPicks
+            reload={() => {
+              setOffset((n) => n + 3);
+              void recs.refetch();
+            }}
+          />
           {recs.isError ? (
             <ErrorNote
               message={t("Your picks could not be loaded.")}
@@ -287,14 +353,15 @@ function Stream() {
             />
           ) : !recs.data ? (
             <PosterRowSkeleton count={6} className={ROW} />
-          ) : recs.data.items.length === 0 ? (
+          ) : picks.length === 0 ? (
             <EmptyState title={t("No picks yet")}>
               {t("Rate a few films four stars or higher and your picks appear here.")}
             </EmptyState>
           ) : (
             <ul className={ROW}>
-              {recs.data.items.map((f, i) => (
-                <li key={f.ref} className="min-w-0">
+              {picks.map((f, i) => (
+                <li key={f.ref} className="relative group min-w-0">
+                  <QuickAdd film={f} />
                   <Link to="/film/$ref" params={{ ref: f.ref }} className="block rounded-[10px]">
                     <div className="relative">
                       <Poster src={f.posterUrl} title={f.title} priority />
@@ -313,6 +380,7 @@ function Stream() {
                       {f.title}
                     </span>
                   </Link>
+                  <PickOptions film={f} />
                 </li>
               ))}
             </ul>
@@ -334,6 +402,29 @@ function Stream() {
             {f.title}
           </Link>
         ))}
+        {!!rising.data?.length && (
+          <section className="mt-6">
+            <h2 className="font-display text-xl">
+              {lang === "tr" ? "Bu hafta yükselenler" : "Rising this week"}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {lang === "tr"
+                ? "Önceki haftaya göre ek inceleme"
+                : "Additional reviews vs. previous week"}
+            </p>
+            {rising.data.map((f) => (
+              <Link
+                key={f.id}
+                to="/film/$ref"
+                params={{ ref: f.id }}
+                className="flex justify-between gap-2 border-b py-3 text-sm"
+              >
+                <span>{f.title}</span>
+                <strong className="text-gold">+{f.delta}</strong>
+              </Link>
+            ))}
+          </section>
+        )}
       </aside>
     </div>
   );

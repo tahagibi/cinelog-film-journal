@@ -233,6 +233,54 @@ function DraftComposer({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {!target && !photo && <FilmPicker pick={setFilm} />}
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              aria-label={tr ? "Emoji ekle" : "Insert emoji"}
+            >
+              ☺
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-xs" aria-describedby={undefined}>
+            <DialogTitle>Emoji</DialogTitle>
+            <div className="grid grid-cols-5 gap-1">
+              {[
+                "🎬",
+                "🍿",
+                "🎥",
+                "🎞️",
+                "⭐",
+                "❤️",
+                "👏",
+                "🔥",
+                "💯",
+                "🤯",
+                "😂",
+                "😍",
+                "😭",
+                "😱",
+                "🤔",
+                "🏆",
+                "🎭",
+                "💔",
+                "👀",
+                "👍",
+              ].map((emoji) => (
+                <button
+                  className="rounded p-2 text-xl hover:bg-accent"
+                  key={emoji}
+                  disabled={body.length + emoji.length > 500}
+                  onClick={() => edit({ ...draft, body: body + emoji })}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
         {state.data && <Photo onChange={setPhoto} />}
         <label className="flex items-center gap-1 text-xs">
           <input
