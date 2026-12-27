@@ -45,9 +45,17 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   return (
     <div className="space-y-8">
       <section className={panel + " relative overflow-hidden"}>
-        <div className="-mx-5 -mt-5 mb-4 h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36">
-          {mine && prefs.cover && (
-            <img alt="" className="size-full object-cover" src={prefs.cover} />
+        <div className="-mx-5 -mt-5 mb-4">
+          {mine && prefs.cover ? (
+            <img
+              alt=""
+              className="block h-auto w-full"
+              width={1080}
+              height={300}
+              src={prefs.cover}
+            />
+          ) : (
+            <div className="h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36" />
           )}
         </div>
 
