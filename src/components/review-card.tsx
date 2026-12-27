@@ -4,7 +4,7 @@ import { Button } from "./ui/button";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Heart } from "lucide-react";
+import { Heart, Bookmark, MessageCircle, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -62,8 +62,15 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
             params={{ username: review.authorUsername }}
             className="flex min-w-0 items-center gap-2.5 rounded-sm"
           >
-            <MemberAvatar name={review.authorName} src={review.authorAvatarUrl} />
-            <span className="truncate text-[13.5px] font-medium">{review.authorName}</span>
+            <MemberAvatar
+              name={review.authorName}
+              src={review.authorAvatarUrl}
+              className="size-9"
+            />
+            <span className="truncate text-[15px] font-semibold">{review.authorName}</span>
+            <span className="hidden truncate text-sm text-muted-foreground sm:block">
+              @{review.authorUsername}
+            </span>
           </Link>
           <time dateTime={review.createdAt} className="shrink-0 text-xs text-muted-foreground">
             {lang === "tr"
@@ -86,10 +93,15 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           ) : null}
           <Stars value={review.rating} className="text-[13px]" />
         </div>
-        <div className="relative mt-2">
+        <div
+          className="relative mt-2"
+          onDoubleClick={() => {
+            if (!hidden && !liked && userId && !like.isPending) like.mutate(true);
+          }}
+        >
           <p
             className={cn(
-              "[overflow-wrap:anywhere] whitespace-pre-line text-[14.5px] leading-[23px] text-soft",
+              "[overflow-wrap:anywhere] whitespace-pre-line text-base leading-6 text-soft",
               !full && "line-clamp-5",
               hidden && "select-none blur-[6px]",
             )}
@@ -119,7 +131,13 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
               onClick={() => like.mutate(!liked)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm py-1.5 hover:text-foreground"
             >
-              <Heart className={cn("size-3.5 text-primary", liked && "fill-primary")} aria-hidden />
+              <Heart
+                className={cn(
+                  "size-[18px] text-primary transition-transform active:scale-125",
+                  liked && "fill-primary",
+                )}
+                aria-hidden
+              />
               <span aria-label={lang === "tr" ? likeCount + " beğeni" : plural(likeCount, "like")}>
                 {likeCount}
               </span>
@@ -127,54 +145,57 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
             <Link
               to="/review/$id"
               params={{ id: review.id }}
-              className="rounded-sm py-1.5 hover:text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-sm py-1.5 hover:text-foreground"
             >
+              <MessageCircle size={17} />
               {lang === "tr"
                 ? review.commentCount + " yorum"
                 : plural(review.commentCount, "comment")}
             </Link>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {review.helpfulAvg !== null && review.helpfulCount > 0 ? (
-              <span
-                title={
-                  lang === "tr"
-                    ? review.helpfulCount + " oy"
-                    : plural(review.helpfulCount, "rating")
-                }
-              >
-                {t("Helpful")} {review.helpfulAvg.toFixed(1)}
-                <span className="sr-only">
-                  {" "}
-                  {lang === "tr" ? "/ 5 · " : "out of 5 from "}
-                  {lang === "tr"
-                    ? review.helpfulCount + " oy"
-                    : plural(review.helpfulCount, "rating")}
-                </span>
-                {mine
-                  ? ` · ${lang === "tr" ? review.helpfulCount + " oy" : plural(review.helpfulCount, "rating")}`
-                  : " ·"}
-              </span>
-            ) : mine ? (
-              <span>{t("No helpful ratings yet")}</span>
-            ) : null}
-            {mine ? null : (
-              <>
-                <span>{t("Rate this review")}</span>
-                <StarInput
-                  value={myHelpful ?? null}
-                  onChange={(v) => helpful.mutate(v)}
-                  label={
+          {full && (
+            <div className="flex flex-wrap items-center gap-2">
+              {review.helpfulAvg !== null && review.helpfulCount > 0 ? (
+                <span
+                  title={
                     lang === "tr"
-                      ? t("Rate this review")
-                      : `Rate ${review.authorName}'s review as helpful`
+                      ? review.helpfulCount + " oy"
+                      : plural(review.helpfulCount, "rating")
                   }
-                  disabled={!userId || helpful.isPending}
-                  className="text-[13px]"
-                />
-              </>
-            )}
-          </div>
+                >
+                  {t("Helpful")} {review.helpfulAvg.toFixed(1)}
+                  <span className="sr-only">
+                    {" "}
+                    {lang === "tr" ? "/ 5 · " : "out of 5 from "}
+                    {lang === "tr"
+                      ? review.helpfulCount + " oy"
+                      : plural(review.helpfulCount, "rating")}
+                  </span>
+                  {mine
+                    ? ` · ${lang === "tr" ? review.helpfulCount + " oy" : plural(review.helpfulCount, "rating")}`
+                    : " ·"}
+                </span>
+              ) : mine ? (
+                <span>{t("No helpful ratings yet")}</span>
+              ) : null}
+              {mine ? null : (
+                <>
+                  <span>{t("Rate this review")}</span>
+                  <StarInput
+                    value={myHelpful ?? null}
+                    onChange={(v) => helpful.mutate(v)}
+                    label={
+                      lang === "tr"
+                        ? t("Rate this review")
+                        : `Rate ${review.authorName}'s review as helpful`
+                    }
+                    disabled={!userId || helpful.isPending}
+                    className="text-[13px]"
+                  />
+                </>
+              )}
+            </div>
+          )}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
           {!full && (
@@ -199,7 +220,26 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
               })
             }
           >
+            <Bookmark className={saved ? "fill-current" : ""} />
             {saved ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={tr ? "Bağlantıyı kopyala" : "Copy link"}
+            title={tr ? "Bağlantıyı kopyala" : "Copy link"}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(
+                  new URL("/review/" + review.id, location.origin).href,
+                );
+                toast.success(tr ? "Bağlantı kopyalandı" : "Link copied");
+              } catch {
+                toast.error(tr ? "Bağlantı kopyalanamadı" : "Could not copy link");
+              }
+            }}
+          >
+            <Share2 />
           </Button>
           {mine && (
             <Button

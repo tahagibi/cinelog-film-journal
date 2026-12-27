@@ -1,3 +1,4 @@
+import { useMe } from "@/hooks/use-me";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -124,16 +125,59 @@ export function Compose({
   target?: { review?: string; original?: string };
   done?: () => void;
 }) {
+  const { userId } = useMe();
+  const draftKey = userId
+    ? "cinelog-compose:" +
+      userId +
+      ":" +
+      (target?.review
+        ? "review:" + target.review
+        : target?.original
+          ? "post:" + target.original
+          : "home")
+    : "";
+  return <DraftComposer key={draftKey} draftKey={draftKey} target={target} done={done} />;
+}
+function DraftComposer({
+  draftKey,
+  target,
+  done,
+}: {
+  draftKey: string;
+  target: { review?: string; original?: string } | undefined;
+  done: (() => void) | undefined;
+}) {
+  const { profile } = useMe();
   const { state, send, busy, reason, tr } = useSocial();
-  const [body, setBody] = useState(""),
-    [photo, setPhoto] = useState(""),
-    [spoiler, setSpoiler] = useState(false);
+  const [photo, setPhoto] = useState("");
+  const [draft, setDraft] = useState(() => {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+      if (typeof value?.body === "string")
+        return { body: String(value.body).slice(0, 500), spoiler: value.spoiler === true };
+    } catch {
+      /* Storage may be disabled. */
+    }
+    return { body: "", spoiler: false };
+  });
+  const { body, spoiler } = draft;
+  const [stored, setStored] = useState(!!body);
+  function edit(next: typeof draft) {
+    setDraft(next);
+    if (!draftKey) return;
+    try {
+      if (next.body) sessionStorage.setItem(draftKey, JSON.stringify(next));
+      else sessionStorage.removeItem(draftKey);
+      setStored(!!next.body);
+    } catch {
+      setStored(false);
+    }
+  }
   const [film, setFilm] = useState<FilmLite | null>(null);
   const ensure = useServerFn(ensureFilm);
   function reset() {
-    setBody("");
+    edit({ body: "", spoiler: false });
     setPhoto("");
-    setSpoiler(false);
     done?.();
   }
   return (
@@ -141,14 +185,45 @@ export function Compose({
       id={target ? undefined : "compose"}
       className="scroll-mt-20 space-y-3 rounded-xl border bg-card p-4"
     >
-      <Textarea
-        rows={3}
-        className="resize-none border-none bg-transparent text-base shadow-none"
-        maxLength={500}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder={tr ? "Aklında ne var?" : "What’s on your mind?"}
-      />
+      <div className="flex items-start gap-3">
+        {profile && (
+          <MemberAvatar name={profile.display_name} src={profile.avatar_url} className="size-10" />
+        )}
+        <Textarea
+          rows={body ? 4 : 2}
+          disabled={busy}
+          className="min-h-12 resize-y border-none bg-transparent md:text-base shadow-none focus:min-h-28 transition-[min-height]"
+          maxLength={500}
+          value={body}
+          onChange={(e) => edit({ ...draft, body: e.target.value })}
+          placeholder={
+            tr ? "Sinema hakkında ne düşünüyorsun?" : "What’s on your mind about movies?"
+          }
+        />
+      </div>
+      {body && (
+        <div className="flex gap-2 items-center justify-between text-xs text-muted-foreground">
+          <span role="status">
+            {stored
+              ? tr
+                ? "Metin bu sekmede saklandı"
+                : "Text saved in this tab"
+              : tr
+                ? "Taslak kaydedilemedi"
+                : "Draft not saved"}
+          </span>
+          <button
+            disabled={busy}
+            className="hover:underline"
+            onClick={() => {
+              if (confirm(tr ? "Metin taslağı silinsin mi?" : "Discard text draft?"))
+                edit({ body: "", spoiler: false });
+            }}
+          >
+            {tr ? "Taslağı sil" : "Discard draft"}
+          </button>
+        </div>
+      )}
       {photo && (
         <button className="block" onClick={() => setPhoto("")}>
           <img className="max-h-52 rounded-lg" src={photo} alt="" />
@@ -159,28 +234,39 @@ export function Compose({
         {!target && !photo && <FilmPicker pick={setFilm} />}
         {state.data && <Photo onChange={setPhoto} />}
         <label className="flex items-center gap-1 text-xs">
-          <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />{" "}
+          <input
+            type="checkbox"
+            checked={spoiler}
+            disabled={busy}
+            onChange={(e) => edit({ ...draft, spoiler: e.target.checked })}
+          />{" "}
           Spoiler
         </label>
-        <small className="ml-auto text-muted-foreground">{body.length}/500</small>
-        <Button
-          disabled={!state.data || busy || (!body.trim() && !photo)}
-          onClick={() =>
-            send(
-              "publish",
-              { body: body.trim(), photo: photo || null, spoiler, ...target, repost: false },
-              reset,
-            )
-          }
-        >
-          {tr ? "Paylaş" : "Post"}
-        </Button>
+        <small className="ml-auto text-muted-foreground">
+          {body.length >= 400 ? body.length + "/500" : ""}
+        </small>
+        {state.data && (
+          <Button
+            disabled={busy || (!body.trim() && !photo)}
+            onClick={() =>
+              send(
+                "publish",
+                { body: body.trim(), photo: photo || null, spoiler, ...target, repost: false },
+                reset,
+              )
+            }
+          >
+            {tr ? "Paylaş" : "Post"}
+          </Button>
+        )}
       </div>
       {state.isError && (
         <p className="text-xs text-muted-foreground">
-          {reason}{" "}
-          {!target &&
-            (tr ? "Film seçerek inceleme yazabilirsin." : "Choose a film to write a review.")}
+          {target
+            ? reason
+            : tr
+              ? "İnceleme paylaşmak için + Film ile bir film seç."
+              : "Choose + Film to share a review."}
         </p>
       )}
       {film && (

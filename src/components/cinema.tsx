@@ -198,24 +198,36 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
     links.data?.filter((l) => l.status === "accepted").map((l) => l.following_id),
   );
   const friends = rows.filter((r) => r.author && followed.has(r.user_id));
+  const myScore = rows.find((r) => r.user_id === userId)?.rating;
+  const friendMean = distribution(friends.map((r) => r.rating)).average;
   const { bins, average, count } = distribution(rows.map((r) => r.rating));
   return (
     <section className="mt-6 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-center gap-5">
         <div>
           <div className="text-xs text-muted-foreground">
-            CineLog · {count} {tr ? "oy" : "ratings"}
+            CineLog · {count} {tr ? "oy" : count === 1 ? "rating" : "ratings"}
           </div>
           <strong className="font-display text-2xl text-gold">
             {id && q.isPending ? "…" : (average?.toFixed(1) ?? "—")} / 5
           </strong>
         </div>
-        <div>
-          <div className="text-xs text-muted-foreground">
-            TMDB {info?.votes ? "· " + info.votes.toLocaleString(lang) : ""}
+        {info?.score != null && info.score > 0 && (
+          <div>
+            <div className="text-xs text-muted-foreground">
+              TMDB {info?.votes ? "· " + info.votes.toLocaleString(lang) : ""}
+            </div>
+            <strong className="font-display text-2xl">{info?.score?.toFixed(1) ?? "—"} / 10</strong>
           </div>
-          <strong className="font-display text-2xl">{info?.score?.toFixed(1) ?? "—"} / 10</strong>
-        </div>
+        )}
+        {friendMean !== null && (
+          <div>
+            <p className="text-xs text-muted-foreground">
+              {tr ? "Takip ettiklerin" : "Your circle"}
+            </p>
+            <strong className="font-display text-2xl">{friendMean.toFixed(1)} / 5</strong>
+          </div>
+        )}{" "}
         {info?.clip && (
           <Button asChild className="ml-auto">
             <a
@@ -234,16 +246,25 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
           onRetry={() => void q.refetch()}
         />
       ) : (
-        count > 0 && (
+        count > 1 && (
           <figure className="mt-5">
             <figcaption className="text-sm">{t("Rating distribution")}</figcaption>
             <div className="mt-3 flex items-end gap-1">
               {bins.map((n, i) => (
-                <div className="flex-1 text-center text-xs" key={i}>
+                <div
+                  title={
+                    (i + 1) / 2 + " ★ · " + n + (tr ? " oy" : n === 1 ? " rating" : " ratings")
+                  }
+                  className={
+                    "flex-1 text-center text-xs " +
+                    (myScore === (i + 1) / 2 ? "text-gold font-bold underline" : "")
+                  }
+                  key={i}
+                >
                   <span>{n || ""}</span>
                   <div
                     className="my-1 rounded-t bg-gold"
-                    style={{ height: Math.max(1, (70 * n) / Math.max(...bins)) }}
+                    style={{ height: Math.max(1, (42 * n) / Math.max(...bins)) }}
                   />
                   {(i + 1) / 2}
                 </div>

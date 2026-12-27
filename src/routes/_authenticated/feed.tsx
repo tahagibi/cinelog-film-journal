@@ -118,13 +118,26 @@ function Stream() {
     );
 
   return (
-    <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_290px]">
-      <div className="px-4 pb-10 pt-6 sm:px-10 lg:pt-[38px]">
+    <div className="mx-auto max-w-[1160px] xl:grid xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 mx-auto w-full max-w-[840px] px-4 pb-10 pt-6 sm:px-10 lg:pt-[38px]">
         <h1 className="mb-4 font-display text-2xl font-semibold">
           {lang === "tr" ? "Ana sayfa" : "Home"}
         </h1>
         <Compose />
-        <nav aria-label={t("Feed")} className="mt-10 flex flex-wrap gap-6">
+        <Link
+          to="/feed"
+          hash="compose"
+          aria-label={lang === "tr" ? "Gönderi oluştur" : "Create post"}
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-20 grid size-12 place-items-center rounded-full bg-primary text-2xl text-primary-foreground shadow-lg lg:hidden"
+          onClick={() =>
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLTextAreaElement>("#compose textarea")?.focus(),
+            )
+          }
+        >
+          +
+        </Link>
+        <nav aria-label={t("Feed")} className="mt-6 flex flex-wrap gap-6">
           <Link to="/feed" className={tab(!explore)} aria-current={explore ? undefined : "page"}>
             {lang === "tr" ? "Takip ettiklerin" : "Following"}
           </Link>
@@ -213,11 +226,11 @@ function Stream() {
           <SearchButton />
         </div>
         <h2 className="font-display text-lg font-semibold">{t("Your year in film")}</h2>
-        <div className="mt-4 rounded-[14px] bg-primary p-5 text-primary-foreground">
-          <div className="font-display text-[44px] font-bold leading-none">
+        <div className="mt-4 flex items-center gap-3 rounded-[14px] bg-primary px-4 py-3 text-primary-foreground">
+          <div className="font-display text-[32px] font-bold leading-none">
             {stats.data?.watched ?? "–"}
           </div>
-          <div className="mt-2 text-[13px]">{t("films watched")}</div>
+          <div className="text-sm">{t("films watched")}</div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <div className="rounded-[14px] border border-border bg-card p-4">
@@ -296,7 +309,9 @@ function Stream() {
                         </span>
                       ) : null}
                     </div>
-                    <span className="mt-2.5 block truncate text-[13px] font-medium">{f.title}</span>
+                    <span className="mt-2.5 block break-words text-[13px] font-medium">
+                      {f.title}
+                    </span>
                   </Link>
                 </li>
               ))}

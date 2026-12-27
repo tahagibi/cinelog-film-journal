@@ -1,3 +1,4 @@
+import { Check, Plus, PenLine, LockKeyhole } from "lucide-react";
 import { SendFilm } from "@/components/messages";
 import { Audience, Credits } from "@/components/cinema";
 import { FilmActions } from "@/components/collections";
@@ -46,7 +47,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   const getFn = useServerFn(getFilm);
   const ensureFn = useServerFn(ensureFilm);
   const [writing, setWriting] = useState(false);
-  const [note, setNote] = useState("");
+  const [draftNote, setNote] = useState<string | null>(null);
 
   const film = useQuery({
     queryKey: ["film", filmRef],
@@ -76,10 +77,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     queryFn: () => reviewPage({ film: id!, author: userId! }, 0),
     enabled: on,
   });
-  useEffect(() => {
-    if (savedNote.data !== undefined) setNote(savedNote.data);
-  }, [savedNote.data]);
-
+  const note = draftNote ?? savedNote.data ?? "";
   const getFilmId = async () => id ?? (await ensureFn({ data: { ref: filmRef } })).id;
   const refresh = () =>
     Promise.all(
@@ -102,13 +100,26 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     onError: (e) => toast.error(t(e.message)),
   });
   const keepNote = useMutation({
-    mutationFn: async () => saveNote(userId!, await getFilmId(), note),
-    onSuccess: async () => {
-      await refresh();
-      toast.success(t("Note saved"));
+    mutationFn: async (value: string) => {
+      const filmId = await getFilmId();
+      await saveNote(userId!, filmId, value);
+      return filmId;
+    },
+    onSuccess: async (filmId, value) => {
+      qc.setQueryData(["note", filmId, userId], value.trim() ? value : "");
+      if (!id) await qc.invalidateQueries({ queryKey: ["film", filmRef] });
+      setNote((current) => (current === value ? null : current));
+      void qc.invalidateQueries({ queryKey: ["vault"] });
     },
     onError: (e) => toast.error(t(e.message)),
   });
+  const { mutate: storeNote, isPending: saving, isError: failed } = keepNote;
+  const ready = !!userId && (!id || savedNote.isSuccess);
+  useEffect(() => {
+    if (!ready || saving || failed || draftNote === null || !draftNote.trim()) return;
+    const timer = setTimeout(() => storeNote(draftNote), 950);
+    return () => clearTimeout(timer);
+  }, [ready, saving, failed, draftNote, storeNote]);
 
   if (film.isError)
     return (
@@ -150,13 +161,18 @@ function FilmPage({ filmRef }: { filmRef: string }) {
           onRetry={() => void extra.refetch()}
         />
       )}
-      <div className="grid gap-8 sm:grid-cols-[220px_minmax(0,1fr)]">
-        <Poster src={f.posterUrl} title={f.title} priority className="w-44 self-start sm:w-full" />
+      <div className="grid gap-8 sm:grid-cols-[minmax(180px,28%)_minmax(0,1fr)]">
+        <Poster
+          src={f.posterUrl}
+          title={f.title}
+          priority
+          className="mx-auto w-48 self-start sm:w-full"
+        />
         <div className="space-y-5">
           <p className="text-sm text-muted-foreground">
-            {[f.year, f.runtime ? `${f.runtime} min` : null, ...f.genres.map(t)]
+            {[f.year, f.runtime ? `${f.runtime} ${tr ? "dk" : "min"}` : null, ...f.genres.map(t)]
               .filter(Boolean)
-              .join(", ")}
+              .join(" · ")}
           </p>
           <p className="max-w-prose text-soft">{info?.overview || f.overview}</p>
           {!info?.people.length && f.directors.length > 0 ? (
@@ -183,7 +199,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
           <div className="flex flex-wrap gap-3">
             <Button
               disabled={busy}
-              variant={watched ? "default" : "outline"}
+              variant={watched ? "secondary" : "default"}
               aria-pressed={watched}
               onClick={() =>
                 save.mutate(
@@ -193,6 +209,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
                 )
               }
             >
+              {watched ? <Check /> : <Plus />}
               {t(watched ? "Watched" : "Mark as watched")}
             </Button>
             <Button
@@ -201,6 +218,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               aria-pressed={listed}
               onClick={() => save.mutate({ on_watchlist: !listed })}
             >
+              {listed ? <Check /> : <Plus />}
               {t(listed ? "On watchlist" : "Add to watchlist")}
             </Button>
             <Button
@@ -208,6 +226,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               disabled={!userId || (!!id && !own.isSuccess)}
               onClick={() => setWriting(true)}
             >
+              <PenLine />
               {t(mine ? "Edit your review" : "Write a review")}
             </Button>
           </div>
@@ -253,10 +272,28 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               }
             />
           </div>
-          <div className="space-y-2">
-            <label htmlFor="note" className="text-sm font-medium">
+          <details className="space-y-3 rounded-xl border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              <LockKeyhole className="inline size-4 mr-2" />
               {t("Private note")}
-            </label>
+              <span className="ml-3 text-xs text-muted-foreground" role="status">
+                {saving
+                  ? tr
+                    ? "Kaydediliyor…"
+                    : "Saving…"
+                  : failed || draftNote !== null
+                    ? tr
+                      ? "Kaydedilmedi"
+                      : "Unsaved"
+                    : keepNote.isSuccess
+                      ? t("Note saved")
+                      : note
+                        ? tr
+                          ? "Notu göster"
+                          : "Show note"
+                        : ""}
+              </span>
+            </summary>
             {savedNote.isError && (
               <ErrorNote
                 message={tr ? "Özel not yüklenemedi." : "Could not load private note."}
@@ -264,25 +301,36 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               />
             )}
             <Textarea
-              disabled={!!id && !savedNote.isSuccess}
+              disabled={!ready}
+              aria-label={t("Private note")}
               id="note"
               rows={4}
               maxLength={10000}
               value={note}
-              onChange={(e) => setNote(e.target.value)}
+              onChange={(e) => {
+                if (failed) keepNote.reset();
+                setNote(e.target.value);
+              }}
             />
             <div className="flex items-center justify-between gap-3">
               <span className="text-xs text-muted-foreground">{t("Only you can read this.")}</span>
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!userId || keepNote.isPending || (!!id && !savedNote.isSuccess)}
-                onClick={() => keepNote.mutate()}
+                disabled={!ready || saving || draftNote === null}
+                onClick={() => {
+                  if (
+                    note.trim() ||
+                    !savedNote.data ||
+                    confirm(tr ? "Özel notu silmek istiyor musun?" : "Delete your private note?")
+                  )
+                    storeNote(note);
+                }}
               >
-                {t("Save note")}
+                {!note.trim() && savedNote.data ? t("Delete") : t("Save note")}
               </Button>
             </div>
-          </div>
+          </details>
         </div>
       </div>
       <Audience id={id} info={info} />
