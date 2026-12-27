@@ -33,8 +33,8 @@ export function useSocial(poll = false) {
   const reason =
     state.error?.message === "unavailable"
       ? tr
-        ? "Bu özellik için Lovable Cloud veritabanı güncellemesi gerekiyor."
-        : "This feature requires a Lovable Cloud database update."
+        ? "Bu özellik henüz kullanıma açılmadı."
+        : "This feature is not available yet."
       : tr
         ? "Sosyal hizmete ulaşılamadı."
         : "Social service unavailable.";

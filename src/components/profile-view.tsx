@@ -1,3 +1,4 @@
+import { Connections } from "./connections";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLibrary } from "@/hooks/use-library";
@@ -119,6 +120,11 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               message={t("Could not load follower counts.")}
               onRetry={() => void counts.refetch()}
             />
+          ) : mine ? (
+            <>
+              <Connections me={me} kind="followers" total={counts.data?.followers} />
+              <Connections me={me} kind="following" total={counts.data?.following} />
+            </>
           ) : (
             <>
               <span>

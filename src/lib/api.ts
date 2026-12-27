@@ -1,3 +1,4 @@
+import { parseReply } from "./threads";
 // Browser data access. Every call runs as the signed-in member; the database's
 // access rules decide what comes back.
 import { supabase } from "@/integrations/supabase/client";
@@ -514,7 +515,7 @@ export async function personalReviews(me: string, tab: "likes" | "replies", page
       .order("id")
       .range(page * 30, page * 30 + 30);
     if (error) throw new Error("Could not load comments.");
-    return data.map((r) => ({ id: r.id, review: r.review_id, text: r.body }));
+    return data.map((r) => ({ id: r.id, review: r.review_id, text: parseReply(r.body).text }));
   }
   const { data, error } = await supabase
     .from("review_likes")
@@ -540,4 +541,35 @@ export async function personalReviews(me: string, tab: "likes" | "replies", page
       text: item ? item.film_title + " · " + item.author_name : "—",
     };
   });
+}
+
+export async function connections(
+  me: string,
+  kind: "followers" | "following",
+  page: number,
+  search: string,
+) {
+  const incoming = kind === "followers";
+  const query = supabase
+    .from("follows")
+    .select(
+      incoming
+        ? "person:profiles!follows_follower_id_fkey!inner(*)"
+        : "person:profiles!follows_following_id_fkey!inner(*)",
+    )
+    .eq(incoming ? "following_id" : "follower_id", me)
+    .eq("status", "accepted")
+    .order("created_at", { ascending: false })
+    .order(incoming ? "follower_id" : "following_id");
+  const term = search
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .trim()
+    .replaceAll("_", "\\_");
+  if (term)
+    query.or(`display_name.ilike.*${term}*,username.ilike.*${term}*`, {
+      referencedTable: "person",
+    });
+  const { data, error } = await query.range(page * 30, page * 30 + 30);
+  fail(error, "Could not load who you follow.");
+  return (data ?? []).map((row) => row.person);
 }

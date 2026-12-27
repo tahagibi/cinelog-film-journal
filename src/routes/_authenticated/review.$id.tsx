@@ -1,3 +1,4 @@
+import { threadRows, replyLink } from "@/lib/threads";
 import { useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -64,7 +65,11 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     queryFn: ({ pageParam }) => listComments(id, pageParam),
     getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
   });
-  const rows = comments.data?.pages.flatMap((p) => p.slice(0, 30)) ?? [];
+  const rows = threadRows(comments.data?.pages.flatMap((p) => p.slice(0, 30)) ?? []);
+  const [reply, setReply] = useState<string | null>(null);
+  const target = rows.find((r) => r.id === reply);
+  const prefix = target ? replyLink(target.id) : "";
+  const max = 2000 - prefix.length;
 
   const refresh = () =>
     Promise.all([
@@ -73,13 +78,15 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     ]);
   const onError = (e: Error) => toast.error(t(e.message));
   const post = useMutation({
-    mutationFn: () => addComment(me, id, body.trim()),
+    mutationFn: () => addComment(me, id, prefix + body.trim()),
     onSuccess: () => {
       setBody("");
+      setReply(null);
       return refresh();
     },
     onError,
   });
+  const valid = !!body.trim() && body.length <= max && (!reply || !!target) && !post.isPending;
   const remove = useMutation({ mutationFn: deleteComment, onSuccess: refresh, onError });
   const erase = useMutation({
     mutationFn: () => deleteReview(id),
@@ -125,22 +132,48 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (body.trim() && !post.isPending) post.mutate();
+          if (valid) post.mutate();
         }}
       >
+        {reply && (
+          <div className="flex items-center gap-2 rounded-lg border-l-2 border-primary bg-card p-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <strong>
+                {target
+                  ? (lang === "tr" ? "Yanıtlanan" : "Replying to") + " @" + target.author?.username
+                  : lang === "tr"
+                    ? "Yorum artık görünmüyor"
+                    : "Comment unavailable"}
+              </strong>
+              <p className="truncate text-muted-foreground">{target?.body}</p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={post.isPending}
+              onClick={() => setReply(null)}
+            >
+              {lang === "tr" ? "Vazgeç" : "Cancel"}
+            </Button>
+          </div>
+        )}
         <Textarea
           ref={editor}
           aria-label={t("Write a comment")}
           placeholder={t("Write a comment")}
           rows={3}
-          maxLength={2000}
+          maxLength={max}
           value={body}
           disabled={post.isPending}
           onChange={(e) => setBody(e.target.value)}
         />
         <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">{body.length}/2000</span>
-          <Button disabled={!body.trim() || post.isPending}>{t("Post comment")}</Button>
+          <span className="text-xs text-muted-foreground">
+            {body.length}/{max}
+          </span>
+          <Button disabled={!valid}>
+            {reply ? (lang === "tr" ? "Yanıt gönder" : "Send reply") : t("Post comment")}
+          </Button>
         </div>
       </form>
       {comments.isError ? (
@@ -155,7 +188,29 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
       ) : (
         <ol className="divide-y divide-border">
           {rows.map((c) => (
-            <li key={c.id} className="py-4">
+            <li
+              key={c.id}
+              id={"comment-" + c.id}
+              style={{ marginInlineStart: Math.min(c.depth, 3) * 16 }}
+              className={
+                c.depth
+                  ? "py-4 border-l-2 border-primary/40 pl-3 scroll-mt-24"
+                  : "py-4 scroll-mt-24"
+              }
+            >
+              {c.parent && (
+                <div className="mb-2 text-xs text-muted-foreground">
+                  {c.depth ? (
+                    <a className="hover:underline" href={"#comment-" + c.parent}>
+                      ↩ @{rows.find((p) => p.id === c.parent)?.author?.username}
+                    </a>
+                  ) : lang === "tr" ? (
+                    "Önceki yorum görünmüyor"
+                  ) : (
+                    "Original comment unavailable"
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-3">
                 {c.author && (
                   <Link
@@ -174,8 +229,9 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={post.isPending}
                     onClick={() => {
-                      setBody((v) => ("@" + c.author!.username + " " + v).slice(0, 2000));
+                      setReply(c.id);
                       editor.current?.focus();
                     }}
                   >

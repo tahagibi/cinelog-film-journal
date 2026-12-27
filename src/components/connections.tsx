@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { connections } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+import { MemberAvatar } from "./member-avatar";
+import { FollowButton } from "./follow-button";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { ErrorNote } from "./states";
+export function Connections({
+  me,
+  kind,
+  total,
+}: {
+  me: string;
+  kind: "followers" | "following";
+  total: number | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const { lang, t } = useLang();
+  const tr = lang === "tr";
+  const list = useInfiniteQuery({
+    queryKey: ["follows", "connections", me, kind, q],
+    enabled: open,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => connections(me, kind, pageParam, q),
+    getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
+  });
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        setQ("");
+      }}
+    >
+      <DialogTrigger className="hover:underline underline-offset-4">
+        <strong>{total ?? "–"}</strong> {t(kind)}
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle className="capitalize">{t(kind)}</DialogTitle>
+        <Input
+          type="search"
+          aria-label={tr ? "Kişi ara" : "Search members"}
+          placeholder={tr ? "Ad veya @kullanıcıadı" : "Name or @username"}
+          maxLength={60}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <div key={q} className="max-h-[55dvh] overflow-y-auto divide-y">
+          {list.isPending ? (
+            t("Loading")
+          ) : list.isError ? (
+            <ErrorNote
+              message={t("Could not load who you follow.")}
+              onRetry={() => void list.refetch()}
+            />
+          ) : !list.data.pages[0]?.length ? (
+            <p className="py-5 text-center">
+              {tr ? "Gösterilecek hesap yok." : "No accounts found."}
+            </p>
+          ) : (
+            list.data.pages
+              .flatMap((p) => p.slice(0, 30))
+              .map((person) => (
+                <div key={person.user_id} className="flex items-center gap-3 py-3">
+                  <Link
+                    onClick={() => setOpen(false)}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                    to="/u/$username"
+                    params={{ username: person.username }}
+                  >
+                    <MemberAvatar name={person.display_name} src={person.avatar_url} />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{person.display_name}</p>
+                      <p className="truncate text-sm text-muted-foreground">@{person.username}</p>
+                    </div>
+                  </Link>
+                  <FollowButton targetId={person.user_id} name={person.display_name} />
+                </div>
+              ))
+          )}
+          {list.hasNextPage && (
+            <Button disabled={list.isFetching} onClick={() => void list.fetchNextPage()}>
+              {t("Load more")}
+            </Button>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

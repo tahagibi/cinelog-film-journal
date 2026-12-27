@@ -165,7 +165,12 @@ export function Preferences() {
             checked={prefs.motion}
             onChange={() => update({ motion: !prefs.motion })}
           />{" "}
-          {tr ? "Hareketi azalt" : "Reduce motion"}
+          {tr ? "Animasyonları azalt" : "Reduce animations"}
+          <small className="block text-muted-foreground">
+            {tr
+              ? "Geçişleri ve kaydırma efektlerini en aza indirir."
+              : "Minimizes transitions and scrolling effects."}
+          </small>
         </label>
         <h3>
           {tr ? "Sessize alınan hesaplar" : "Muted accounts"} · {prefs.muted.length}
