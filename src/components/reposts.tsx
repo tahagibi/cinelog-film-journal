@@ -1,3 +1,4 @@
+import { EmptyState, ReviewSkeleton } from "./states";
 import {
   useInfiniteQuery,
   useMutation,
@@ -90,7 +91,15 @@ export function RepostButton({ target }: { target: string }) {
   );
 }
 
-export function Reposts({ author, stream }: { author?: string; stream?: "circle" | "explore" }) {
+export function Reposts({
+  author,
+  stream,
+  standalone = false,
+}: {
+  standalone?: boolean;
+  author?: string;
+  stream?: "circle" | "explore";
+}) {
   const { userId } = useMe();
   const { prefs } = useLibrary();
   const tr = useLang().lang === "tr";
@@ -113,7 +122,11 @@ export function Reposts({ author, stream }: { author?: string; stream?: "circle"
           !prefs.muted.includes(r.review?.userId ?? r.post!.author.id) &&
           !prefs.hiddenReviews.includes(r.target),
       ) ?? [];
-  if (!rows.length && !q.hasNextPage && !q.isError) return null;
+  if (!rows.length && !q.hasNextPage && !q.isError) {
+    if (!standalone) return null;
+    if (q.isPending) return <ReviewSkeleton />;
+    return <EmptyState title={tr ? "Gösterilecek repost yok" : "No reposts to show"} />;
+  }
   return (
     <div className="space-y-4">
       {rows.map((r) => (

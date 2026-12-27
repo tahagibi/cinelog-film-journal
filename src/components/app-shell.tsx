@@ -155,25 +155,24 @@ export function AppShell() {
         </Button>
         <div className="mt-auto space-y-3 border-t border-border pt-4">
           <LangSwitch />
-          <details className="group">
-            <summary className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md">
-              <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
-              <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-            </summary>
-            <Link to="/profile" className="block py-2 text-sm hover:underline">
-              {t("Profile")}
+          <Link
+            to="/profile"
+            aria-label={name + " · " + t("Profile")}
+            className="flex min-w-0 items-center gap-2.5 rounded-md hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
+            <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+          </Link>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+            <Link to="/settings" className="rounded-sm hover:text-foreground">
+              {t("Settings")}
             </Link>
-            <div className="flex items-center gap-4 text-[13px] text-muted-foreground">
-              <Link to="/settings" className="rounded-sm hover:text-foreground">
-                {t("Settings")}
-              </Link>
-              <SignOutControl>
-                <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
-                  {t("Sign out")}
-                </button>
-              </SignOutControl>
-            </div>
-          </details>
+            <SignOutControl>
+              <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
+                {t("Sign out")}
+              </button>
+            </SignOutControl>
+          </div>
         </div>
       </aside>
 

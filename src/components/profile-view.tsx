@@ -291,6 +291,7 @@ function Activity({ id, me }: { id: string; me: string }) {
   const [tab, setTab] = useState("posts");
   const tabs: Record<string, string> = {
     posts: tr ? "Gönderiler" : "Posts",
+    reposts: tr ? "Repostlar" : "Reposts",
     reviews: t("Reviews"),
     films: t("Films watched"),
     ...(mine
@@ -360,6 +361,7 @@ function Activity({ id, me }: { id: string; me: string }) {
           <Button
             key={key}
             size="sm"
+            aria-pressed={tab === key}
             variant={tab === key ? "default" : "ghost"}
             onClick={() => setTab(key)}
           >
@@ -470,6 +472,7 @@ function Activity({ id, me }: { id: string; me: string }) {
         </>
       )}
       {tab === "posts" && <Reposts author={id} />}
+      {tab === "reposts" && <Reposts author={id} standalone />}
       {(tab === "posts" || tab === "media") && <Posts filter={{ author: id, type: tab }} />}
       {(tab === "posts" || tab === "reviews") && (
         <section className="max-w-3xl space-y-4">
