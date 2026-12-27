@@ -1,3 +1,4 @@
+import { RepostButton } from "./reposts";
 import { readText, writeText, type TextAction } from "@/lib/text-posts.functions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
@@ -127,7 +128,11 @@ function useTextWriter(tr: boolean) {
   const write = useServerFn(writeText);
   return useMutation({
     mutationFn: (data: TextAction) => write({ data }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["text-posts"] }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["text-posts"] }),
+        qc.invalidateQueries({ queryKey: ["reviews", "reposts"] }),
+      ]),
     onError: () =>
       toast.error(
         tr ? "İşlem tamamlanamadı. Lütfen tekrar dene." : "Could not save. Please try again.",
@@ -372,6 +377,8 @@ function DraftComposer({
 export function Repost({ target }: { target: { original?: string; review?: string } }) {
   const { state, send, busy, tr } = useSocial();
   const [open, setOpen] = useState(false);
+  if (target.original?.includes("_") || (target.review && !state.data))
+    return <RepostButton target={target.original ?? target.review!} />;
   if (!state.data) return null;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -493,7 +500,7 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
               <MessageCircle />
               {post.replyCount ?? post.replies.length}
             </Button>
-            {!plain && <Repost target={{ original: post.id }} />}
+            <Repost target={{ original: post.id }} />
             {plain && post.author.id === userId && (
               <Button
                 variant="ghost"

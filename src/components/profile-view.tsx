@@ -1,3 +1,4 @@
+import { Reposts } from "@/components/reposts";
 import { viewings } from "@/lib/journal";
 import { Connections } from "./connections";
 import { useState } from "react";
@@ -468,6 +469,7 @@ function Activity({ id, me }: { id: string; me: string }) {
           <Saved pins />
         </>
       )}
+      {tab === "posts" && <Reposts author={id} />}
       {(tab === "posts" || tab === "media") && <Posts filter={{ author: id, type: tab }} />}
       {(tab === "posts" || tab === "reviews") && (
         <section className="max-w-3xl space-y-4">

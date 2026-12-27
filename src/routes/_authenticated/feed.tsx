@@ -1,3 +1,4 @@
+import { Reposts } from "@/components/reposts";
 import { useState } from "react";
 import { Goal } from "@/components/diary";
 import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
@@ -217,6 +218,7 @@ function Stream() {
           </button>
         )}
         <div className="mt-4 space-y-4">
+          <Reposts stream={explore ? "explore" : "circle"} />
           <Posts filter={{ stream: explore ? "explore" : "circle" }} />
           {explore && trending.data && trending.data.length > 0 ? (
             <>

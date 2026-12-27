@@ -45,6 +45,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-repost: var(--repost);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -79,6 +80,7 @@
 }
 
 :root {
+  --repost: oklch(0.78 0.15 163);
   color-scheme: dark;
   --radius: 0.875rem;
   /* Midnight Premiere */

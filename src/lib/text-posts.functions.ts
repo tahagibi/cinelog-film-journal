@@ -49,3 +49,27 @@ export const getTextActivity = createServerFn({ method: "POST" })
     const { textActivity } = await import("./text-posts.server");
     return textActivity(context);
   });
+
+export const setRepost = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z.object({ target: z.union([id, z.string().uuid()]), active: z.boolean() }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { toggleRepost } = await import("./text-posts.server");
+    await toggleRepost(context, data.target, data.active);
+    return data.active;
+  });
+export const myReposts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { ownReposts } = await import("./text-posts.server");
+    return ownReposts(context);
+  });
+export const listReposts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => filters.pick({ author: true, stream: true, offset: true }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { reposts } = await import("./text-posts.server");
+    return reposts(context, data);
+  });

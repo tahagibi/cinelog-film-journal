@@ -1,3 +1,4 @@
+import { toReviewItem } from "./types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -123,6 +124,7 @@ export async function write(ctx: Context, action: TextAction) {
 export async function read(
   ctx: Context,
   f: TextFilter,
+  withReplies = true,
 ): Promise<{ items: Post[]; next: number | null }> {
   const items: Post[] = [];
   if (!(await available(false))) return { items, next: null };
@@ -159,7 +161,7 @@ export async function read(
     const likes = list.filter((a) => a.name.startsWith("like_"));
     const comments = list.filter((a) => valid.test(a.name));
     const replies: Post["replies"] = [];
-    if (f.id) {
+    if (f.id && withReplies) {
       const recent = comments.slice(-30);
       const people = await members(
         ctx,
@@ -231,4 +233,90 @@ export async function textActivity(ctx: Context) {
     const actor = people.get(user);
     return actor ? [{ ...event, actor: { ...actor, photo: null }, review: null }] : [];
   });
+}
+
+// One reference per account and original. Never copy content into the share.
+export async function toggleRepost(ctx: Context, target: string, active: boolean) {
+  const path = "reposts/" + ctx.userId + "." + target;
+  if (!active) {
+    if ((await available(false)) && (await files().remove([path])).error)
+      throw Error("Undo failed");
+    return;
+  }
+  if (valid.test(target)) {
+    if (!(await available(false)) || !(await members(ctx, [owner(target)])).has(owner(target)))
+      throw Error("Unavailable");
+    await get("posts/" + target);
+  } else {
+    const { data, error } = await ctx.supabase
+      .from("review_feed")
+      .select("id")
+      .eq("id", target)
+      .maybeSingle();
+    if (error || !data) throw Error("Unavailable");
+    await available(true);
+  }
+  await put(path, {}, true);
+}
+
+async function refs(offset: number, limit: number, author?: string) {
+  const { data, error } = await files().list("reposts", {
+    search: author ? author + "." : "",
+    offset,
+    limit,
+    sortBy: { column: "created_at", order: "desc" },
+  });
+  if (error) throw Error("Reposts unavailable");
+  return data.map((r) => {
+    const [actor, target] = r.name.split(".");
+    return { actor: actor!, target: target!, created: r.created_at! };
+  });
+}
+export async function ownReposts(ctx: Context) {
+  const targets: string[] = [];
+  if (!(await available(false))) return targets;
+  for (let offset = 0; ; offset += 500) {
+    const batch = await refs(offset, 500, ctx.userId);
+    targets.push(...batch.filter((r) => r.actor === ctx.userId).map((r) => r.target));
+    if (batch.length < 500) return targets;
+  }
+}
+
+export async function reposts(ctx: Context, f: TextFilter) {
+  if (!(await available(false))) return { items: [], next: null };
+  const batch = await refs(f.offset, 32, f.author);
+  const actors = await members(
+    ctx,
+    batch.map((r) => r.actor),
+    f.stream === "circle",
+  );
+  const visible = batch
+    .filter((r) => actors.has(r.actor) && (!f.author || r.actor === f.author))
+    .slice(0, 4);
+  const last = visible.at(-1);
+  const used = last && visible.length === 4 ? batch.indexOf(last) + 1 : batch.length;
+  const next = used < batch.length || batch.length === 32 ? f.offset + used : null;
+  // The view enforces the current viewer's permissions, even after privacy changes.
+  const ids = visible.filter((r) => !valid.test(r.target)).map((r) => r.target);
+  const reviews = ids.length
+    ? await ctx.supabase.from("review_feed").select("*").in("id", ids)
+    : { data: [], error: null };
+  if (reviews.error) throw Error("Reviews unavailable");
+  const rows = await Promise.all(
+    visible.map(async (r) => {
+      const review = reviews.data.find((row) => row.id === r.target);
+      const post = valid.test(r.target)
+        ? (await read(ctx, { offset: 0, id: r.target }, false)).items[0]
+        : null;
+      if (!post && !review) return null;
+      return {
+        actor: actors.get(r.actor)!,
+        created: r.created,
+        target: r.target,
+        review: review ? toReviewItem(review) : null,
+        post: post ?? null,
+      };
+    }),
+  );
+  return { items: rows.filter((r) => r !== null), next };
 }
