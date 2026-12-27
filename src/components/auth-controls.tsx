@@ -1,6 +1,8 @@
 import { ManageAccountButton, SignInButton, SignOutButton, SignUpButton } from "@lovable.dev/lovable-auth-js";
 import { useRouter } from "@tanstack/react-router";
-import { useState, type ReactElement } from "react";
+import { useState, type ComponentProps } from "react";
+
+type AuthChild = NonNullable<ComponentProps<typeof SignOutButton>["children"]>;
 
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable-client";
@@ -40,7 +42,7 @@ export function SignInControls() {
   );
 }
 
-export function SignOutControl({ children }: { children: ReactElement }) {
+export function SignOutControl({ children }: { children: AuthChild }) {
   const router = useRouter();
   return (
     <SignOutButton
@@ -55,7 +57,7 @@ export function SignOutControl({ children }: { children: ReactElement }) {
   );
 }
 
-export function ManageAccountControl({ children }: { children: ReactElement }) {
+export function ManageAccountControl({ children }: { children: AuthChild }) {
   return (
     <ManageAccountButton client={lovable.auth} locale="en">
       {children}
