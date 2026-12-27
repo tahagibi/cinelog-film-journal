@@ -39,6 +39,8 @@ export type Poll = {
   options: (FilmLite & { by: string; approved: boolean; votes: number })[];
 };
 export type Room = {
+  total?: number;
+  changed?: string;
   id: string;
   name: string;
   group: boolean;

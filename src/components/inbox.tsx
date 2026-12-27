@@ -1,3 +1,4 @@
+import { useChat } from "@/hooks/use-chat";
 import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
 import { useState } from "react";
@@ -255,6 +256,8 @@ export function Preferences() {
   const { prefs, update } = useLibrary();
   const { state, tr, send, busy } = useSocial();
   const s = state.data?.settings;
+  const chat = useChat();
+  const options = chat.state.data?.settings;
   const { userId } = useMe();
   const muted = useQuery({
     queryKey: ["profile", "muted", userId, prefs.muted],
@@ -371,11 +374,41 @@ export function Preferences() {
                   </label>
                 ),
             )}
-            <p className="text-xs text-muted-foreground">
-              {tr
-                ? "Mesajlaşma ve engelleme henüz kullanıma açılmadı."
-                : "Messaging and blocking are not available yet."}
-            </p>
+            {options && (
+              <fieldset className="space-y-2 border-t pt-3" disabled={chat.busy}>
+                {(["requests", "invites"] as const).map((k) => (
+                  <label key={k} className="block">
+                    <input
+                      type="checkbox"
+                      checked={options[k]}
+                      onChange={() => chat.send("preference", { key: k, enabled: !options[k] })}
+                    />{" "}
+                    {k === "requests"
+                      ? tr
+                        ? "Takip etmediğim kişilerden mesaj istekleri"
+                        : "Requests from people I don’t follow"
+                      : tr
+                        ? "Grup davetleri"
+                        : "Group invitations"}
+                  </label>
+                ))}
+                <p className="text-xs text-muted-foreground">
+                  {tr
+                    ? "Mesaj engeli birebir sohbetler ve yeni davetler için geçerlidir. Ortak gruplarda mesajlar görünür."
+                    : "Blocking applies to direct chats and new invitations. Messages remain visible in shared groups."}
+                </p>
+                {options.blocked.map((m) => (
+                  <Button
+                    type="button"
+                    key={m.id}
+                    variant="outline"
+                    onClick={() => chat.send("block", { user: m.id, enabled: false })}
+                  >
+                    @{m.username} · {tr ? "Engeli kaldır" : "Unblock"}
+                  </Button>
+                ))}
+              </fieldset>
+            )}
           </div>
         )}
       </details>

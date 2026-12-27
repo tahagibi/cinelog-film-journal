@@ -1,0 +1,188 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { mutateChat, inbox, thread, photo } from "@/lib/chat.server";
+const { objects, storage } = vi.hoisted(() => {
+  const objects = new Map<string, string>();
+  const storage = {
+    getBucket: vi.fn(async () => ({ data: { public: false } })),
+    from: () => ({
+      upload: async (path: string, value: string, opt: { upsert: boolean }) => {
+        if (!opt.upsert && objects.has(path)) return { error: { statusCode: "409" } };
+        objects.set(path, value);
+        return {};
+      },
+      list: async (folder: string, opt: { limit: number; offset: number }) => ({
+        data: [...objects.keys()]
+          .filter((k) => k.startsWith(folder + "/"))
+          .sort()
+          .reverse()
+          .slice(opt.offset, opt.offset + opt.limit)
+          .map((k) => ({ name: k.slice(folder.length + 1) })),
+      }),
+      download: async (path: string) => {
+        const raw = objects.get(path);
+        return raw ? { data: { text: () => raw } } : { error: true };
+      },
+      remove: async (paths: string[]) => {
+        paths.forEach((p) => objects.delete(p));
+        return {};
+      },
+    }),
+  };
+  return { objects, storage };
+});
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { storage } }));
+const a = "a",
+  b = "b",
+  c = "c",
+  d = "d";
+function ctx(userId: string, follow = false) {
+  return {
+    userId,
+    supabase: {
+      from: (table: string) => {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          in: (_k: string, ids: string[]) => ({
+            data: ids.map((id) => ({ user_id: id, username: id, display_name: id })),
+          }),
+          maybeSingle: () => ({
+            data:
+              table === "films"
+                ? { title: "Film", year: 2000, poster_url: null }
+                : follow
+                  ? { status: "accepted" }
+                  : null,
+          }),
+        };
+        return q;
+      },
+    },
+  } as unknown as Parameters<typeof mutateChat>[0];
+}
+const dm = { action: "createRoom", group: false, name: "", members: [b] } as const;
+const start = (follow = false) => mutateChat(ctx(a, follow), { ...dm, members: [b] });
+const send = (id: string, room: string, body: string) =>
+  mutateChat(ctx(id), { action: "message", room, body });
+const accept = (id: string, room: string) =>
+  mutateChat(ctx(id), { action: "answerRoom", room, accept: true });
+beforeEach(() => objects.clear());
+it("allows a single text request, keeps strangers out and updates unread counts", async () => {
+  const room = await start();
+  expect((await inbox(ctx(b), 0)).rooms).toHaveLength(0);
+  await expect(
+    mutateChat(ctx(a), { action: "message", room, body: "hi", photo: "x" }),
+  ).rejects.toThrow();
+  await send(a, room, "hi");
+  expect((await inbox(ctx(b), 0)).rooms[0]).toMatchObject({
+    state: "request",
+    messages: [],
+    unread: 1,
+  });
+  await expect(send(a, room, "again")).rejects.toThrow();
+  await expect(send(b, room, "early")).rejects.toThrow();
+  await expect(thread(ctx(c), room, 30)).rejects.toThrow();
+  await expect(send(c, room, "outsider")).rejects.toThrow();
+  await accept(b, room);
+  const m = (await thread(ctx(b), room, 30)).messages[0]!;
+  expect(m.body).toBe("hi");
+  await mutateChat(ctx(b), { action: "readRoom", room, through: m.id });
+  expect((await inbox(ctx(b), 0)).rooms[0]?.unread).toBe(0);
+  expect(await mutateChat(ctx(b), { ...dm, members: [a] })).toBe(room);
+});
+it("supports private attachments, replies, reactions and owner-only deletion", async () => {
+  const room = await start(true);
+  await mutateChat(ctx(a), { action: "message", room, body: "🎬", photo: "private", film: "film" });
+  const first = (await thread(ctx(b), room, 30)).messages[0]!;
+  expect(first.film?.title).toBe("Film");
+  expect(await photo(ctx(b), room, first.id)).toBe("private");
+  await expect(photo(ctx(c), room, first.id)).rejects.toThrow();
+  await mutateChat(ctx(b), { action: "react", room, message: first.id, emoji: "❤️" });
+  await mutateChat(ctx(b), { action: "message", room, body: "reply", reply: first.id });
+  expect((await thread(ctx(a), room, 30)).messages).toMatchObject([
+    { reactions: ["❤️"] },
+    { reply: first.id },
+  ]);
+  await expect(
+    mutateChat(ctx(b), { action: "deleteMessage", room, message: first.id }),
+  ).rejects.toThrow();
+  await mutateChat(ctx(a), { action: "deleteMessage", room, message: first.id });
+  await expect(photo(ctx(b), room, first.id)).rejects.toThrow();
+  expect([...objects.values()].join("")).not.toContain("private");
+});
+it("protects pre-join history and denies access after group removal", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await send(a, room, "old");
+  expect((await thread(ctx(b), room, 30)).messages).toEqual([]);
+  await accept(b, room);
+  await send(b, room, "new");
+  expect((await thread(ctx(b), room, 30)).messages.map((m) => m.body)).toEqual(["new"]);
+  await expect(mutateChat(ctx(b), { action: "removeMember", room, user: a })).rejects.toThrow();
+  await expect(accept(d, room)).rejects.toThrow();
+  await mutateChat(ctx(a), { action: "removeMember", room, user: b });
+  await expect(thread(ctx(b), room, 30)).rejects.toThrow();
+  expect((await inbox(ctx(b), 0)).rooms).toEqual([]);
+});
+it("respects disabled requests, declined requests and blocks", async () => {
+  await mutateChat(ctx(b), { action: "preference", key: "requests", enabled: false });
+  await expect(start()).rejects.toThrow();
+  await mutateChat(ctx(b), { action: "preference", key: "requests", enabled: true });
+  const room = await start();
+  await send(a, room, "hello");
+  await mutateChat(ctx(b), { action: "answerRoom", room, accept: false });
+  await expect(send(a, room, "again")).rejects.toThrow();
+  expect((await inbox(ctx(b), 0)).rooms).toEqual([]);
+  objects.clear();
+  await start(true);
+  await mutateChat(ctx(b), { action: "block", user: a, enabled: true });
+  await expect(send(a, room, "blocked")).rejects.toThrow();
+  await expect(thread(ctx(a), room, 30)).rejects.toThrow();
+});
+it("refuses a public bucket", async () => {
+  storage.getBucket.mockResolvedValueOnce({ data: { public: true } });
+  await expect(start()).rejects.toThrow();
+  expect(objects.size).toBe(0);
+});
+it("supports group films and one changeable vote per accepted member", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await accept(b, room);
+  await mutateChat(ctx(b), { action: "groupFilm", room, ref: "film" });
+  await mutateChat(ctx(a), { action: "poll", room, mode: "open" });
+  const poll = (await thread(ctx(b), room, 30)).poll!.id;
+  await mutateChat(ctx(a), { action: "suggest", room, poll, ref: "one" });
+  await mutateChat(ctx(b), { action: "suggest", room, poll, ref: "two" });
+  await mutateChat(ctx(a), { action: "startVote", room, poll, duration: 5 });
+  await expect(mutateChat(ctx(c), { action: "vote", room, poll, ref: "two" })).rejects.toThrow();
+  for (const ref of ["one", "two"]) await mutateChat(ctx(b), { action: "vote", room, poll, ref });
+  const result = await thread(ctx(a), room, 30);
+  expect(result.films.length).toBe(1);
+  expect(result.poll?.options.map((o) => o.votes)).toEqual([0, 1]);
+});
+it("keeps both sides of a concurrent send and never duplicates a direct room", async () => {
+  const room = await start(true);
+  await send(a, room, "hello");
+  await Promise.all([send(a, room, "first"), send(b, room, "second")]);
+  expect((await thread(ctx(a), room, 30)).messages.map((m) => m.body).sort()).toEqual([
+    "first",
+    "hello",
+    "second",
+  ]);
+  expect((await inbox(ctx(a), 0)).rooms).toHaveLength(1);
+});
+it("prevents accepting an empty draft and lets the other account initiate instead", async () => {
+  const room = await start();
+  await expect(accept(b, room)).rejects.toThrow();
+  const reverse = await mutateChat(ctx(b), { ...dm, members: [a] });
+  await send(b, reverse, "hello");
+  expect((await inbox(ctx(a), 0)).rooms[0]?.state).toBe("request");
+});

@@ -1,3 +1,4 @@
+import { useChat } from "@/hooks/use-chat";
 import { coverRatio } from "@/lib/cover-crop";
 import { Reposts } from "@/components/reposts";
 import { viewings } from "@/lib/journal";
@@ -35,7 +36,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const id = profile.user_id;
   const mine = id === me;
   const { prefs, update } = useLibrary();
-  const { tr, state, send } = useSocial();
+  const { tr, state, send, local, busy } = useChat();
   const muted = prefs.muted.includes(id);
   const links = useFollowLinks();
   const counts = useQuery({ queryKey: ["counts", id], queryFn: () => profileCounts(id) });
@@ -101,13 +102,16 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               >
                 {muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
               </Button>
-              {state.data && (
+              {(state.data || local) && (
                 <>
                   <Button
                     size="sm"
+                    disabled={busy}
                     onClick={() =>
-                      send("createRoom", { members: [id], group: false, name: "" }, () =>
-                        location.assign("/feed?tab=messages"),
+                      send("createRoom", { members: [id], group: false, name: "" }, (room) =>
+                        location.assign(
+                          "/feed?tab=messages" + (room ? "&room=" + encodeURIComponent(room) : ""),
+                        ),
                       )
                     }
                   >
@@ -116,9 +120,25 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => send("block", { user: id, enabled: true })}
+                    disabled={busy}
+                    onClick={() =>
+                      send("block", {
+                        user: id,
+                        enabled: !state.data?.settings.blocked.some((m) => m.id === id),
+                      })
+                    }
                   >
-                    {tr ? "Engelle" : "Block"}
+                    {state.data?.settings.blocked.some((m) => m.id === id)
+                      ? tr
+                        ? "Engeli kaldır"
+                        : "Unblock"
+                      : local
+                        ? tr
+                          ? "Mesajları engelle"
+                          : "Block messages"
+                        : tr
+                          ? "Engelle"
+                          : "Block"}
                   </Button>
                 </>
               )}

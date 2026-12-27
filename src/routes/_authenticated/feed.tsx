@@ -29,9 +29,13 @@ import { pageHead } from "@/lib/head";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/feed")({
-  validateSearch: (s: Record<string, unknown>): { tab?: string } => {
+  validateSearch: (s: Record<string, unknown>): { tab?: string; room?: string } => {
     const tab = s["tab"];
-    return typeof tab === "string" ? { tab } : {};
+    return tab === "messages" && typeof s["room"] === "string"
+      ? { tab, room: s["room"] }
+      : typeof tab === "string"
+        ? { tab }
+        : {};
   },
   head: () => pageHead("Feed", "Reviews from the people you follow and films picked for you."),
   component: Feed,
@@ -40,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/feed")({
 const ROW = "grid grid-cols-3 gap-3";
 
 function Feed() {
-  const { tab } = Route.useSearch();
+  const { tab, room } = Route.useSearch();
   const tr = useLang().lang === "tr";
   if (tab === "saved")
     return (
@@ -57,7 +61,7 @@ function Feed() {
   if (tab === "messages")
     return (
       <Page title={tr ? "Mesajlar" : "Messages"}>
-        <Messages />
+        <Messages key={room ?? ""} initial={room ?? ""} />
       </Page>
     );
   return <Stream />;

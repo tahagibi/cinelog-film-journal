@@ -1,3 +1,4 @@
+import { useChat } from "@/hooks/use-chat";
 import { Brand } from "@/components/brand";
 import { useActivity } from "@/hooks/use-activity";
 import { useNavigate } from "@tanstack/react-router";
@@ -84,7 +85,8 @@ export function AppShell() {
   }, [prefs.large, prefs.motion]);
   const activity = useActivity(!state.data && state.isError, true);
   const alerts = (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
-  const unread = state.data?.rooms.reduce((n, r) => n + r.unread, 0) ?? 0;
+  const chat = useChat(true);
+  const unread = chat.state.data?.rooms.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) ?? 0;
   const extras = [
     {
       tab: "notifications",

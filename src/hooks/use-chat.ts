@@ -1,0 +1,63 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { changeChat, inboxChat } from "@/lib/chat.functions";
+import { useSocial } from "./use-social";
+
+export function useChat(interval = false) {
+  const social = useSocial();
+  const { userId, tr } = social;
+  const local = social.state.error?.message === "unavailable";
+  const load = useServerFn(inboxChat);
+  const write = useServerFn(changeChat);
+  const qc = useQueryClient();
+  const state = useQuery({
+    queryKey: ["chat", userId, "inbox"],
+    enabled: !!userId && local,
+    retry: 1,
+    staleTime: 5000,
+    gcTime: 0,
+    refetchInterval: interval ? 12000 : false,
+    queryFn: async () => {
+      const first = await load({ data: { offset: 0 } });
+      let next = first.next;
+      while (next !== null) {
+        const page = await load({ data: { offset: next } });
+        first.rooms.push(...page.rooms);
+        next = page.next;
+      }
+      first.rooms = Array.from(new Map(first.rooms.map((r) => [r.id, r])).values()).sort((a, b) =>
+        (b.changed ?? "").localeCompare(a.changed ?? ""),
+      );
+      return first;
+    },
+  });
+  const change = useMutation({
+    mutationFn: ({ action, payload }: { action: string; payload: object }) =>
+      write({ data: { ...payload, action } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["chat", userId] }),
+    onError: () =>
+      toast.error(
+        tr
+          ? "İşlem tamamlanamadı. İzinleri kontrol et veya tekrar dene."
+          : "Could not complete the action. Check permissions or retry.",
+      ),
+    gcTime: 0,
+  });
+  function send(action: string, payload: object, done?: (id: string) => void) {
+    if (!local) {
+      social.send(action, payload, () => done?.(""));
+      return;
+    }
+    if (!change.isPending) change.mutate({ action, payload }, { onSuccess: (id) => done?.(id) });
+  }
+  return {
+    state: local ? state : social.state,
+    send,
+    busy: local ? change.isPending : social.busy,
+    tr,
+    userId,
+    local,
+    reason: tr ? "Sohbetler yüklenemedi." : "Could not load chats.",
+  };
+}

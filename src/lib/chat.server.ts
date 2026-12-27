@@ -1,0 +1,433 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import type { Room, Member, Message, Poll } from "./social";
+import type { FilmLite } from "./types";
+import type { ChatAction } from "./chat.functions";
+import { RevisionConflict, ready, snapshot, put, remove, get, list } from "./chat-storage.server";
+
+type Context = { userId: string; supabase: SupabaseClient<Database> };
+type Access = { joined: number | null; read: number; muted: boolean };
+type Entry = Omit<Message, "author" | "reactions" | "photo"> & {
+  seq: number;
+  by: string;
+  reactions: Record<string, string>;
+  photo: boolean;
+};
+type Chat = {
+  id: string;
+  name: string;
+  group: boolean;
+  admin: string;
+  people: Record<string, Access>;
+  seq: number;
+  messages: Entry[];
+  sent: boolean;
+  declined: boolean;
+  changed: string;
+  films: Room["films"];
+  poll: Poll | null;
+  votes: Record<string, string>;
+};
+type Prefs = { requests: boolean; invites: boolean; blocked: string[] };
+const defaults: Prefs = { requests: true, invites: true, blocked: [] };
+const access = (joined: number | null): Access => ({ joined, read: joined ?? 0, muted: false });
+const settings = (id: string) => snapshot<Prefs>("preferences/" + id);
+const roomState = (id: string) => snapshot<Chat>("rooms/" + id);
+const index = (user: string, id: string) => "inbox/" + user + "/" + id;
+const asset = (room: string, id: string) => "images/" + room + "/" + id;
+function requireAccess(ok: unknown): asserts ok {
+  if (!ok) throw Error("Chat unavailable");
+}
+async function profiles(ctx: Context, ids: string[]) {
+  const people = new Map<string, Member>();
+  const unique = [...new Set(ids)];
+  for (let i = 0; i < unique.length; i += 40) {
+    const { data, error } = await ctx.supabase
+      .from("profiles")
+      .select("user_id,username,display_name")
+      .in("user_id", unique.slice(i, i + 40));
+    requireAccess(!error && data);
+    for (const p of data)
+      people.set(p.user_id, {
+        id: p.user_id,
+        name: p.display_name,
+        username: p.username,
+        photo: null,
+      });
+  }
+  return people;
+}
+async function pair(me: string, other: string) {
+  const [a, b] = await Promise.all([settings(me), settings(other)]);
+  requireAccess(!a.value?.blocked.includes(other) && !b.value?.blocked.includes(me));
+  return b.value ?? defaults;
+}
+async function film(ctx: Context, ref: string): Promise<FilmLite> {
+  if (ref.startsWith("tmdb-")) {
+    const { movieDetails } = await import("./tmdb.server");
+    const d = await movieDetails(Number(ref.slice(5)));
+    return { ref, title: d.title, year: d.year, posterUrl: d.poster_url };
+  }
+  const { data } = await ctx.supabase
+    .from("films")
+    .select("title,year,poster_url")
+    .eq("id", ref)
+    .maybeSingle();
+  requireAccess(data);
+  return { ref, title: data.title, year: data.year, posterUrl: data.poster_url };
+}
+function state(c: Chat, me: string): Room["state"] {
+  if (c.people[me]?.joined === null) return "request";
+  if (!c.group && Object.values(c.people).some((p) => p.joined === null)) return "waiting";
+  return "active";
+}
+function other(c: Chat, me: string) {
+  return Object.keys(c.people).find((id) => id !== me)!;
+}
+function visible(c: Chat, me: string, m: Entry) {
+  const p = c.people[me];
+  return !!p && (p.joined === null ? !c.group && m.seq === 1 : m.seq > p.joined);
+}
+function project(c: Chat, me: string, people: Map<string, Member>, limit: number): Room {
+  const p = c.people[me]!;
+  const status = state(c, me);
+  const active = status === "active";
+  const member = (id: string): Member =>
+    people.get(id) ?? { id, username: "?", name: "—", photo: null };
+  const entries = c.messages.filter((m) => visible(c, me, m));
+  const messages: Message[] = limit
+    ? entries.slice(-limit).map((m) => ({
+        id: m.id,
+        created: m.created,
+        body: m.body,
+        author: member(m.by),
+        photo: active && m.photo ? m.id : null,
+        film: active ? m.film : null,
+        reply: active ? m.reply : null,
+        reactions: Object.values(m.reactions),
+      }))
+    : [];
+  return {
+    id: c.id,
+    admin: c.admin,
+    group: c.group,
+    state: status,
+    name: c.group ? c.name : member(other(c, me)).name + " · @" + member(other(c, me)).username,
+    members: active && limit ? Object.keys(c.people).map(member) : [member(c.admin)],
+    muted: p.muted,
+    unread: status === "request" ? 1 : entries.filter((m) => m.by !== me && m.seq > p.read).length,
+    messages,
+    films: active && limit ? c.films : [],
+    poll: active && limit && c.poll ? { ...c.poll, choice: c.votes[me] ?? null } : null,
+    total: entries.length,
+    changed: c.changed,
+  };
+}
+export async function inbox(ctx: Context, offset: number) {
+  const me = ctx.userId;
+  const empty = {
+    rooms: [] as Room[],
+    next: null as number | null,
+    settings: { requests: true, invites: true, blocked: [] as Member[] },
+  };
+  if (!(await ready())) return empty;
+  const prefs = (await settings(me)).value ?? defaults;
+  const ids = await list("inbox/" + me, 10, offset, "updated_at");
+  const batch = await Promise.all(ids.map((id) => roomState(id)));
+  const chats = batch
+    .map((d) => d.value)
+    .filter(
+      (c): c is Chat =>
+        !!c &&
+        !!c.people[me] &&
+        !c.declined &&
+        (c.group || c.admin === me || c.sent) &&
+        (c.group || !prefs.blocked.includes(other(c, me))),
+    );
+  const people = await profiles(ctx, [
+    ...prefs.blocked,
+    ...chats.flatMap((c) => Object.keys(c.people)),
+  ]);
+  return {
+    rooms: chats.map((c) => project(c, me, people, 0)),
+    next: ids.length === 10 ? offset + 10 : null,
+    settings: {
+      requests: prefs.requests,
+      invites: prefs.invites,
+      blocked: prefs.blocked.flatMap((id) => people.get(id) ?? []),
+    },
+  };
+}
+async function authorized(ctx: Context, id: string) {
+  const doc = await roomState(id);
+  const c = doc.value;
+  requireAccess(c && !c.declined && c.people[ctx.userId]);
+  if (!c.group) {
+    requireAccess(c.sent || c.admin === ctx.userId);
+    await pair(ctx.userId, other(c, ctx.userId));
+  }
+  return { c, commit: doc.commit };
+}
+export async function thread(ctx: Context, id: string, limit: number) {
+  requireAccess(await ready());
+  const { c } = await authorized(ctx, id);
+  const ids = Object.keys(c.people);
+  if (!c.group || state(c, ctx.userId) === "active")
+    ids.push(...c.messages.slice(-limit).map((m) => m.by));
+  return project(c, ctx.userId, await profiles(ctx, ids), limit);
+}
+export async function photo(ctx: Context, id: string, message: string) {
+  requireAccess(await ready());
+  const { c } = await authorized(ctx, id);
+  requireAccess(
+    state(c, ctx.userId) === "active" &&
+      c.messages.some((m) => m.id === message && m.photo && visible(c, ctx.userId, m)),
+  );
+  return get<string>(asset(id, message));
+}
+async function create(ctx: Context, a: Extract<ChatAction, { action: "createRoom" }>) {
+  const me = ctx.userId,
+    ids = [...new Set(a.members)];
+  requireAccess(!ids.includes(me) && (a.group ? ids.length >= 2 && a.name : ids.length === 1));
+  const all = [me, ...ids];
+  requireAccess((await profiles(ctx, all)).size === all.length);
+  const id = a.group ? crypto.randomUUID() : [...all].sort().join("_");
+  const doc = await roomState(id);
+  const mine = (await settings(me)).value ?? defaults;
+  const people: Chat["people"] = { [me]: access(0) };
+  for (const uid of ids) {
+    const theirs = (await settings(uid)).value ?? defaults;
+    requireAccess(!mine.blocked.includes(uid) && !theirs.blocked.includes(me));
+    if (doc.value && (doc.value.admin === me || (doc.value.sent && !doc.value.declined))) {
+      requireAccess(!doc.value.declined && doc.value.people[me]);
+      return id;
+    }
+    if (a.group) {
+      requireAccess(theirs.invites);
+      people[uid] = access(null);
+    } else {
+      const { data, error } = await ctx.supabase
+        .from("follows")
+        .select("status")
+        .eq("follower_id", uid)
+        .eq("following_id", me)
+        .eq("status", "accepted")
+        .maybeSingle();
+      requireAccess(!error && (data || theirs.requests));
+      people[uid] = access(data ? 0 : null);
+    }
+  }
+  const chat: Chat = {
+    id,
+    name: a.name,
+    people,
+    group: a.group,
+    admin: me,
+    messages: [],
+    sent: false,
+    declined: false,
+    seq: 0,
+    changed: new Date().toISOString(),
+    films: [],
+    poll: null,
+    votes: {},
+  };
+  await Promise.all(all.map((uid) => put(index(uid, id), {}, true)));
+  await doc.commit(chat);
+  return id;
+}
+
+async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
+  const me = ctx.userId;
+  requireAccess(c.group && state(c, me) === "active");
+  if (a.action === "invite") {
+    requireAccess(me === c.admin && Object.keys(c.people).length < 10);
+    const { data } = await ctx.supabase
+      .from("profiles")
+      .select("user_id")
+      .eq("username", a.username)
+      .maybeSingle();
+    requireAccess(data && !c.people[data.user_id] && (await pair(me, data.user_id)).invites);
+    c.people[data.user_id] = access(null);
+    await put(index(data.user_id, c.id), {}, true);
+  } else if (a.action === "removeMember" || a.action === "leave") {
+    const uid = a.action === "leave" ? me : a.user;
+    requireAccess(c.people[uid] && (a.action === "leave" || (me === c.admin && uid !== me)));
+    delete c.people[uid];
+    if (uid === c.admin) {
+      const next = Object.keys(c.people).find((id) => c.people[id]!.joined !== null);
+      if (next) c.admin = next;
+      else c.declined = true;
+    }
+    if (c.poll?.owner === uid) c.poll = null;
+    delete c.votes[uid];
+    if (c.poll?.phase === "voting" && c.poll.end && Date.parse(c.poll.end) > Date.now()) {
+      for (const option of c.poll.options)
+        option.votes = Object.values(c.votes).filter((ref) => ref === option.ref).length;
+    }
+  } else if (a.action === "groupFilm") {
+    requireAccess(!c.films.some((f) => f.ref === a.ref));
+    c.films.push({ ...(await film(ctx, a.ref)), by: me, watched: false });
+  } else if (a.action === "watched") {
+    const f = c.films.find((f) => f.ref === a.ref);
+    requireAccess(f);
+    f.watched = a.watched;
+  } else if (a.action === "poll") {
+    requireAccess(!c.poll || (!!c.poll.end && Date.parse(c.poll.end) <= Date.now()));
+    c.poll = {
+      id: crypto.randomUUID(),
+      mode: a.mode,
+      owner: me,
+      options: [],
+      phase: "draft",
+      end: null,
+      choice: null,
+    };
+    c.votes = {};
+  } else {
+    const p = c.poll;
+    requireAccess(p && "poll" in a && p.id === a.poll);
+    const owner = p.owner === me;
+    const approved = p.options.filter((o) => o.approved);
+    if (a.action === "vote") {
+      requireAccess(
+        p.phase === "voting" &&
+          p.end &&
+          Date.parse(p.end) > Date.now() &&
+          approved.some((o) => o.ref === a.ref),
+      );
+      c.votes[me] = a.ref;
+      for (const o of p.options) o.votes = Object.values(c.votes).filter((v) => v === o.ref).length;
+      return;
+    }
+    requireAccess(p.phase === "draft");
+    if (a.action === "suggest") {
+      requireAccess(
+        (owner || p.mode !== "closed") &&
+          approved.length < 10 &&
+          p.options.length < 60 &&
+          !p.options.some((o) => o.ref === a.ref || (p.mode === "open" && o.by === me)),
+      );
+      p.options.push({
+        ...(await film(ctx, a.ref)),
+        by: me,
+        votes: 0,
+        approved: owner || p.mode !== "approval",
+      });
+    } else if (a.action === "startVote") {
+      requireAccess(owner && approved.length >= 2 && approved.length <= 10);
+      p.options = approved;
+      p.phase = "voting";
+      p.end = new Date(Date.now() + a.duration * 60000).toISOString();
+    } else {
+      const o = p.options.find((o) => o.ref === a.ref);
+      requireAccess(o);
+      if (a.action === "approveOption") {
+        requireAccess(owner && approved.length < 10);
+        o.approved = true;
+      } else {
+        requireAccess(owner || o.by === me);
+        p.options = p.options.filter((v) => v !== o);
+      }
+    }
+  }
+}
+
+export async function mutateChat(ctx: Context, a: ChatAction): Promise<string> {
+  requireAccess(await ready(true));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await updateChat(ctx, a);
+    } catch (error) {
+      if (!(error instanceof RevisionConflict) || attempt >= 2) throw error;
+    }
+  }
+}
+async function updateChat(ctx: Context, a: ChatAction) {
+  const me = ctx.userId;
+  if (a.action === "preference" || a.action === "block") {
+    const doc = await settings(me);
+    const prefs = doc.value ?? { ...defaults };
+    if (a.action === "block") {
+      requireAccess(me !== a.user);
+      prefs.blocked = a.enabled
+        ? [...new Set([...prefs.blocked, a.user])]
+        : prefs.blocked.filter((id) => id !== a.user);
+    } else prefs[a.key] = a.enabled;
+    await doc.commit(prefs);
+    return "";
+  }
+  if (a.action === "createRoom") return create(ctx, a);
+  const { c, commit } = await authorized(ctx, a.room);
+  const p = c.people[me]!,
+    status = state(c, me);
+  let upload = "",
+    erase = "";
+  if (a.action === "answerRoom") {
+    requireAccess(status === "request" && (c.group || c.sent));
+    if (a.accept) {
+      if (c.group) await pair(me, c.admin);
+      p.joined = c.group ? c.seq : 0;
+    } else if (c.group) delete c.people[me];
+    else {
+      c.declined = true;
+      c.messages = [];
+    }
+  } else if (a.action === "muteRoom") p.muted = a.muted;
+  else if (a.action === "readRoom") {
+    requireAccess(status !== "request");
+    const entry = c.messages.find((m) => m.id === a.through);
+    if (!entry || entry.seq <= p.read) return c.id;
+    p.read = entry.seq;
+  } else if (a.action === "message") {
+    requireAccess(
+      status === "active" ||
+        (status === "waiting" && !c.sent && !!a.body && !a.film && !a.photo && !a.reply),
+    );
+    requireAccess(
+      (a.body || a.film || a.photo) &&
+        (!a.reply || c.messages.some((m) => m.id === a.reply && visible(c, me, m))),
+    );
+    if (status === "waiting") requireAccess((await settings(other(c, me))).value?.requests ?? true);
+    const id = crypto.randomUUID();
+    const filmInfo = a.film ? await film(ctx, a.film) : null;
+    if (a.photo) {
+      upload = asset(c.id, id);
+      await put(upload, a.photo);
+    }
+    c.sent = true;
+    c.messages.push({
+      id,
+      seq: ++c.seq,
+      by: me,
+      body: a.body,
+      reply: a.reply ?? null,
+      created: new Date().toISOString(),
+      film: filmInfo,
+      photo: !!upload,
+      reactions: {},
+    });
+    c.changed = new Date().toISOString();
+  } else if (a.action === "deleteMessage" || a.action === "react") {
+    const msg = c.messages.find((m) => m.id === a.message);
+    requireAccess(msg && visible(c, me, msg));
+    if (a.action === "deleteMessage") {
+      requireAccess(msg.by === me);
+      if (msg.photo) erase = asset(c.id, msg.id);
+      c.messages = c.messages.filter((m) => m !== msg);
+      if (status === "waiting") c.declined = true;
+    } else {
+      requireAccess(status === "active");
+      if (msg.reactions[me] === a.emoji) delete msg.reactions[me];
+      else msg.reactions[me] = a.emoji;
+    }
+  } else await groupChange(ctx, c, a);
+  try {
+    await commit(c);
+  } catch (error) {
+    if (upload) await remove(upload).catch(() => undefined);
+    throw error;
+  }
+  if (erase) await remove(erase).catch(() => undefined);
+  return c.id;
+}

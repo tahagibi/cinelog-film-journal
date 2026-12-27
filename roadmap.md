@@ -14,6 +14,13 @@
 - Takip, inceleme ve metin gönderisi etkinlikleri hesap başına tarayıcıda arşivlenir. Tür, tarih ve okunmamış filtreleri, tek tek silme ve toplu okundu işaretleme desteklenir. Uygulama açıkken bildirimler yaklaşık 90 saniyede, akış kontrolü 60 saniyede yenilenir. Uygulama kapalıyken bazı olaylar kaçabilir. Metin gönderilerinde en yeni sekiz gönderinin son 30 etkileşiminden en fazla 35 bildirim alınır. İstek kabulü, bu tarayıcıda kaydedilen istekle eşleşmeye dayanır. Tarih, isteğin gönderildiği tarihtir.
 - TMDB verisi mevcut olduğunda özgün ad, Türkiye sınıflandırması, fragman, ekip, benzer yapımlar, seri ve izleme platformları. Katalog modunda oyuncu ve yönetmen eşleşmeleri sınırlıdır.
 
+## Özel mesajlar
+
+- Sosyal RPC yoksa oturum açmış kullanıcıların mesajları sunucu üzerinden özel `cinelog-private-chats-v1` alanına yazılır. İstemciye yönetici anahtarı veya herkese açık fotoğraf bağlantısı verilmez. Uçtan uca şifreleme yoktur.
+- Alıcının takip etmediği kişiler yalnızca bir metin isteği gönderebilir. Grup üyeleri daveti kabul ettikten sonraki mesajları görür. Engelleme birebir mesajları ve yeni davetleri kapsar. Ortak gruplardaki mesajlar görünür.
+- Açık sohbet 5 saniyede, gelen kutusu 12 saniyede yenilenir. Geçmiş 30’ar mesajla açılır. Gruplar en fazla 10 kişidir. Ortak film listesi, üç öneri modu ve kişi başına değiştirilebilir tek oy desteklenir.
+- Depolama çözümü küçük ölçekli kullanım içindir. Oda JSON dosyası 5 MiB ile sınırlıdır. Her güncellemede odanın tamamı yazılır. Fotoğraflar ayrı saklanır. Canlı kullanımdan önce iki ayrı hesapla erişim, engelleme, üyelik iptali ve depolama izinlerini kontrol et. Sosyal RPC etkinleştirilmeden önce özel mesajları ve tercihleri taşı.
+
 ## Bu tarayıcıda saklananlar
 
 - Kapak, kişisel film listeleri, dört favori, en fazla üç sabit, kaydedilenler, son görüntülenenler, arama geçmişi, sessize alınan hesaplar ve gizlenen öneriler.
@@ -27,7 +34,7 @@
 2. Metin gönderilerini sosyal tablolara taşıma, fotoğraf gönderileri, alıntı, anket, yanıt izinleri, gönderi düzenleme ve silme, medya, etiket ve film bağlantıları. İstemcide bazı denetimler yalnızca hizmet hazırsa gösterilir. Anket ve izinler için sözleşme genişletilmeli.
 3. Hesaplar arası kalıcı listeler, herkese açık listeler ve arama, favori ve sabitlerin profil sahipliği, kapak depolama, yerel verileri onaylı taşıma. Arama popülerliği için kişisel arama geçmişini yayımlamadan toplu istatistik üret.
 4. Cihazlar arası kalıcı bildirim olayları, gerçek zamanlı sayaçlar, tercih senkronizasyonu, kullanıcı engelleme, gizli şikâyet kanalı, moderasyon ve etkileşim izinleri.
-5. DM, istekler, gruplar, üyelik, mesaj tepkileri, görüldü, film paylaşımı, ortak izleme listeleri ve üç öneri modu. Sunucuda oy tekilliği, son tarih ve kazananı doğrula.
+5. Mesajlaşmayı kalıcı sosyal tablolara taşı. Gerçek zamanlı teslim, görüldü bilgisi, yazıyor ve çevrimiçi durumları, hesap silindiğinde dosya temizliği ve kötüye kullanım sınırlarını ekle.
 6. Yönetilen hesap ekranında dondurma ve silme olanaklarını doğrula. Film notları için film_id indeks ihtiyacını değerlendir. Canlı TMDB erişimini proje sırlarından doğrula.
 
 ## Yayın öncesi kalan kontroller
