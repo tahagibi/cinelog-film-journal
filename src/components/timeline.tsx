@@ -6,8 +6,8 @@ import { Link } from "@tanstack/react-router";
 import { useLang } from "@/lib/i18n";
 import { useTimeline } from "@/hooks/use-timeline";
 import { EmptyState, ReviewSkeleton, ErrorNote } from "./states";
-export function ProfileTimeline({ author }: { author: string }) {
-  const timeline = useTimeline({ author });
+export function ProfileTimeline({ author, pins }: { author: string; pins: string[] }) {
+  const timeline = useTimeline({ author, pins });
   return (
     <div className="space-y-4">
       <Timeline

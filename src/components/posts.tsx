@@ -667,7 +667,12 @@ export function PostCard({
             </Button>
             {post.author.id !== userId && (
               <details className="text-xs">
-                <summary className="cursor-pointer py-2 px-3">{tr ? "Diğer" : "More"}</summary>
+                <summary
+                  className="list-none cursor-pointer py-2 px-3"
+                  aria-label={tr ? "Gönderi seçenekleri" : "Post options"}
+                >
+                  •••
+                </summary>
                 <Button
                   size="sm"
                   variant="ghost"

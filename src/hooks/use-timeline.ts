@@ -11,11 +11,13 @@ export function useTimeline({
   ids = [],
   ready = true,
   author,
+  pins = [],
 }: {
   stream?: "circle" | "explore";
   ids?: string[];
   ready?: boolean;
   author?: string;
+  pins?: string[];
 }) {
   const { userId, tr, state } = useSocial();
   const explore = stream === "explore";
@@ -86,8 +88,8 @@ export function useTimeline({
         : []),
     ],
     prefs.muted,
-    author === userId
-      ? [...prefs.hiddenReviews, ...prefs.pins.map((v) => v.replace(/^post:/, ""))]
+    author
+      ? [...prefs.hiddenReviews, ...pins.map((v) => v.replace(/^post:/, ""))]
       : prefs.hiddenReviews,
   );
   const more = sources[next];

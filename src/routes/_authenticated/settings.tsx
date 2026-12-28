@@ -1,3 +1,4 @@
+import { ShowcaseSettings } from "@/components/showcase";
 import { PictureInput } from "@/components/picture-input";
 import { useLibrary } from "@/hooks/use-library";
 import { Preferences } from "@/components/inbox";
@@ -84,6 +85,7 @@ function Settings() {
             <LangSwitch />
           </div>
         )}
+        {section === "profile" && <ShowcaseSettings />}
         <Preferences section={section} />
         {section === "data" && <LocalData />}
         {section === "account" && (

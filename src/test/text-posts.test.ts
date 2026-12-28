@@ -245,3 +245,18 @@ it("only filters personal film-free activity for the current viewer", async () =
     expect((await read(me, { offset: 0, personal })).items).toHaveLength(0);
   }
 });
+it("makes profile showcases opt-in and checks privacy on every read", async () => {
+  const { readShowcase, publishShowcase } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    other = session(reader, true);
+  const data = { cover: "jpeg", favorites: [], lists: [], pins: [] };
+  expect(await readShowcase(me, author)).toBeNull();
+  await publishShowcase(me, data);
+  expect(await readShowcase(session(reader), author)).toBeNull();
+  expect(await readShowcase(other, author)).toEqual(data);
+  await expect(
+    publishShowcase(other, { ...data, pins: ["post:" + author + "_" + author] }),
+  ).rejects.toThrow();
+  await publishShowcase(me, null);
+  expect(await readShowcase(other, author)).toBeNull();
+});

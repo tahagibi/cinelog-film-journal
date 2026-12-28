@@ -1,7 +1,7 @@
 import type { Entry } from "@/lib/timeline";
 import { useTimeline } from "@/hooks/use-timeline";
 import { Timeline } from "@/components/timeline";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Goal } from "@/components/diary";
 import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
 import { rotatePicks } from "@/lib/journal";
@@ -143,7 +143,18 @@ function Stream() {
   const hasUpdates = fresh.data?.some(
     (date, i) => date && Date.parse(date) > Date.parse(current[i] ?? "1970-01-01"),
   );
-  const [personal, setPersonal] = useState(true);
+  const [rank, setRank] = useState("personal"),
+    [followingRank, setFollowingRank] = useState("latest");
+  const order = explore ? rank : followingRank;
+  const touch = useRef<number | null>(null);
+  const fetching = sources.some((q) => q.isFetching);
+  function refresh() {
+    if (!fetching) {
+      sources.forEach((q) => void q.refetch());
+      void fresh.refetch();
+    }
+  }
+
   const trending = useQuery({
     queryKey: ["reviews", "trending", userId],
     queryFn: () => trendingReviews(5),
@@ -160,7 +171,12 @@ function Stream() {
     queryFn: () => listWatched(userId!, 4),
     enabled: !!userId,
   });
-  if (explore && personal) {
+  if (order === "popular") {
+    const popularity = ({ review: r, post: p }: Entry) =>
+      r ? r.likeCount + r.commentCount : p!.likes + (p!.replyCount ?? 0);
+    entries.sort((a, b) => popularity(b) - popularity(a));
+  }
+  if (explore && order === "personal") {
     const favourites = new Set(prefs.favorites.map((f) => f.ref));
     const similar = new Set(recs.data?.items.map((f) => f.ref));
     const rated = new Set(history.data?.filter((e) => (e.rating ?? 0) >= 4).map((e) => e.film.ref));
@@ -196,7 +212,26 @@ function Stream() {
 
   return (
     <div className="mx-auto max-w-[1160px] xl:grid xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="min-w-0 mx-auto w-full max-w-[840px] px-4 pb-10 pt-6 sm:px-10 lg:pt-[38px]">
+      <div
+        onTouchStart={(e) => {
+          touch.current =
+            window.scrollY <= 0 &&
+            e.touches.length === 1 &&
+            !(e.target as Element).closest("input,textarea,button,select")
+              ? e.touches[0]!.clientY
+              : null;
+        }}
+        onTouchEnd={(e) => {
+          if (
+            touch.current !== null &&
+            window.scrollY <= 0 &&
+            (e.changedTouches[0]?.clientY ?? 0) - touch.current > 105
+          )
+            refresh();
+          touch.current = null;
+        }}
+        className="min-w-0 mx-auto w-full max-w-[840px] px-4 pb-10 pt-6 sm:px-10 lg:pt-[38px]"
+      >
         <h1 className="mb-4 font-display text-2xl font-semibold">
           {lang === "tr" ? "Ana sayfa" : "Home"}
         </h1>
@@ -228,17 +263,25 @@ function Stream() {
           </Link>
         </nav>
         <div className="mt-4 space-y-4">
-          {explore && (
+          <div className="flex items-center justify-between gap-2">
             <select
               className="rounded-lg border bg-card p-2 text-sm"
               aria-label={tr ? "Sıralama" : "Order"}
-              value={personal ? "personal" : "latest"}
-              onChange={(e) => setPersonal(e.target.value === "personal")}
+              value={order}
+              onChange={(e) => (explore ? setRank : setFollowingRank)(e.target.value)}
             >
-              <option value="personal">{tr ? "Önerilen" : "Recommended"}</option>
+              {explore && <option value="personal">{tr ? "Önerilen" : "Recommended"}</option>}
               <option value="latest">{tr ? "En yeniler" : "Latest"}</option>
+              <option value="popular">{tr ? "Popüler" : "Popular"}</option>
             </select>
-          )}
+            <button
+              className="p-2 text-sm text-muted-foreground hover:text-foreground"
+              disabled={fetching}
+              onClick={refresh}
+            >
+              {fetching ? (tr ? "Yükleniyor…" : "Loading…") : tr ? "↻ Yenile" : "↻ Refresh"}
+            </button>
+          </div>
           {hasUpdates && (
             <button
               className="sticky top-16 z-10 mx-auto block rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"

@@ -1,3 +1,5 @@
+import { useServerFn } from "@tanstack/react-start";
+import { getShowcase } from "@/lib/text-posts.functions";
 import { ProfileTimeline } from "./timeline";
 import { useChat } from "@/hooks/use-chat";
 import { coverRatio } from "@/lib/cover-crop";
@@ -44,16 +46,27 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const allowed =
     !restricted ||
     (links.isSuccess && links.data.some((l) => l.following_id === id && l.status === "accepted"));
+  const fetchShowcase = useServerFn(getShowcase);
+  const showcase = useQuery({
+    queryKey: ["profile", "showcase", me, id],
+    queryFn: () => fetchShowcase({ data: id }),
+    enabled: allowed,
+    staleTime: 0,
+    gcTime: 0,
+    retry: 1,
+  });
+  const shared = allowed ? showcase.data : null;
+  const cover = mine ? prefs.cover || shared?.cover : shared?.cover;
   return (
     <div className="space-y-8">
       <section className={panel + " relative overflow-hidden"}>
         <div className="-mx-5 -mt-5 mb-4">
-          {mine && prefs.cover ? (
+          {cover ? (
             <img
               alt=""
               className="block w-full object-cover"
               style={{ aspectRatio: coverRatio }}
-              src={prefs.cover}
+              src={cover}
             />
           ) : (
             <div className="h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36" />
@@ -174,11 +187,27 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
       {mine && (
         <>
           <Requests me={me} />
-          <Shelf title={tr ? "Favori filmler" : "Favourite films"} items={prefs.favorites} />
+          <Shelf
+            title={tr ? "Favori filmler" : "Favourite films"}
+            items={prefs.favorites.length ? prefs.favorites : (shared?.favorites ?? [])}
+          />
         </>
       )}
+      {shared && !mine && (
+        <Shelf title={tr ? "Favori filmler" : "Favourite films"} items={shared.favorites} />
+      )}
+      {shared && !!shared.lists.length && (
+        <details className="rounded-xl border p-4">
+          <summary className="cursor-pointer">
+            {tr ? "Paylaşılan listeler" : "Shared lists"} · {shared.lists.length}
+          </summary>
+          {shared.lists.map((l, i) => (
+            <Shelf key={i} title={l.name} items={l.films} />
+          ))}
+        </details>
+      )}
       {allowed ? (
-        <Activity key={id} id={id} me={me} />
+        <Activity key={id} id={id} me={me} pins={shared?.pins ?? []} />
       ) : links.isError ? (
         <ErrorNote
           message={t("Could not load who you follow.")}
@@ -310,13 +339,14 @@ function Bars({ title, rows }: { title: string; rows: [string, number][] }) {
   );
 }
 
-function Activity({ id, me }: { id: string; me: string }) {
+function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) {
   const { t, lang } = useLang();
   const tr = lang === "tr";
   const mine = id === me;
   const { prefs } = useLibrary();
 
   const [tab, setTab] = useState("posts");
+  const visiblePins = mine && prefs.pins.length ? prefs.pins : pins;
   const tabs: Record<string, string> = {
     posts: tr ? "Gönderiler" : "Posts",
     reposts: tr ? "Repostlar" : "Reposts",
@@ -525,13 +555,13 @@ function Activity({ id, me }: { id: string; me: string }) {
           )}
         </div>
       )}
-      {tab === "posts" && mine && !!prefs.pins.length && (
+      {tab === "posts" && !!visiblePins.length && (
         <>
           <h2 className={heading}>{tr ? "Sabitlenenler" : "Pinned"}</h2>
-          <Saved pins />
+          <Saved pins shared={mine && prefs.pins.length ? undefined : visiblePins} />
         </>
       )}
-      {tab === "posts" && <ProfileTimeline author={id} />}
+      {tab === "posts" && <ProfileTimeline author={id} pins={visiblePins} />}
       {tab === "reposts" && <Reposts author={id} standalone />}
       {tab === "media" && <Posts filter={{ author: id, type: tab }} />}
       {tab === "reviews" && (

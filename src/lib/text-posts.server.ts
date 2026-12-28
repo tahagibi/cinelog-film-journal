@@ -650,3 +650,69 @@ export async function receipts(ctx: Context, change?: Receipt): Promise<Receipt>
     if (data.length < 500) return out;
   }
 }
+
+type Showcase = import("./text-posts.functions").Showcase;
+export async function publishShowcase(ctx: Context, data: Showcase | null) {
+  const id = ctx.userId;
+  if (!data) {
+    if (!(await available(false))) return;
+    const store = await media();
+    if ((await store.remove(["profile/" + id])).error) throw Error("Cannot remove profile");
+    return;
+  }
+  if (!(await members(ctx, [id])).has(id)) throw Error("Unknown profile");
+  for (const pin of data.pins) {
+    if (pin.startsWith("post:")) {
+      if (owner(pin.slice(5)) !== id || !(await available(false))) throw Error("Not yours");
+      await get("posts/" + pin.slice(5));
+    } else {
+      const result = await ctx.supabase
+        .from("review_feed")
+        .select("user_id")
+        .eq("id", pin)
+        .maybeSingle();
+      if (result.error || result.data?.user_id !== id) throw Error("Not yours");
+    }
+  }
+  await available(true);
+  const store = await media(true);
+  const { error } = await store.upload("profile/" + id, JSON.stringify(data), {
+    contentType: "application/json",
+    upsert: true,
+    cacheControl: "0",
+  });
+  if (error) throw Error("Profile unavailable");
+}
+export async function readShowcase(ctx: Context, id: string) {
+  if (!(await members(ctx, [id])).has(id)) return null;
+  const check = await supabaseAdmin.storage.getBucket(mediaBucket);
+  if (!check.data && /not found/i.test(check.error?.message ?? "")) return null;
+  if (check.data?.public !== false) throw Error("Media unavailable");
+  const store = supabaseAdmin.storage.from(mediaBucket);
+  const listed = await store.list("profile", { search: id, limit: 1 });
+  if (listed.error) throw Error("Profile unavailable");
+  if (!listed.data.some((f) => f.name === id)) return null;
+  const result = await store.download("profile/" + id);
+  if (result.error) throw Error("Profile unavailable");
+  const profile = JSON.parse(await result.data.text()) as Showcase;
+  const ids = [...new Set([...profile.favorites, ...profile.lists.flatMap((l) => l.films)])];
+  const map = new Map<string, import("./types").FilmLite>();
+  for (let i = 0; i < ids.length; i += 80) {
+    const { data, error } = await ctx.supabase
+      .from("films")
+      .select("id,title,year,poster_url")
+      .in("id", ids.slice(i, i + 80));
+    if (error) throw Error("Films unavailable");
+    for (const f of data)
+      map.set(f.id, { ref: f.id, title: f.title, year: f.year, posterUrl: f.poster_url });
+  }
+  function films(refs: string[]) {
+    return refs.flatMap((ref) => map.get(ref) ?? []);
+  }
+  return {
+    cover: profile.cover,
+    pins: profile.pins,
+    favorites: films(profile.favorites),
+    lists: profile.lists.map((l) => ({ name: l.name, films: films(l.films) })),
+  };
+}

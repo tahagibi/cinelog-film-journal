@@ -200,40 +200,42 @@ export function Notifications() {
   );
 }
 
-export function Saved({ pins = false }: { pins?: boolean }) {
+export function Saved({ pins = false, shared }: { pins?: boolean; shared?: string[] | undefined }) {
   const { userId } = useMe();
   const { prefs, update } = useLibrary();
   const tr = useLang().lang === "tr";
-  const items = pins ? prefs.pins : prefs.saved;
+  const items = shared ?? (pins ? prefs.pins : prefs.saved);
   const [limit, setLimit] = useState(10);
   return (
     <section className="max-w-3xl space-y-3">
       {!items.length && <EmptyState title={tr ? "Kaydedilen gönderi yok" : "Nothing saved yet"} />}
       {items.slice(0, limit).map((id, i) => (
         <div key={id}>
-          <div className="flex items-center justify-end gap-2">
-            {pins && i > 0 && (
+          {!shared && (
+            <div className="flex items-center justify-end gap-2">
+              {pins && i > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const copy = [...items];
+                    copy.splice(i, 1);
+                    copy.splice(i - 1, 0, id);
+                    update({ pins: copy });
+                  }}
+                >
+                  ↑ {tr ? "Yukarı" : "Move up"}
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => {
-                  const copy = [...items];
-                  copy.splice(i, 1);
-                  copy.splice(i - 1, 0, id);
-                  update({ pins: copy });
-                }}
+                onClick={() => update({ [pins ? "pins" : "saved"]: items.filter((x) => x !== id) })}
               >
-                ↑ {tr ? "Yukarı" : "Move up"}
+                {tr ? "Kaldır" : "Remove"}
               </Button>
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => update({ [pins ? "pins" : "saved"]: items.filter((x) => x !== id) })}
-            >
-              {tr ? "Kaldır" : "Remove"}
-            </Button>
-          </div>
+            </div>
+          )}
           {id.startsWith("post:") ? (
             <Posts filter={{ id: id.slice(5) }} />
           ) : (

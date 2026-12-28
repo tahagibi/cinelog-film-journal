@@ -1,3 +1,4 @@
+import { closeMatch } from "@/lib/journal";
 import { EmojiPicker } from "./emoji-picker";
 import { useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -52,6 +53,8 @@ export function SendFilm({ film }: { film: FilmLite }) {
 export function Messages({ initial = "" }: { initial?: string }) {
   const { state, send, busy, reason, tr, userId, local } = useChat();
   const [selected, setSelected] = useState(initial);
+  const [filter, setFilter] = useState(""),
+    [onlyUnread, setOnlyUnread] = useState(false);
   const [name, setName] = useState(""),
     [value, setValue] = useState("");
   const [group, setGroup] = useState(false),
@@ -72,6 +75,25 @@ export function Messages({ initial = "" }: { initial?: string }) {
         <Button variant="outline" className="w-full" onClick={() => setSelected("")}>
           + {tr ? "Yeni sohbet" : "New conversation"}
         </Button>
+        {rooms.length > 0 && (
+          <>
+            <Input
+              type="search"
+              maxLength={100}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={tr ? "Sohbetlerde ara" : "Find conversations"}
+            />
+            <label className="block text-sm">
+              <input
+                type="checkbox"
+                checked={onlyUnread}
+                onChange={(e) => setOnlyUnread(e.target.checked)}
+              />{" "}
+              {tr ? "Yalnızca okunmamış" : "Unread only"}
+            </label>
+          </>
+        )}
         {["active", "waiting", "request"].map((status, i) => (
           <section key={status} className="space-y-1">
             <h2 className="mb-1 text-sm text-muted-foreground">
@@ -82,7 +104,14 @@ export function Messages({ initial = "" }: { initial?: string }) {
               }
             </h2>
             {rooms
-              .filter((r) => r.state === status)
+              .filter(
+                (r) =>
+                  r.state === status &&
+                  (!onlyUnread || r.unread > 0) &&
+                  (!filter.trim() ||
+                    closeMatch(r.name, filter) ||
+                    r.members.some((m) => closeMatch(m.username, filter))),
+              )
               .map((r) => (
                 <button
                   key={r.id}
@@ -93,7 +122,17 @@ export function Messages({ initial = "" }: { initial?: string }) {
                     if (!local && r.unread) send("readRoom", { room: r.id });
                   }}
                 >
-                  <span className="truncate">{r.name}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{r.name}</span>
+                    {r.changed && (
+                      <small className="text-muted-foreground">
+                        {new Date(r.changed).toLocaleDateString(tr ? "tr" : "en", {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </small>
+                    )}
+                  </span>
                   {r.unread > 0 && (
                     <b className="rounded-full bg-primary px-2 text-primary-foreground">
                       {r.unread}
@@ -276,6 +315,18 @@ function Conversation({ room: r }: { room: Room }) {
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const newest = r.messages.at(-1)?.id;
+  const [search, setSearch] = useState(""),
+    [kind, setKind] = useState("all"),
+    [processing, setProcessing] = useState(false);
+  const followBottom = useRef(true);
+  const [jump, setJump] = useState(false);
+  const visible = r.messages.filter(
+    (m) =>
+      (kind === "all" || (kind === "films" && m.film) || (kind === "photos" && m.photo)) &&
+      (!search.trim() ||
+        closeMatch([m.body, m.author.username, m.film?.title].join(" "), search.trim())),
+  );
+
   function summary(id: string) {
     const entry = r.messages.find((m) => m.id === id);
     return (
@@ -286,7 +337,8 @@ function Conversation({ room: r }: { room: Room }) {
   }
   useEffect(() => {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && followBottom.current) el.scrollTop = el.scrollHeight;
+    else if (el) setJump(true);
   }, [newest]);
   const [body, setBody] = useState(""),
     [photo, setPhoto] = useState(""),
@@ -394,17 +446,52 @@ function Conversation({ room: r }: { room: Room }) {
           {tr ? "Henüz mesaj yok. İlk mesajı sen gönder." : "No messages yet. Send the first one."}
         </p>
       )}
-      <div ref={log} className="max-h-[48vh] space-y-3 overflow-y-auto">
-        {r.messages.map((m) => (
+      {r.state === "active" && !!r.messages.length && (
+        <div className="flex gap-2">
+          <Input
+            type="search"
+            className="min-w-0"
+            placeholder={tr ? "Yüklenen mesajlarda ara" : "Find loaded messages"}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            aria-label={tr ? "İçerik türü" : "Type"}
+            className="bg-card rounded-md text-sm border px-1"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            <option value="all">{tr ? "Tümü" : "All"}</option>
+            <option value="films">{tr ? "Filmler" : "Films"}</option>
+            <option value="photos">{tr ? "Fotoğraflar" : "Photos"}</option>
+          </select>
+        </div>
+      )}
+      {!visible.length && !!r.messages.length && (
+        <p className="text-xs text-muted-foreground">
+          {tr ? "Eşleşen mesaj yok." : "No matching messages."}
+        </p>
+      )}
+      <div
+        ref={log}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
+          if (followBottom.current) setJump(false);
+        }}
+        className="max-h-[48vh] space-y-3 overflow-y-auto"
+      >
+        {visible.map((m) => (
           <div
             key={m.id}
+            id={"message-" + m.id}
             className={
               "w-fit max-w-[90%] rounded-xl p-3 text-sm [overflow-wrap:anywhere] " +
               (m.author.id === userId ? "ml-auto bg-primary/20" : "bg-muted")
             }
           >
             <small>
-              @{m.author.username} ·{" "}
+              @{m.author.username} · {new Date(m.created).toLocaleDateString(tr ? "tr" : "en")} ·{" "}
               {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
                 hour: "2-digit",
                 minute: "2-digit",
@@ -412,7 +499,16 @@ function Conversation({ room: r }: { room: Room }) {
             </small>
             {m.reply && (
               <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
-                {summary(m.reply)}
+                <button
+                  className="text-left"
+                  onClick={() =>
+                    document
+                      .getElementById("message-" + m.reply)
+                      ?.scrollIntoView({ block: "nearest" })
+                  }
+                >
+                  {summary(m.reply)}
+                </button>
               </blockquote>
             )}
             <p className="whitespace-pre-wrap">{m.body}</p>
@@ -467,17 +563,33 @@ function Conversation({ room: r }: { room: Room }) {
           </div>
         ))}
       </div>
+      {jump && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            if (log.current) log.current.scrollTop = log.current.scrollHeight;
+            setJump(false);
+            followBottom.current = true;
+          }}
+        >
+          {tr ? "↓ Son mesaja git" : "↓ Latest message"}
+        </Button>
+      )}
       {(r.state === "active" || (r.state === "waiting" && !r.messages.length)) && (
         <form
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!busy && (body.trim() || film || photo))
+            if (!busy && !processing && (body.trim() || film || photo))
               send(
                 "message",
                 { room, body: body.trim(), film: film?.ref ?? null, photo: photo || null, reply },
                 () => {
                   setBody("");
+                  followBottom.current = true;
+                  setSearch("");
+                  setKind("all");
                   setPhoto("");
                   setFilm(null);
                   setReply(null);
@@ -512,11 +624,14 @@ function Conversation({ room: r }: { room: Room }) {
             <EmojiPicker editor={input} body={body} max={2000} change={setBody} disabled={busy} />
             {r.state === "active" && (
               <>
-                <Photo onChange={setPhoto} />
+                <Photo processing={setProcessing} onChange={setPhoto} />
                 <FilmPicker pick={setFilm} />
               </>
             )}
-            <Button className="ml-auto" disabled={busy || (!body.trim() && !photo && !film)}>
+            <Button
+              className="ml-auto"
+              disabled={processing || busy || (!body.trim() && !photo && !film)}
+            >
               {tr ? "Gönder" : "Send"}
             </Button>
           </div>
@@ -528,6 +643,7 @@ function Conversation({ room: r }: { room: Room }) {
 
 function Group({ room: r }: { room: Room }) {
   const { send, tr, userId, busy } = useChat();
+  const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<Mode>("approval");
   const [duration, setDuration] = useState(60);
   const [now, setNow] = useState(Date.now);
@@ -547,13 +663,23 @@ function Group({ room: r }: { room: Room }) {
           {tr ? "Ortak izleme listesi" : "Group watchlist"} · {r.films.length}
         </summary>
         <FilmPicker pick={(f) => send("groupFilm", { room, ref: f.ref })} />
+        {r.films.length > 3 && (
+          <Input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={tr ? "Ortak listede ara" : "Search group list"}
+          />
+        )}
         {[false, true].map((watched) => (
           <section key={String(watched)}>
             <h3 className="my-2 text-xs text-muted-foreground">
               {watched ? (tr ? "İzlendi" : "Watched") : tr ? "Sıradakiler" : "Up next"}
             </h3>
             {r.films
-              .filter((f) => f.watched === watched)
+              .filter(
+                (f) => f.watched === watched && (!filter.trim() || closeMatch(f.title, filter)),
+              )
               .map((f) => (
                 <div key={f.ref} className="flex flex-wrap items-center gap-2 py-1">
                   <Link to="/film/$ref" params={{ ref: f.ref }} className="flex items-center gap-2">
@@ -580,14 +706,41 @@ function Group({ room: r }: { room: Room }) {
         </summary>
         {p && rules && (
           <div className="my-3 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              {sum} {tr ? "oy" : "votes"}{" "}
+              {rules.ended && best > 0 && rules.approved.filter((o) => o.votes === best).length > 1
+                ? tr
+                  ? "· Berabere"
+                  : "· Tie"
+                : ""}{" "}
+              {p.end &&
+                !rules.ended &&
+                " · " +
+                  Math.ceil((Date.parse(p.end) - now) / 60000) +
+                  (tr ? " dk kaldı" : " min left")}
+            </p>
             {p.end && <small>{new Date(p.end).toLocaleString(tr ? "tr" : "en")}</small>}
             {p.options.map((o) => (
               <div key={o.ref} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
                 <Poster className="w-10" title={o.title} src={o.posterUrl} />
                 <span>
                   {rules.ended && best > 0 && o.votes === best ? "🏆 " : ""}
-                  {o.title}
+                  <Link to="/film/$ref" params={{ ref: o.ref }}>
+                    {o.title}
+                  </Link>
                 </span>
+                {rules.ended &&
+                  best > 0 &&
+                  o.votes === best &&
+                  !r.films.some((f) => f.ref === o.ref) && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => send("groupFilm", { room, ref: o.ref })}
+                    >
+                      {tr ? "Ortak listeye ekle" : "Add to group list"}
+                    </Button>
+                  )}
                 {o.approved ? (
                   <span className="text-xs">
                     {o.votes} · {sum ? Math.round((o.votes / sum) * 100) : 0}%

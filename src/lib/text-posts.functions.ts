@@ -128,3 +128,35 @@ export const notificationState = createServerFn({ method: "POST" })
     const { receipts } = await import("./text-posts.server");
     return receipts(context, data);
   });
+
+const filmRef = z.string().uuid();
+const showcase = z.object({
+  cover: z.union([
+    z.literal(""),
+    z
+      .string()
+      .max(310000)
+      .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/),
+  ]),
+  favorites: z.array(filmRef).max(4),
+  pins: z.array(z.union([filmRef, z.string().regex(/^post:[a-f0-9-]{36}_[a-f0-9-]{36}$/i)])).max(3),
+  lists: z
+    .array(z.object({ name: z.string().trim().min(1).max(100), films: z.array(filmRef).max(200) }))
+    .max(10),
+});
+export type Showcase = z.infer<typeof showcase>;
+export const saveShowcase = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => showcase.nullable().parse(d))
+  .handler(async ({ context, data }) => {
+    const { publishShowcase } = await import("./text-posts.server");
+    await publishShowcase(context, data);
+    return true;
+  });
+export const getShowcase = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => filmRef.parse(d))
+  .handler(async ({ context, data }) => {
+    const { readShowcase } = await import("./text-posts.server");
+    return readShowcase(context, data);
+  });
