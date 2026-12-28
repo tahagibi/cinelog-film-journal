@@ -2,7 +2,7 @@ import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
 import { getShowcase } from "@/lib/text-posts.functions";
-import { ProfileTimeline } from "./timeline";
+import { ProfileTimeline, LikedTimeline } from "./timeline";
 import { useChat } from "@/hooks/use-chat";
 import { coverRatio } from "@/lib/cover-crop";
 import { Reposts } from "@/components/reposts";
@@ -16,7 +16,7 @@ import { Posts } from "./posts";
 import { Collections } from "./collections";
 import { Saved } from "./inbox";
 import { wrapped, together } from "@/lib/journal";
-import { reviewPage, personalReviews, watchedHistory, sharedCatalogue } from "@/lib/api";
+import { reviewPage, personalReplies, watchedHistory, sharedCatalogue } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { LockKeyhole } from "lucide-react";
@@ -444,11 +444,10 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
   });
   const personal = useInfiniteQuery({
     queryKey: ["reviews", "personal", me, tab],
-    queryFn: ({ pageParam }) =>
-      personalReviews(me, tab === "likes" ? "likes" : "replies", pageParam),
+    queryFn: ({ pageParam }) => personalReplies(me, pageParam),
     initialPageParam: 0,
     getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
-    enabled: mine && (tab === "likes" || tab === "replies"),
+    enabled: mine && tab === "replies",
   });
   return (
     <>
@@ -580,7 +579,8 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           </section>
         </>
       )}
-      {mine && (tab === "likes" || tab === "replies") && (
+      {mine && tab === "likes" && <LikedTimeline />}
+      {mine && tab === "replies" && (
         <div className="space-y-3">
           <Posts key={tab} filter={{ type: tab }} />
           {personal.isError ? (

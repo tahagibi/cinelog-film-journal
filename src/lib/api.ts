@@ -463,10 +463,18 @@ export async function audience(id: string) {
   }
 }
 export async function reviewPage(
-  options: { film?: string; author?: string; circle?: string[]; term?: string; popular?: boolean },
+  options: {
+    film?: string;
+    author?: string;
+    circle?: string[];
+    term?: string;
+    popular?: boolean;
+    liked?: boolean;
+  },
   page: number,
 ) {
   let q = supabase.from("review_feed").select("*");
+  if (options.liked) q = q.eq("liked_by_me", true);
   if (options.film) q = q.eq("film_id", options.film);
   if (options.author) q = q.eq("user_id", options.author);
   if (options.circle) q = q.in("user_id", options.circle);
@@ -533,42 +541,16 @@ export async function sharedCatalogue() {
   if (error) throw new Error("Could not load these films.");
   return data.map(rowToFilm);
 }
-export async function personalReviews(me: string, tab: "likes" | "replies", page: number) {
-  if (tab === "replies") {
-    const { data, error } = await supabase
-      .from("review_comments")
-      .select("id,body,review_id")
-      .eq("user_id", me)
-      .order("created_at", { ascending: false })
-      .order("id")
-      .range(page * 30, page * 30 + 30);
-    if (error) throw new Error("Could not load comments.");
-    return data.map((r) => ({ id: r.id, review: r.review_id, text: parseReply(r.body).text }));
-  }
+export async function personalReplies(me: string, page: number) {
   const { data, error } = await supabase
-    .from("review_likes")
-    .select("review_id")
+    .from("review_comments")
+    .select("id,body,review_id")
     .eq("user_id", me)
     .order("created_at", { ascending: false })
-    .order("review_id")
+    .order("id")
     .range(page * 30, page * 30 + 30);
-  if (error) throw new Error("Could not load reviews.");
-  const { data: rows, error: err } = await supabase
-    .from("review_feed")
-    .select("id,film_title,author_name")
-    .in(
-      "id",
-      data.map((d) => d.review_id),
-    );
-  if (err) throw new Error("Could not load reviews.");
-  return data.map((r) => {
-    const item = rows.find((i) => i.id === r.review_id);
-    return {
-      id: r.review_id,
-      review: r.review_id,
-      text: item ? item.film_title + " · " + item.author_name : "—",
-    };
-  });
+  if (error) throw new Error("Could not load comments.");
+  return data.map((r) => ({ id: r.id, review: r.review_id, text: parseReply(r.body).text }));
 }
 
 export async function connections(

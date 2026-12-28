@@ -11,12 +11,14 @@ export function useTimeline({
   stream,
   ids = [],
   ready = true,
+  likes = false,
   author,
   pins = [],
 }: {
   stream?: "circle" | "explore";
   ids?: string[];
   ready?: boolean;
+  likes?: boolean;
   author?: string;
   pins?: string[];
 }) {
@@ -26,12 +28,17 @@ export function useTimeline({
   const { prefs } = useLibrary();
   const list = useInfiniteQuery({
     refetchOnWindowFocus: false,
-    queryKey: author
-      ? ["reviews", "profile", userId, author]
-      : ["reviews", "stream", userId, explore, explore ? "" : ids.join(",")],
+    queryKey: likes
+      ? ["reviews", "likes", userId]
+      : author
+        ? ["reviews", "profile", userId, author]
+        : ["reviews", "stream", userId, explore, explore ? "" : ids.join(",")],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      reviewPage(author ? { author } : explore ? {} : { circle: ids }, pageParam),
+      reviewPage(
+        likes ? { liked: true } : author ? { author } : explore ? {} : { circle: ids },
+        pageParam,
+      ),
     getNextPageParam: (last, pages) => (last.more ? pages.length : undefined),
     enabled: !!userId && ready,
   });
@@ -39,8 +46,16 @@ export function useTimeline({
   const load = useServerFn(readText),
     shares = useServerFn(listReposts);
   const text = useInfiniteQuery({
-    queryKey: ["text-posts", userId, "stream", stream, author],
-    queryFn: ({ pageParam }) => load({ data: { author, stream, offset: pageParam } }),
+    queryKey: ["text-posts", userId, likes ? "likes" : "stream", stream, author],
+    queryFn: ({ pageParam }) =>
+      load({
+        data: {
+          author,
+          stream,
+          offset: pageParam,
+          ...(likes ? { personal: "likes" as const } : {}),
+        },
+      }),
     initialPageParam: 0,
     getNextPageParam: (p) => p.next ?? undefined,
     enabled: !!userId,
@@ -51,17 +66,18 @@ export function useTimeline({
     queryFn: ({ pageParam }) => shares({ data: { author, stream, offset: pageParam } }),
     initialPageParam: 0,
     getNextPageParam: (p) => p.next ?? undefined,
-    enabled: !!userId,
+    enabled: !!userId && !likes,
     retry: 1,
   });
+  const filter = likes ? { type: "likes" } : { author, stream };
   const rpc = useInfiniteQuery({
-    queryKey: ["posts", userId, { author, stream }],
-    queryFn: ({ pageParam }) => community<Post[]>("posts", { author, stream, page: pageParam }),
+    queryKey: ["posts", userId, filter],
+    queryFn: ({ pageParam }) => community<Post[]>("posts", { ...filter, page: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
     enabled: !!state.data,
   });
-  const sources = [list, text, reposts, ...(state.data ? [rpc] : [])];
+  const sources = [list, text, ...(likes ? [] : [reposts]), ...(state.data ? [rpc] : [])];
   const waiting = state.isPending || sources.some((q) => q.isPending);
   const asEntry = (post: Post): Entry => ({
     target: post.id,
@@ -84,7 +100,9 @@ export function useTimeline({
         more: list.hasNextPage,
       },
       { rows: text.data?.pages.flatMap((p) => p.items.map(asEntry)) ?? [], more: text.hasNextPage },
-      { rows: reposts.data?.pages.flatMap((p) => p.items) ?? [], more: reposts.hasNextPage },
+      ...(likes
+        ? []
+        : [{ rows: reposts.data?.pages.flatMap((p) => p.items) ?? [], more: reposts.hasNextPage }]),
       ...(state.data
         ? [{ rows: rpc.data?.pages.flat().map(asEntry) ?? [], more: rpc.hasNextPage }]
         : []),

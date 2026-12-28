@@ -6,6 +6,21 @@ import { Link } from "@tanstack/react-router";
 import { useLang } from "@/lib/i18n";
 import { useTimeline } from "@/hooks/use-timeline";
 import { EmptyState, ReviewSkeleton, ErrorNote } from "./states";
+export function LikedTimeline() {
+  const timeline = useTimeline({ likes: true });
+  return (
+    <div className="space-y-4">
+      <Timeline
+        timeline={timeline}
+        empty={
+          <EmptyState
+            title={timeline.tr ? "Henüz beğendiğin bir gönderi yok" : "No liked posts yet"}
+          />
+        }
+      />
+    </div>
+  );
+}
 export function ProfileTimeline({ author, pins }: { author: string; pins: string[] }) {
   const timeline = useTimeline({ author, pins });
   return (

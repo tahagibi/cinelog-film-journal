@@ -19,7 +19,6 @@ vi.mock("@/components/picks", () => ({ QuickAdd: () => null, HideWatched: () => 
 vi.mock("@/components/people", () => ({ People: () => null }));
 vi.mock("@/components/posts", () => ({ Posts: () => null }));
 vi.mock("@/components/review-card", () => ({ ReviewCard: () => null }));
-vi.mock("@/components/journal", () => ({ More: () => null, Shelf: () => null }));
 vi.mock("@/components/poster", () => ({ Poster: () => null }));
 vi.mock("@/components/cinema", () => ({
   Artist: ({ name }: { name: string }) => <span>{name}</span>,
@@ -29,10 +28,16 @@ vi.mock("@/lib/api", () => ({
   reviewPage: async () => ({ items: [], more: false }),
 }));
 vi.mock("@/lib/films.functions", () => ({
-  searchFilms: async () => ({ results: [], more: false }),
+  searchFilms: vi.fn(async () => ({
+    results: [
+      { ref: "tmdb-20", title: "Film 20" },
+      { ref: "tmdb-21", title: "Film 21" },
+    ],
+    more: false,
+  })),
   searchArtists: async () => ({ items: [], more: false }),
 }));
-it("opens on 20 films and expands only the selected category", () => {
+it("displays three rows of vertical film previews and expands only the selected category", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");
   const root = createRoot(el);
@@ -86,9 +91,17 @@ it("opens on 20 films and expands only the selected category", () => {
         </QueryClientProvider>,
       ),
     );
-    expect(el.querySelectorAll("a")).toHaveLength(20);
-    expect(el.querySelector(".snap-x")).not.toBeNull();
+    expect(el.querySelectorAll("a")).toHaveLength(9);
+    expect(el.querySelector(".snap-x")).toBeNull();
+    const grid = el.querySelector("a")!.parentElement!.parentElement!;
+    expect(grid.classList.contains("grid")).toBe(true);
+    Object.defineProperty(grid, "clientWidth", { value: 700 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(el.querySelectorAll("a")).toHaveLength(15);
     click("Hepsini göster");
+    expect(el.querySelectorAll("a")).toHaveLength(20);
     expect(el.querySelector(".snap-x")).toBeNull();
     const select = el.querySelector<HTMLSelectElement>('select[aria-label="Genre"]')!;
     for (const genre of [...Object.values(TMDB_GENRES), ""]) {
@@ -134,4 +147,61 @@ it("removes only the ten old references, even for real films with the same name"
   expect(data.dismissed).toEqual([real.ref]);
   expect(Object.keys(data.rewatches)).toEqual([real.ref]);
   expect(retiredFilm("f0000000-0000-4000-8000-000000000011")).toBe(false);
+});
+
+it("loads the next page only after expanding and reaching the grid end", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let reachEnd: (() => void) | undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        reachEnd = () => callback([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(["discovery", "member", "", "Trending", "tr", ""], {
+    pages: [
+      {
+        results: Array.from({ length: 20 }, (_, i) => ({
+          ref: "tmdb-" + (i + 1),
+          title: "Film " + (i + 1),
+        })),
+        more: true,
+      },
+    ],
+    pageParams: [1],
+  });
+  try {
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <SearchBox />
+        </QueryClientProvider>,
+      ),
+    );
+    expect(reachEnd).toBeUndefined();
+    act(() =>
+      Array.from(el.querySelectorAll("button"))
+        .find((b) => b.textContent === "Hepsini göster")!
+        .click(),
+    );
+    expect(reachEnd).toBeDefined();
+    await act(async () => {
+      reachEnd!();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(el.querySelectorAll("a")).toHaveLength(21);
+    expect(el.textContent).toContain("Film 21");
+    expect(el.textContent).not.toContain("Load more");
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+    vi.unstubAllGlobals();
+  }
 });

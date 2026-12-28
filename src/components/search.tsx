@@ -5,7 +5,7 @@ import { useEffect, useState, useRef } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useSearchTerm } from "@/hooks/use-search-term";
@@ -262,8 +262,25 @@ function Results({
 }) {
   const { prefs } = useLibrary();
   const { t, lang } = useLang();
-  const rail = useRef<HTMLDivElement>(null);
-  const carousel = tab === 1 && !expanded;
+  const grid = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(3);
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const resize = () => {
+      const width = el.clientWidth;
+      setColumns(width >= 620 ? 5 : width >= 440 ? 4 : 3);
+    };
+    resize();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", resize);
+      return () => window.removeEventListener("resize", resize);
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const previewCount = columns * (tab === 1 ? 3 : 1);
   const tr = lang === "tr";
   const { userId } = useMe();
   const movies = useServerFn(searchFilms),
@@ -281,7 +298,7 @@ function Results({
           language: lang === "tr" ? "tr-TR" : "en-US",
         },
       }),
-    getNextPageParam: (p, all) => (p.more ? all.length + 1 : undefined),
+    getNextPageParam: (p, all) => (p.more && all.length < 500 ? all.length + 1 : undefined),
     enabled: tab < 2,
   });
   const persons = useInfiniteQuery({
@@ -338,7 +355,7 @@ function Results({
   ].filter((s) => !term || closeMatch(s, term));
   const lists = prefs.lists.filter((l) => !term || closeMatch(l.name, term));
   const more = (q: typeof films | typeof persons | typeof posts) =>
-    q.isError ? (
+    q.isError && !q.isFetchNextPageError ? (
       <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
     ) : q.isPending ? (
       <p>{t("Loading")}…</p>
@@ -395,64 +412,25 @@ function Results({
       )}
       {tab < 2 && (
         <>
-          <div className="relative min-w-0">
-            {carousel &&
-              hits.length > 3 &&
-              [-1, 1].map((dir) => (
-                <button
-                  key={dir}
-                  type="button"
-                  aria-label={
-                    dir === 1
-                      ? tr
-                        ? "Sonraki filmler"
-                        : "Next films"
-                      : tr
-                        ? "Önceki filmler"
-                        : "Previous films"
-                  }
-                  className={
-                    "absolute top-1/3 z-10 hidden size-9 cursor-pointer place-items-center rounded-full border bg-background/90 shadow-lg hover:bg-primary sm:grid " +
-                    (dir === 1 ? "right-0" : "left-0")
-                  }
-                  onClick={() => {
-                    const el = rail.current;
-                    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8 });
-                  }}
-                >
-                  {dir === 1 ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                </button>
-              ))}
-            <div
-              key={genre}
-              ref={rail}
-              className={
-                carousel
-                  ? "flex w-full snap-x gap-3 overflow-x-auto pb-3 motion-safe:scroll-smooth"
-                  : "grid grid-cols-3 gap-3 sm:grid-cols-5"
-              }
-            >
-              {hits.slice(0, expanded ? undefined : carousel ? 20 : 5).map((f) => (
-                <div
-                  key={f.ref}
-                  className={
-                    "group relative min-w-0 " +
-                    (carousel ? "w-[105px] shrink-0 snap-start sm:w-[125px]" : "")
-                  }
-                >
-                  <QuickAdd film={f} />
-                  <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
-                    <Poster src={f.posterUrl} title={f.title} />
-                    <span className="mt-2 block truncate">{f.title}</span>
-                    <small>{f.year}</small>
-                  </Link>
-                </div>
-              ))}
-            </div>
+          <div
+            ref={grid}
+            className="grid min-w-0 gap-x-3 gap-y-4"
+            style={{ gridTemplateColumns: "repeat(" + columns + ", minmax(0, 1fr))" }}
+          >
+            {hits.slice(0, expanded ? undefined : previewCount).map((f) => (
+              <div key={f.ref} className="group relative min-w-0">
+                <QuickAdd film={f} />
+                <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
+                  <Poster src={f.posterUrl} title={f.title} />
+                  <span className="mt-2 block truncate">{f.title}</span>
+                  <small>{f.year}</small>
+                </Link>
+              </div>
+            ))}
           </div>
           {!hits.length && films.isSuccess && !films.hasNextPage && none}
           {more(films)}
-          {!tab && hits.length > 5 && (
+          {!tab && (hits.length > previewCount || films.hasNextPage) && (
             <Button variant="outline" onClick={() => choose(1)}>
               {tr ? "Tüm filmleri göster" : "Show all films"}
             </Button>
