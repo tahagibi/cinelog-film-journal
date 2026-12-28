@@ -344,12 +344,12 @@ export async function saveReview(
   me: string,
   filmId: string,
   input: { rating: number; body: string; contains_spoilers: boolean },
-  edit = false,
+  editId?: string,
 ) {
   const values = { ...input, updated_at: new Date().toISOString() };
   const table = supabase.from("reviews");
-  const change = edit
-    ? table.update(values).eq("user_id", me).eq("film_id", filmId)
+  const change = editId
+    ? table.update(values).eq("id", editId).eq("user_id", me).eq("film_id", filmId)
     : table.insert({ ...values, user_id: me, film_id: filmId });
   const { data, error } = await change.select("id").single();
   if (error?.code === "23505")
@@ -366,8 +366,14 @@ export async function saveReview(
   return data!.id;
 }
 
-export async function deleteReview(id: string) {
-  const { error } = await supabase.from("reviews").delete().eq("id", id);
+export async function deleteReview(id: string, me: string) {
+  const { error } = await supabase
+    .from("reviews")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", me)
+    .select("id")
+    .single();
   fail(error, "Could not delete this review.");
 }
 

@@ -29,7 +29,7 @@ type Props = {
   filmTitle: string;
   /** Resolves the catalogue id, adding the film to the catalogue first when needed. */
   getFilmId: () => Promise<string>;
-  initial?: { rating: number; body: string; containsSpoilers: boolean } | null;
+  initial?: { id: string; rating: number; body: string; containsSpoilers: boolean } | null;
   draft?: { body: string; containsSpoilers: boolean };
   defaultRating?: number | null;
   onPosted?: (reviewId: string) => void;
@@ -82,7 +82,7 @@ export function ReviewComposer({
           body: text,
           contains_spoilers: spoilers,
         },
-        !!initial,
+        initial?.id,
       );
     },
     onSuccess: async (id) => {

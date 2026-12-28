@@ -6,18 +6,17 @@ import { Mentions } from "@/components/mentions";
 import { threadRows, replyLink, visibleThreads } from "@/lib/threads";
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/app-shell";
 import { MemberAvatar } from "@/components/member-avatar";
 import { ReviewCard } from "@/components/review-card";
-import { ReviewComposer } from "@/components/review-composer";
 import { EmptyState, ErrorNote, ReviewSkeleton } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useMe } from "@/hooks/use-me";
-import { addComment, deleteComment, deleteReview, getReview, listComments } from "@/lib/api";
+import { addComment, deleteComment, getReview, listComments } from "@/lib/api";
 import { pageHead } from "@/lib/head";
 import { useLang } from "@/lib/i18n";
 import type { ReviewItem } from "@/lib/types";
@@ -61,9 +60,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
   const { id } = review;
   const { lang, t } = useLang();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const [body, setBody] = useState("");
-  const [editing, setEditing] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const comments = useInfiniteQuery({
     queryKey: ["comments", id, me],
@@ -119,43 +116,9 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
   });
   const valid = !!body.trim() && body.length <= max && (!reply || !!target) && !post.isPending;
   const remove = useMutation({ mutationFn: deleteComment, onSuccess: refresh, onError });
-  const erase = useMutation({
-    mutationFn: () => deleteReview(id),
-    onError,
-    onSuccess: async () => {
-      await navigate({ to: "/film/$ref", params: { ref: review.filmId }, replace: true });
-      qc.removeQueries({ queryKey: ["comments", id] });
-      await Promise.all(
-        ["reviews", "discovery"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
-      );
-    },
-  });
   return (
     <>
       <ReviewCard review={review} full />
-      {review.userId === me && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" disabled={erase.isPending} onClick={() => setEditing(true)}>
-            {t("Edit your review")}
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={erase.isPending}
-            onClick={() => {
-              if (window.confirm(t("Delete this review and all its comments?"))) erase.mutate();
-            }}
-          >
-            {t("Delete review")}
-          </Button>
-          <ReviewComposer
-            open={editing}
-            onOpenChange={setEditing}
-            filmTitle={review.filmTitle}
-            initial={review}
-            getFilmId={async () => review.filmId}
-          />
-        </div>
-      )}
       <h2 className="font-display text-2xl font-semibold">
         {t("Comments")} · {review.commentCount}
       </h2>

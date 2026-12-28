@@ -1,3 +1,4 @@
+import { Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -53,7 +54,13 @@ export function HoverMember({ review: r, children }: { review: ReviewItem; child
     </HoverCard>
   );
 }
-export function ReviewOptions({ review: r }: { review: ReviewItem }) {
+export function ReviewOptions({
+  review: r,
+  onManage,
+}: {
+  review: ReviewItem;
+  onManage: (action: "edit" | "delete") => void;
+}) {
   const { userId, state, send, tr } = useChat(),
     { prefs, update } = useLibrary();
   const links = useFollowLinks();
@@ -68,12 +75,27 @@ export function ReviewOptions({ review: r }: { review: ReviewItem }) {
         )}
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="ml-auto rounded-lg px-2 py-1 hover:bg-muted"
+          className="ml-auto cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
           aria-label={tr ? "İnceleme seçenekleri" : "Review options"}
         >
           •••
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" data-card-control>
+          {userId === r.userId && (
+            <>
+              <DropdownMenuItem className="cursor-pointer" onSelect={() => onManage("edit")}>
+                <Pencil className="size-4" />
+                {tr ? "İncelemeyi düzenle" : "Edit review"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="cursor-pointer text-destructive focus:text-destructive"
+                onSelect={() => onManage("delete")}
+              >
+                <Trash2 className="size-4" />
+                {tr ? "İncelemeyi sil" : "Delete review"}
+              </DropdownMenuItem>
+            </>
+          )}
           <DropdownMenuItem
             onSelect={async () => {
               try {
