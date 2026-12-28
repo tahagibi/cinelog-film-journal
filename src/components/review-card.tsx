@@ -1,3 +1,5 @@
+import { Report } from "@/components/report";
+import { useExclusions } from "@/hooks/use-exclusions";
 import { ReviewOptions, HoverMember } from "./review-options";
 import { QuickAdd } from "./picks";
 import { InteractiveCard, CardText } from "./card-interactions";
@@ -44,6 +46,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
     onError: (e) => toast.error(t(e.message)),
   });
 
+  if (useExclusions(userId).includes(review.userId)) return null;
   const liked = like.isPending ? like.variables : review.likedByMe;
   const likeCount = review.likeCount + (liked === review.likedByMe ? 0 : liked ? 1 : -1);
   const myHelpful = helpful.isPending ? helpful.variables : review.myHelpful;
@@ -214,6 +217,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           )}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
+          {!mine && <Report subject={{ kind: "review", id: review.id }} />}
           <Repost target={{ review: review.id }} />
           <Button
             size="sm"

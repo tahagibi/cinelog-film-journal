@@ -1,3 +1,5 @@
+import { excluded } from "./blocks.server";
+import { wake } from "./live.server";
 import { toReviewItem } from "./types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -35,7 +37,7 @@ async function members({ supabase, userId }: Context, ids: string[], circle = fa
   const unique = [...new Set(ids)];
   const members = new Map<string, Post["author"]>();
   if (!unique.length) return members;
-  const [profiles, links] = await Promise.all([
+  const [profiles, links, blocked] = await Promise.all([
     supabase
       .from("profiles")
       .select("user_id,username,display_name,avatar_url,is_private")
@@ -46,10 +48,12 @@ async function members({ supabase, userId }: Context, ids: string[], circle = fa
       .eq("follower_id", userId)
       .eq("status", "accepted")
       .in("following_id", unique),
+    unique.every((id) => id === userId) ? new Set<string>() : excluded(userId),
   ]);
   if (profiles.error || links.error) throw Error("Member lookup failed");
   const following = new Set(links.data.map((l) => l.following_id));
   for (const p of profiles.data) {
+    if (blocked.has(p.user_id)) continue;
     if (p.user_id !== userId && !following.has(p.user_id) && (circle || p.is_private)) continue;
     members.set(p.user_id, {
       id: p.user_id,
@@ -164,6 +168,7 @@ export async function write(ctx: Context, action: TextAction) {
           .maybeSingle();
         if (!data || error) throw Error("Unavailable");
         recipient = data.user_id;
+        if (recipient && (await excluded(me)).has(recipient)) throw Error("Unavailable");
       }
     }
     const id = me + "_" + crypto.randomUUID();
@@ -265,6 +270,7 @@ export async function write(ctx: Context, action: TextAction) {
     const key = folder + "like_" + me;
     if (action.liked) await put(key, {}, true);
     else if ((await files().remove([key])).error) throw Error("Unlike failed");
+    if (owner(id) !== me) await wake([owner(id)], "activity");
   } else {
     if (!(await replyAllowed(ctx, owner(id), doc))) throw Error("Replies closed");
     const list = await actions(id);
@@ -284,6 +290,7 @@ export async function write(ctx: Context, action: TextAction) {
     });
     if (parentId && parentId !== owner(id))
       await alertMember(ctx, parentId, "reply", id, commentId);
+    if (owner(id) !== me) await wake([owner(id)], "activity");
     await mention(ctx, action.body, id, parentId, commentId);
   }
 }
@@ -452,7 +459,9 @@ async function alertMember(
   if (recipient === ctx.userId) return;
   // A failed secondary write must never cause a duplicate publication on retry.
   try {
+    if ((await excluded(ctx.userId)).has(recipient)) return;
     await put("alerts/" + recipient + "/" + [kind, ctx.userId, target, detail].join("."), {}, true);
+    await wake([recipient], "activity");
   } catch {
     console.warn("CineLog notification could not be recorded");
   }
@@ -553,6 +562,7 @@ export async function toggleRepost(ctx: Context, target: string, active: boolean
       .maybeSingle();
     if (error || !data) throw Error("Unavailable");
     recipient = data.user_id;
+    if (recipient && (await excluded(ctx.userId)).has(recipient)) throw Error("Unavailable");
     await available(true);
   }
   await put(path, {}, true);
@@ -602,13 +612,14 @@ export async function reposts(ctx: Context, f: TextFilter) {
     ? await ctx.supabase.from("review_feed").select("*").in("id", ids)
     : { data: [], error: null };
   if (reviews.error) throw Error("Reviews unavailable");
+  const blocked = await excluded(ctx.userId);
   const rows = await Promise.all(
     visible.map(async (r) => {
       const review = reviews.data.find((row) => row.id === r.target);
       const post = valid.test(r.target)
         ? (await read(ctx, { offset: 0, id: r.target }, false)).items[0]
         : null;
-      if (!post && !review) return null;
+      if ((!post && !review) || (review?.user_id && blocked.has(review.user_id))) return null;
       return {
         actor: actors.get(r.actor)!,
         created: r.created,
@@ -741,4 +752,22 @@ export async function privateBackup(ctx: Context, content?: string | null) {
   const { error, data } = await store.download(key);
   if (error || !data) throw Error("Backup unavailable");
   return restore(JSON.parse(await data.text()), ctx.userId);
+}
+export async function reportablePost(ctx: Context, id: string, reply?: string) {
+  if (!valid.test(id) || !(await read(ctx, { id, offset: 0 }, false)).items.length)
+    throw Error("Unavailable");
+  if (!reply) return owner(id);
+  const row = (await actions(id)).find((a) => valid.test(a.name) && a.name.split("_")[1] === reply);
+  if (!row || !(await members(ctx, [owner(row.name)])).has(owner(row.name)))
+    throw Error("Unavailable");
+  return owner(row.name);
+}
+export async function removeAccountCopies(me: string) {
+  const check = await supabaseAdmin.storage.getBucket(mediaBucket);
+  if (!check.data && /not found/i.test(check.error?.message ?? "")) return;
+  if (check.data?.public !== false) throw Error("Private storage unavailable");
+  const { error } = await supabaseAdmin.storage
+    .from(mediaBucket)
+    .remove(["profile/" + me, "private-backups/" + me]);
+  if (error) throw Error("Cleanup failed");
 }

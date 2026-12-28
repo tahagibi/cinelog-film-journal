@@ -1,3 +1,4 @@
+import { SyncSetting } from "@/components/device";
 import { useServerFn } from "@tanstack/react-start";
 import { accountBackup } from "@/lib/text-posts.functions";
 import { ShowcaseSettings } from "@/components/showcase";
@@ -89,7 +90,12 @@ function Settings() {
         )}
         {section === "profile" && <ShowcaseSettings />}
         <Preferences section={section} />
-        {section === "data" && <LocalData />}
+        {section === "data" && (
+          <>
+            <SyncSetting />
+            <LocalData />
+          </>
+        )}
         {section === "account" && (
           <div className="flex flex-wrap gap-3">
             <ManageAccountControl>

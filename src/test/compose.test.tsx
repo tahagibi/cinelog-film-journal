@@ -174,3 +174,5 @@ it("allows photo-only uploads and supports selecting multiple images", async () 
     view.unmount();
   }
 });
+vi.mock("@/lib/device.functions", () => ({ getExclusions: async () => [], submitReport: vi.fn() }));
+vi.mock("@/lib/chat.functions", () => ({ inboxChat: vi.fn(), changeChat: vi.fn() }));

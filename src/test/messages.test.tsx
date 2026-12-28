@@ -94,3 +94,4 @@ it("opens the requested conversation and hides the composer after the first requ
     vi.unstubAllGlobals();
   }
 });
+vi.mock("@/lib/device.functions", () => ({ getExclusions: async () => [], submitReport: vi.fn() }));

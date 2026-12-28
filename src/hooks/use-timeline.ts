@@ -1,3 +1,4 @@
+import { useExclusions } from "@/hooks/use-exclusions";
 import { useSocial } from "@/hooks/use-social";
 import { mergeTimeline, type Entry } from "@/lib/timeline";
 import { community, type Post } from "@/lib/social";
@@ -20,6 +21,7 @@ export function useTimeline({
   pins?: string[];
 }) {
   const { userId, tr, state } = useSocial();
+  const blocked = useExclusions(userId);
   const explore = stream === "explore";
   const { prefs } = useLibrary();
   const list = useInfiniteQuery({
@@ -87,7 +89,7 @@ export function useTimeline({
         ? [{ rows: rpc.data?.pages.flat().map(asEntry) ?? [], more: rpc.hasNextPage }]
         : []),
     ],
-    prefs.muted,
+    [...blocked, ...prefs.muted],
     author
       ? [...prefs.hiddenReviews, ...pins.map((v) => v.replace(/^post:/, ""))]
       : prefs.hiddenReviews,

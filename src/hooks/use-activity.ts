@@ -1,3 +1,4 @@
+import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
 import { getTextActivity, notificationState } from "@/lib/text-posts.functions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import { archiveFor, emptyArchive, mergeArchive, type Change } from "@/lib/notif
 export function useActivity(enabled: boolean, poll = false) {
   const { profile, userId } = useMe();
   const { prefs } = useLibrary();
+  const blocked = useExclusions(userId);
   const qc = useQueryClient();
   const sync = useServerFn(notificationState);
   const [offline, setOffline] = useState(false);
@@ -79,7 +81,10 @@ export function useActivity(enabled: boolean, poll = false) {
     }
   }
   const items = (archive.data?.items ?? []).filter(
-    (n) => !prefs.muted.includes(n.actor.id) && !prefs.disabledEvents.includes(n.kind),
+    (n) =>
+      !blocked.includes(n.actor.id) &&
+      !prefs.muted.includes(n.actor.id) &&
+      !prefs.disabledEvents.includes(n.kind),
   );
   return {
     items,

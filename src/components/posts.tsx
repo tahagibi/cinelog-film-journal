@@ -1,3 +1,4 @@
+import { Report } from "@/components/report";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { RepostButton } from "./reposts";
 import { loadPostPhotos, readText, writeText, type TextAction } from "@/lib/text-posts.functions";
@@ -699,6 +700,7 @@ export function PostCard({
                 >
                   {tr ? "Sessize al" : "Mute"} @{post.author.username}
                 </Button>
+                {plain && <Report subject={{ kind: "post", id: post.id }} />}
               </details>
             )}
             {post.author.id === userId && (
@@ -1175,6 +1177,9 @@ function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => v
             <Heart className={row.liked ? "fill-primary text-primary" : ""} />
             {row.likes}
           </Button>
+          {userId !== row.author.id && (
+            <Report subject={{ kind: "post", id: post.id, reply: row.id }} />
+          )}
           {userId === row.author.id && (
             <>
               <EditPost post={post} row={row} />

@@ -7,7 +7,7 @@ import type { ReviewItem } from "@/lib/types";
 import { useLibrary } from "@/hooks/use-library";
 import { useMe, useFollowLinks } from "@/hooks/use-me";
 import { useLang } from "@/lib/i18n";
-import { useSocial } from "@/hooks/use-social";
+import { useChat } from "@/hooks/use-chat";
 import { FollowButton } from "./follow-button";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "./ui/hover-card";
 import {
@@ -54,7 +54,7 @@ export function HoverMember({ review: r, children }: { review: ReviewItem; child
   );
 }
 export function ReviewOptions({ review: r }: { review: ReviewItem }) {
-  const { userId, state, send, tr } = useSocial(),
+  const { userId, state, send, tr } = useChat(),
     { prefs, update } = useLibrary();
   const links = useFollowLinks();
   const muted = prefs.muted.includes(r.userId);

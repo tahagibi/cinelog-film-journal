@@ -35,6 +35,7 @@ export type Post = {
   }[];
 };
 export type Message = {
+  seen?: boolean;
   id: string;
   author: Member;
   body: string;

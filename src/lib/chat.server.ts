@@ -1,3 +1,5 @@
+import { excluded } from "./blocks.server";
+import { wake } from "./live.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { Room, Member, Message, Poll } from "./social";
@@ -105,6 +107,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
         film: active ? m.film : null,
         reply: active ? m.reply : null,
         reactions: Object.values(m.reactions),
+        seen: active && !c.group && m.by === me && c.people[other(c, me)]!.read >= m.seq,
       }))
     : [];
   return {
@@ -132,6 +135,7 @@ export async function inbox(ctx: Context, offset: number) {
   };
   if (!(await ready())) return empty;
   const prefs = (await settings(me)).value ?? defaults;
+  const blocked = await excluded(me);
   const ids = await list("inbox/" + me, 10, offset, "updated_at");
   const batch = await Promise.all(ids.map((id) => roomState(id)));
   const chats = batch
@@ -142,7 +146,7 @@ export async function inbox(ctx: Context, offset: number) {
         !!c.people[me] &&
         !c.declined &&
         (c.group || c.admin === me || c.sent) &&
-        (c.group || !prefs.blocked.includes(other(c, me))),
+        (c.group || !blocked.has(other(c, me))),
     );
   const people = await profiles(ctx, [
     ...prefs.blocked,
@@ -234,6 +238,7 @@ async function create(ctx: Context, a: Extract<ChatAction, { action: "createRoom
   };
   await Promise.all(all.map((uid) => put(index(uid, id), {}, true)));
   await doc.commit(chat);
+  if (chat.group) await wake(all, "chat");
   return id;
 }
 
@@ -354,7 +359,9 @@ async function updateChat(ctx: Context, a: ChatAction) {
         ? [...new Set([...prefs.blocked, a.user])]
         : prefs.blocked.filter((id) => id !== a.user);
     } else prefs[a.key] = a.enabled;
+    if (a.action === "block" && a.enabled) await put("blocked-by/" + a.user + "/" + me, {}, true);
     await doc.commit(prefs);
+    if (a.action === "block") await wake([me, a.user], "block");
     return "";
   }
   if (a.action === "createRoom") return create(ctx, a);
@@ -428,6 +435,13 @@ async function updateChat(ctx: Context, a: ChatAction) {
     if (upload) await remove(upload).catch(() => undefined);
     throw error;
   }
+  await wake([...Object.keys(c.people), ...(a.action === "removeMember" ? [a.user] : [])], "chat");
   if (erase) await remove(erase).catch(() => undefined);
   return c.id;
+}
+export async function reportableMessage(ctx: Context, room: string, id: string) {
+  const { c } = await authorized(ctx, room);
+  const message = c.messages.find((m) => m.id === id);
+  requireAccess(message && message.by !== ctx.userId && visible(c, ctx.userId, message));
+  return message.by;
 }

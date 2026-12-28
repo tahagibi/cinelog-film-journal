@@ -1,3 +1,4 @@
+import { DeviceServices } from "./device";
 import { useChat } from "@/hooks/use-chat";
 import { Brand } from "@/components/brand";
 import { useActivity } from "@/hooks/use-activity";
@@ -36,7 +37,7 @@ function Wordmark() {
 }
 
 export function AppShell() {
-  const { user, profile, profileError } = useMe();
+  const { userId, user, profile, profileError } = useMe();
   const requests = usePendingRequests();
   const { t } = useLang();
   const { state, tr } = useSocial(true);
@@ -211,6 +212,7 @@ export function AppShell() {
       </header>
 
       <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
+        {userId && <DeviceServices key={userId} me={userId} />}
         {profileError ? (
           <div role="alert" className="border-b border-primary/40 bg-primary/10 px-6 py-3 text-sm">
             {t(

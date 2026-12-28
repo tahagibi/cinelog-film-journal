@@ -1,3 +1,5 @@
+import { Report } from "@/components/report";
+import { useExclusions } from "@/hooks/use-exclusions";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { CardText } from "@/components/card-interactions";
 import { Mentions } from "@/components/mentions";
@@ -29,6 +31,7 @@ function ReviewPage() {
   const { id } = Route.useParams();
   const { userId } = useMe();
   const { t } = useLang();
+  const blocked = useExclusions(userId);
   const review = useQuery({
     queryKey: ["reviews", "detail", id, userId],
     queryFn: () => getReview(id),
@@ -44,7 +47,7 @@ function ReviewPage() {
           />
         ) : review.isPending ? (
           <ReviewSkeleton />
-        ) : !review.data || !userId ? (
+        ) : !review.data || blocked.includes(review.data.userId) || !userId ? (
           <EmptyState title={t("Review unavailable")} />
         ) : (
           <Discussion key={id + userId} review={review.data} me={userId} />
@@ -68,7 +71,12 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     queryFn: ({ pageParam }) => listComments(id, pageParam),
     getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
   });
-  const rows = threadRows(comments.data?.pages.flatMap((p) => p.slice(0, 30)) ?? []);
+  const blocked = useExclusions(me);
+  const rows = threadRows(
+    comments.data?.pages.flatMap((p) =>
+      p.slice(0, 30).filter((c) => !blocked.includes(c.user_id)),
+    ) ?? [],
+  );
   const located = useRef("");
   useEffect(() => {
     const hash = location.hash;
@@ -360,6 +368,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                 >
                   {tr ? "Bağlantı" : "Copy link"}
                 </button>
+                {c.user_id !== me && <Report subject={{ kind: "comment", id: c.id }} />}
                 {c.user_id === me && (
                   <Button
                     className="ml-auto"

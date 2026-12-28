@@ -35,7 +35,13 @@ export function useChat(interval = false) {
   const change = useMutation({
     mutationFn: ({ action, payload }: { action: string; payload: object }) =>
       write({ data: { ...payload, action } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["chat", userId] }),
+    onSuccess: (_, v) =>
+      Promise.all(
+        (v.action === "block"
+          ? ["blocks", "profile", "chat", "reviews", "text-posts", "activity", "post-images"]
+          : ["chat"]
+        ).map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ),
     onError: () =>
       toast.error(
         tr

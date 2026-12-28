@@ -1,3 +1,5 @@
+import { Report } from "@/components/report";
+import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
 import { getShowcase } from "@/lib/text-posts.functions";
 import { ProfileTimeline } from "./timeline";
@@ -39,6 +41,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const mine = id === me;
   const { prefs, update } = useLibrary();
   const { tr, state, send, local, busy } = useChat();
+  const blocked = useExclusions(me).includes(id);
   const muted = prefs.muted.includes(id);
   const links = useFollowLinks();
   const counts = useQuery({ queryKey: ["counts", id], queryFn: () => profileCounts(id) });
@@ -50,11 +53,26 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const showcase = useQuery({
     queryKey: ["profile", "showcase", me, id],
     queryFn: () => fetchShowcase({ data: id }),
-    enabled: allowed,
+    enabled: allowed && !blocked,
     staleTime: 0,
     gcTime: 0,
     retry: 1,
   });
+  if (blocked)
+    return (
+      <section className={panel}>
+        <p>
+          {tr
+            ? "Bu profile erişilemiyor. Ortak grup mesajları görünür kalır."
+            : "Profile unavailable. Shared group messages remain visible."}
+        </p>
+        {state.data?.settings.blocked.some((m) => m.id === id) && (
+          <Button disabled={busy} onClick={() => send("block", { user: id, enabled: false })}>
+            {tr ? "Engeli kaldır" : "Unblock"}
+          </Button>
+        )}
+      </section>
+    );
   const shared = allowed ? showcase.data : null;
   const cover = mine ? prefs.cover || shared?.cover : shared?.cover;
   return (
@@ -115,6 +133,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               >
                 {muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
               </Button>
+              <Report subject={{ kind: "profile", id }} />
               {(state.data || local) && (
                 <>
                   <Button
@@ -147,8 +166,8 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
                         : "Unblock"
                       : local
                         ? tr
-                          ? "Mesajları engelle"
-                          : "Block messages"
+                          ? "Engelle"
+                          : "Block"
                         : tr
                           ? "Engelle"
                           : "Block"}
@@ -227,6 +246,8 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
 function Requests({ me }: { me: string }) {
   const { t } = useLang();
   const requests = usePendingRequests();
+  const blocked = useExclusions(me);
+  const visible = requests.data?.filter((r) => !blocked.includes(r.profile.user_id));
   const qc = useQueryClient();
   const answer = useMutation({
     mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
@@ -244,14 +265,14 @@ function Requests({ me }: { me: string }) {
         onRetry={() => void requests.refetch()}
       />
     );
-  if (!requests.data?.length) return null;
+  if (!visible?.length) return null;
   return (
     <section>
       <h2 className={heading}>
-        {t("Follow requests")} · {requests.data.length}
+        {t("Follow requests")} · {visible.length}
       </h2>
       <ul className="divide-y divide-border">
-        {requests.data.map(({ profile: p }) => (
+        {visible.map(({ profile: p }) => (
           <li key={p.user_id} className="flex flex-wrap items-center gap-2 py-3">
             <Link
               className="mr-auto flex min-w-0 items-center gap-2"

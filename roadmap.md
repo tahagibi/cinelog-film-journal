@@ -2,6 +2,14 @@
 
 28 Aralık 2026 · Ana referans, kullanıcının onayladığı 25 bölümlük CineLog planıdır. Film oynatma ve açık tema kapsam dışındadır. Sol menü ikonlarını koru.
 
+## Cihazlar ve güvenlik
+
+- Ayarlar → Verilerim bölümünden her cihazda otomatik eşitleme açılabilir. Listeler, favoriler, sabitler, kayıtlar, tekrar izlemeler, hedefler, bildirim tercihleri, gizlenenler, sessize alma ve görünüm ayarları özel hesap kopyasına yazılır. Sürüm çakışırsa iki kopyadan birini seç. Manuel yedek ayrı kalır. Kapak, taslaklar ve arama geçmişi otomatik aktarılmaz.
+- Bulut kopyalarını ve vitrini silme işlemi onay ister. Özel otomatik kopyayı, manuel yedeği ve vitrini kaldırır. Yerel veriler, hesap, paylaşımlar ve mesajlar korunur. Başka bir cihazın eski kopyayı otomatik geri yüklemesini sürüm işareti önler.
+- Birebir mesajlarda görüldü bilgisi var. Supabase Realtime bağlantısında sohbet, metin etkileşimleri ve eşitleme için içerik taşımayan yenileme sinyalleri kullanılır. Takip olayları için veritabanı yayını gerekir. Düzenli sorgular çalışmaya devam eder.
+- Yeni engeller özel depolamadaki gönderilere, etkileşimlere ve mesajlara iki yönde uygulanır. Eski mesaj engellerinin ters yön dizini için geçiş gerekir. Ortak grup mesajları ve mevcut takipler kalır. İnceleme ve takip tablolarında engel şu anda arayüz filtresidir.
+- Şikâyetler profil, inceleme, metin gönderisi, yorum ve mesajlarda kullanılabilir. Sunucu erişimi doğrular, kimlikleri, nedeni ve tarihi özel cinelog-private-chats-v1 alanındaki reports dizinine kaydeder. İçerik kopyalanmaz. İnceleme yetkisi ve yaptırım akışı ayrıca kurulmalı.
+
 ## 28 Aralık güncellemesi
 
 - Ana sayfa ve profil inceleme, repost, fotoğraf ve metinleri tek listede birleştiriyor. Takip akışı zaman sıralı. Sana özel bölümünde önerilen, en yeni ve popüler sıraları var. Popüler sırası yüklenmiş gönderilerdeki beğeni ve yorum toplamını kullanıyor.
@@ -44,9 +52,9 @@
 
 1. Lovable Cloud üzerinden şema ve erişim kuralları. Ayrıntılar için [LOVABLE_SOCIAL.md](./LOVABLE_SOCIAL.md) ve [istemci sözleşmesi](./src/lib/social.ts). Mevcut yorum bağlantılarını doğrulayarak parent_id alanına taşı. Silinen üst yorumların yanıtlarını koru. Beğeni sahiplerini gizlerken toplam sayıları koru. Diğer profillerin takip listelerinin görünürlüğünü uygula.
 2. Özel depolamadaki gönderiler, fotoğraflar, yanıtlar, anketler, alıntılar ve bildirimleri kalıcı sosyal tablolara taşı. Geçişten önce sosyal RPC açılırsa düzenleme, fotoğraf ve anket özellikleri farklı davranabilir.
-3. Otomatik cihaz eşitleme, ortak liste dizini ve herkese açık liste arama için izinli bir indeks ekle. Yerel verileri kullanıcının onayıyla taşı.
-4. Cihazlar arası kalıcı bildirim olayları, gerçek zamanlı sayaçlar, tercih senkronizasyonu, kullanıcı engelleme, gizli şikâyet kanalı, moderasyon ve etkileşim izinleri.
-5. Mesajlaşmayı kalıcı sosyal tablolara taşı. Gerçek zamanlı teslim, görüldü bilgisi, yazıyor ve çevrimiçi durumları, hesap silindiğinde dosya temizliği ve kötüye kullanım sınırlarını ekle.
+3. Ortak liste dizini ve herkese açık liste arama için izinli bir indeks ekle. Yerel verileri kullanıcının onayıyla taşı.
+4. Cihazlar arası kalıcı bildirim olayları, veritabanı yayınları, eski engellerin aktarımı, veritabanında karşılıklı engelleme, moderatör yetkileri ve yaptırım kayıtları.
+5. Mesajlaşmayı kalıcı sosyal tablolara taşı. Teslim garantisi, yazıyor ve çevrimiçi durumları, hesap silindiğinde dosya temizliği ve kötüye kullanım sınırlarını ekle.
 6. Yönetilen hesap ekranında dondurma ve silme olanaklarını doğrula. Film notları için film_id indeks ihtiyacını değerlendir. Canlı TMDB erişimini proje sırlarından doğrula.
 
 ## Yayın öncesi kalan kontroller

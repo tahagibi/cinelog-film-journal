@@ -1,3 +1,4 @@
+import { useExclusions } from "@/hooks/use-exclusions";
 import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -52,7 +53,12 @@ export function FollowButton({
       ]),
     onError: (e) => toast.error(t(e.message)),
   });
-  if (!userId || userId === targetId) return null;
+  if (
+    (useExclusions(userId).includes(targetId) && state === "none") ||
+    !userId ||
+    userId === targetId
+  )
+    return null;
   const label =
     state === "none" ? t("Follow") : state === "pending" ? t("Requested") : t("Following");
   return (

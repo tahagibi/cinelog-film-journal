@@ -281,3 +281,13 @@ it("isolates optional library backups and rejects mismatched owner IDs", async (
   await privateBackup(me, null);
   expect(objects.size).toBe(0);
 });
+it("enforces blocks for private followers even with a direct post ID", async () => {
+  await write(session(author), publish);
+  const id = (await read(session(author), { offset: 0 })).items[0]!.id;
+  objects.set("preferences/" + author + "/00000000000001", JSON.stringify({ blocked: [reader] }));
+  objects.set("blocked-by/" + reader + "/" + author, "{}");
+  const viewer = session(reader, true);
+  expect((await read(viewer, { offset: 0, id })).items).toHaveLength(0);
+  await expect(toggleRepost(viewer, id, true)).rejects.toThrow();
+  await expect(write(viewer, { action: "like", liked: true, post: id })).rejects.toThrow();
+});

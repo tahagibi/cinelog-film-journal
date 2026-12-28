@@ -1,3 +1,5 @@
+import { useExclusions } from "@/hooks/use-exclusions";
+import { Report } from "@/components/report";
 import { closeMatch } from "@/lib/journal";
 import { EmojiPicker } from "./emoji-picker";
 import { useRef } from "react";
@@ -59,6 +61,7 @@ export function Messages({ initial = "" }: { initial?: string }) {
     [value, setValue] = useState("");
   const [group, setGroup] = useState(false),
     [members, setMembers] = useState<Record<string, string>>({});
+  const blocked = useExclusions(userId);
   const term = useSearchTerm(value);
   const people = useQuery({
     queryKey: ["people", term, userId],
@@ -204,7 +207,7 @@ export function Messages({ initial = "" }: { initial?: string }) {
           </div>
           {term &&
             people.data
-              ?.filter((p) => p.user_id !== userId)
+              ?.filter((p) => p.user_id !== userId && !blocked.includes(p.user_id))
               .map((p) => (
                 <Button
                   key={p.user_id}
@@ -496,6 +499,7 @@ function Conversation({ room: r }: { room: Room }) {
                 hour: "2-digit",
                 minute: "2-digit",
               })}
+              {m.seen && (tr ? " · Görüldü" : " · Seen")}
             </small>
             {m.reply && (
               <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
@@ -528,6 +532,9 @@ function Conversation({ room: r }: { room: Room }) {
                 <Poster className="w-12" src={m.film.posterUrl} title={m.film.title} />
                 {m.film.title}
               </Link>
+            )}
+            {local && m.author.id !== userId && (
+              <Report subject={{ kind: "message", room, id: m.id }} />
             )}
             {local && m.author.id === userId && (
               <button

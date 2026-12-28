@@ -1,3 +1,4 @@
+import { useExclusions } from "@/hooks/use-exclusions";
 import { together } from "@/lib/journal";
 import { More } from "./journal";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -32,6 +33,8 @@ export function People({
     getNextPageParam: (p, pages) => (term && p.length === 20 ? pages.length : undefined),
     enabled: !!userId,
   });
+  const blocked = useExclusions(userId);
+  const visible = people.data?.pages.flat().filter((p) => !blocked.includes(p.user_id)) ?? [];
   return (
     <section className="w-full min-w-0 space-y-4 text-left">
       <h2 className="font-display text-xl font-semibold">
@@ -51,13 +54,13 @@ export function People({
         <ErrorNote message={t("Search failed.")} onRetry={() => void people.refetch()} />
       ) : !people.data || term !== (query || value.trim()) ? (
         <p role="status">{t("Loading")}…</p>
-      ) : !people.data.pages[0]?.length ? (
+      ) : !visible.length ? (
         <p className="text-sm text-muted-foreground">
           {t(term ? "No people found" : "No suggestions yet")}
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {people.data.pages.flat().map((p) => (
+          {visible.map((p) => (
             <li key={p.user_id} className="flex items-center justify-between gap-2 py-3">
               <Link
                 to="/u/$username"

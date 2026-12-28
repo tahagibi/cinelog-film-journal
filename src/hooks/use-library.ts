@@ -5,6 +5,7 @@ import { useLang } from "@/lib/i18n";
 import type { FilmLite } from "@/lib/types";
 
 export type Preferences = {
+  autoSync: boolean;
   lists: { name: string; films: FilmLite[] }[];
   favorites: FilmLite[];
   saved: string[];
@@ -25,6 +26,7 @@ export type Preferences = {
   motion: boolean;
 };
 const initial: Preferences = {
+  autoSync: false,
   lists: [],
   favorites: [],
   saved: [],

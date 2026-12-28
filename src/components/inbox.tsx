@@ -419,8 +419,8 @@ export function Preferences({ section }: { section: string }) {
                   ))}
                   <p className="text-xs text-muted-foreground">
                     {tr
-                      ? "Mesaj engeli birebir sohbetler ve yeni davetler için geçerlidir. Ortak gruplarda mesajlar görünür."
-                      : "Blocking applies to direct chats and new invitations. Messages remain visible in shared groups."}
+                      ? "Engel birebir sohbetleri ve yeni davetleri durdurur. Gönderi ve bildirimleri gizler. Ortak gruplar görünür, mevcut takipler korunur."
+                      : "Blocking stops direct chats and new invitations and hides posts and alerts. Shared groups remain visible and existing follows are kept."}
                   </p>
                   {options.blocked.map((m) => (
                     <Button

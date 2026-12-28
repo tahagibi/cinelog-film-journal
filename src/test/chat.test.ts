@@ -86,8 +86,10 @@ it("allows a single text request, keeps strangers out and updates unread counts"
   await accept(b, room);
   const m = (await thread(ctx(b), room, 30)).messages[0]!;
   expect(m.body).toBe("hi");
+  expect((await thread(ctx(a), room, 30)).messages[0]?.seen).toBe(false);
   await mutateChat(ctx(b), { action: "readRoom", room, through: m.id });
   expect((await inbox(ctx(b), 0)).rooms[0]?.unread).toBe(0);
+  expect((await thread(ctx(a), room, 30)).messages[0]?.seen).toBe(true);
   expect(await mutateChat(ctx(b), { ...dm, members: [a] })).toBe(room);
 });
 it("supports private attachments, replies, reactions and owner-only deletion", async () => {
@@ -185,4 +187,72 @@ it("prevents accepting an empty draft and lets the other account initiate instea
   const reverse = await mutateChat(ctx(b), { ...dm, members: [a] });
   await send(b, reverse, "hello");
   expect((await inbox(ctx(a), 0)).rooms[0]?.state).toBe("request");
+});
+import { excluded } from "@/lib/blocks.server";
+import { syncDevice, eraseCopies } from "@/lib/device.server";
+import { syncPlan } from "@/lib/device-sync";
+import { liveTopic } from "@/lib/live.server";
+import { fileReport } from "@/lib/reports.server";
+it("hides both inboxes during a block and recovers on unblock", async () => {
+  const room = await start(true);
+  await send(a, room, "hello");
+  await mutateChat(ctx(b), { action: "block", user: a, enabled: true });
+  expect(await excluded(a)).toContain(b);
+  expect(await excluded(b)).toContain(a);
+  expect((await inbox(ctx(a), 0)).rooms).toEqual([]);
+  expect((await inbox(ctx(b), 0)).rooms).toEqual([]);
+  await mutateChat(ctx(b), { action: "block", user: a, enabled: false });
+  expect(await excluded(a)).not.toContain(b);
+  expect((await inbox(ctx(a), 0)).rooms).toHaveLength(1);
+});
+it("isolates wake topics by account", async () => {
+  const first = await liveTopic(a);
+  expect(await liveTopic(a)).toEqual(first);
+  expect(await liveTopic(b)).not.toEqual(first);
+});
+it("requires visible messages and stores only one report without message content", async () => {
+  const room = await start(true);
+  await send(a, room, "private contents");
+  const id = (await thread(ctx(b), room, 30)).messages[0]!.id;
+  const report = { subject: { kind: "message", id, room }, reason: "spam" } as const;
+  await expect(fileReport(ctx(c), report)).rejects.toThrow();
+  await expect(fileReport(ctx(a), report)).rejects.toThrow();
+  await fileReport(ctx(b), report);
+  await fileReport(ctx(b), report);
+  const reports = [...objects].filter(([k]) => k.startsWith("reports/"));
+  expect(reports).toHaveLength(1);
+  expect(reports[0]![1]).not.toContain("private contents");
+});
+it("isolates cloud libraries, detects simultaneous edits and rejects stale writes after clearing", async () => {
+  const payload = JSON.stringify({
+    lists: [],
+    favorites: [],
+    pins: [],
+    saved: [],
+    rewatches: {},
+    goals: {},
+    disabledEvents: [],
+    dismissed: [],
+    hiddenReviews: [],
+    large: false,
+    motion: false,
+    hideWatched: false,
+    muted: [],
+  });
+  const first = await syncDevice(a, { payload, version: null });
+  expect(await syncDevice(b)).toBeNull();
+  expect(syncPlan(payload, null, first)).toBe("same");
+  expect(syncPlan("x", payload, first)).toBe("upload");
+  expect(syncPlan("x", "y", first)).toBe("conflict");
+  expect(syncPlan("x", "x", first)).toBe("download");
+  await expect(syncDevice(a, { payload, version: null })).rejects.toThrow();
+  objects.set("profile/a", "foo");
+  objects.set("private-backups/a", "bar");
+  objects.set("profile/b", "keep");
+  await eraseCopies(a);
+  expect(objects.has("profile/a")).toBe(false);
+  expect(objects.has("private-backups/a")).toBe(false);
+  expect(objects.get("profile/b")).toBe("keep");
+  expect(syncPlan(payload, null, await syncDevice(a))).toBe("conflict");
+  await expect(syncDevice(a, { payload, version: first!.version })).rejects.toThrow();
 });
