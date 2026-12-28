@@ -19,7 +19,7 @@ import { Button } from "./ui/button";
 import { useLang } from "@/lib/i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Heart, Bookmark, MessageCircle, Share2 } from "lucide-react";
+import { Heart, Bookmark, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -247,24 +247,6 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
             >
               <Bookmark className={saved ? "fill-current" : ""} />
               {saved ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={tr ? "Bağlantıyı kopyala" : "Copy link"}
-              title={tr ? "Bağlantıyı kopyala" : "Copy link"}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(
-                    new URL("/review/" + review.id, location.origin).href,
-                  );
-                  toast.success(tr ? "Bağlantı kopyalandı" : "Link copied");
-                } catch {
-                  toast.error(tr ? "Bağlantı kopyalanamadı" : "Could not copy link");
-                }
-              }}
-            >
-              <Share2 />
             </Button>
             {mine && (
               <Button

@@ -95,7 +95,8 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     expect(el.textContent).toMatch(/My text.*Source text/);
     expect(el.querySelector('a[href="/feedother_1"]')).not.toBeNull();
     expect(el.textContent).not.toContain("Düzenle");
-    expect(el.querySelector('button[aria-label="Bağlantıyı kopyala"] svg')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="Bağlantıyı kopyala"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Mesajla gönder"] svg')).not.toBeNull();
     await menu();
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
     expect(items.map((i) => i.textContent)).toEqual(["Düzenle", "Sil", "Bağlantıyı kopyala"]);

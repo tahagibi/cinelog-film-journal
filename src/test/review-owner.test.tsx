@@ -86,6 +86,8 @@ it("only offers owner actions to the author, edits in place and requires confirm
   };
   try {
     await render("other");
+    expect(el.querySelector('button[aria-label="Bağlantıyı kopyala"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="Mesajla gönder"] svg')).not.toBeNull();
     expect(el.textContent).not.toContain("Şikâyet et");
     await menu();
     expect(document.querySelector("[role=menu]")?.textContent).toContain("Bağlantıyı kopyala");

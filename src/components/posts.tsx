@@ -30,7 +30,6 @@ import {
   Repeat2,
   MessageCircle,
   Bookmark,
-  Share2,
   Link2,
   Pencil,
   Trash2,
@@ -773,17 +772,6 @@ export function PostCard({
               {prefs.saved.includes(saved) ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
             </Button>
             {plain && <SendPost target={post.id} />}
-            {plain && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={copyLabel}
-                title={copyLabel}
-                onClick={copyLink}
-              >
-                <Share2 />
-              </Button>
-            )}
             {post.author.id === userId && (
               <Button
                 variant="ghost"
