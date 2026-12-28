@@ -1,3 +1,4 @@
+import { getShowcase } from "@/lib/text-posts.functions";
 import { FilmName } from "@/components/film-name";
 import { Rewatch } from "@/components/diary";
 import { useFollowLinks } from "@/hooks/use-me";
@@ -112,7 +113,25 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     enabled: on,
   });
   const note = draftNote ?? savedNote.data ?? "";
-  const getFilmId = async () => id ?? (await ensureFn({ data: { ref: filmRef } })).id;
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const fetchShowcase = useServerFn(getShowcase);
+  const needShared =
+    !prefs.favorites.length && !prefs.profileFields?.includes("favorites") && !!userId;
+  const shared = useQuery({
+    queryKey: ["profile", "showcase", userId, userId],
+    queryFn: () => fetchShowcase({ data: userId! }),
+    enabled: actionsOpen && needShared,
+    retry: 1,
+    gcTime: 0,
+  });
+  const getFilmId = async () => {
+    if (id) return id;
+    const saved = (await ensureFn({ data: { ref: filmRef } })).id;
+    qc.setQueryData<typeof film.data>(["film", filmRef], (current) =>
+      current ? { ...current, id: saved, ref: saved, tmdbRef: filmRef } : current,
+    );
+    return saved;
+  };
   const refresh = () =>
     Promise.all(
       [
@@ -317,7 +336,14 @@ function FilmPage({ filmRef }: { filmRef: string }) {
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <FilmActions film={{ ...f, title }} resolve={getFilmId} />
+            <FilmActions
+              film={{ ...f, title }}
+              resolve={getFilmId}
+              onOpenChange={setActionsOpen}
+              sharedFavorites={needShared ? (shared.data?.favorites ?? []) : []}
+              loading={needShared && (shared.isPending || shared.isFetching)}
+              retry={needShared && shared.isError ? () => void shared.refetch() : undefined}
+            />
             <SendFilm film={{ ...f, title }} />
           </div>
           {watched && (

@@ -216,7 +216,11 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
           <Requests me={me} />
           <Shelf
             title={tr ? "Favori filmler" : "Favourite films"}
-            items={prefs.favorites.length ? prefs.favorites : (shared?.favorites ?? [])}
+            items={
+              prefs.favorites.length || prefs.profileFields?.includes("favorites")
+                ? prefs.favorites
+                : (shared?.favorites ?? [])
+            }
           />
         </>
       )}

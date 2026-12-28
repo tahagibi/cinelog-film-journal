@@ -35,14 +35,34 @@ import {
   DropdownMenuSeparator,
 } from "./ui/dropdown-menu";
 
-export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => Promise<string> }) {
+export function FilmActions({
+  film,
+  resolve,
+  onOpenChange,
+  sharedFavorites = [],
+  loading = false,
+  retry,
+}: {
+  film: FilmLite & { tmdbRef?: string };
+  resolve: () => Promise<string>;
+  onOpenChange: (open: boolean) => void;
+  sharedFavorites?: FilmLite[];
+  loading?: boolean;
+  retry?: (() => void) | undefined;
+}) {
   const { prefs, update } = useLibrary();
   const { lang } = useLang();
   const tr = lang === "tr";
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ref, setRef] = useState(film.ref);
-  const fav = prefs.favorites.some((f) => f.ref === ref);
+  const [resolved, setRef] = useState<string>();
+  const matches = (f: FilmLite) =>
+    f.ref === film.ref || f.ref === film.tmdbRef || f.ref === resolved;
+  const currentFavorites =
+    prefs.favorites.length || prefs.profileFields?.includes("favorites")
+      ? prefs.favorites
+      : sharedFavorites;
+  const fav = currentFavorites.some(matches);
   async function add(list?: string) {
     setBusy(true);
     try {
@@ -50,7 +70,8 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
       setRef(id);
       const item = { ref: id, title: film.title, posterUrl: film.posterUrl, year: film.year };
       function toggle(arr: FilmLite[]) {
-        return arr.some((f) => f.ref === id) ? arr.filter((f) => f.ref !== id) : [...arr, item];
+        const remaining = arr.filter((f) => f.ref !== id && !matches(f));
+        return remaining.length === arr.length ? [...arr, item] : remaining;
       }
       if (list) {
         const existing = prefs.lists.find((l) => l.name === list);
@@ -58,7 +79,7 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
           existing &&
           prefs.showcase?.chosen.includes("list:" + list) &&
           existing.films.length >= 200 &&
-          !existing.films.some((f) => f.ref === id)
+          !existing.films.some((f) => f.ref === id || matches(f))
         ) {
           toast.error(
             tr
@@ -72,7 +93,7 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
           : [...prefs.lists, { name: list, films: [item] }];
         if (update({ lists })) setName("");
       } else {
-        const favorites = toggle(prefs.favorites);
+        const favorites = toggle(currentFavorites);
         if (favorites.length > 4) {
           toast.error(tr ? "En fazla 4 favori seçebilirsin." : "Choose up to four favourites.");
           return;
@@ -100,7 +121,7 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Dialog>
+      <Dialog onOpenChange={onOpenChange}>
         <DialogTrigger asChild>
           <Button variant="outline">{tr ? "Listeler ve favoriler" : "Lists & favourites"}</Button>
         </DialogTrigger>
@@ -113,9 +134,38 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
               ? "Favorilerin profilinde görünür. Yeni listeler gizlidir."
               : "Favourites appear on your profile. New lists are private."}
           </p>
-          <Button disabled={busy} variant={fav ? "default" : "outline"} onClick={() => void add()}>
-            {fav ? "♥" : "♡"} {tr ? "Favoriler" : "Favourites"} · {prefs.favorites.length}/4
-          </Button>
+          {retry ? (
+            <Button variant="outline" disabled={loading} onClick={retry}>
+              {tr ? "Favoriler yüklenemedi · Tekrar dene" : "Favourites unavailable · Retry"}
+            </Button>
+          ) : (
+            <Button
+              disabled={busy || loading}
+              aria-pressed={fav}
+              variant={fav ? "default" : "outline"}
+              onClick={() => void add()}
+            >
+              {loading ? (
+                tr ? (
+                  "Favoriler yükleniyor…"
+                ) : (
+                  "Loading favourites…"
+                )
+              ) : (
+                <>
+                  {fav ? "♥" : "♡"}{" "}
+                  {fav
+                    ? tr
+                      ? "Favorilerden çıkar"
+                      : "Remove from favourites"
+                    : tr
+                      ? "Favorilere ekle"
+                      : "Add to favourites"}{" "}
+                  · {currentFavorites.length}/4
+                </>
+              )}
+            </Button>
+          )}
           {prefs.lists.map((l) => (
             <Button
               disabled={busy}
@@ -123,7 +173,7 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
               variant="secondary"
               onClick={() => void add(l.name)}
             >
-              {l.films.some((f) => f.ref === ref) ? "✓" : "+"} {l.name}{" "}
+              {l.films.some(matches) ? "✓" : "+"} {l.name}{" "}
               {prefs.showcase?.chosen.includes("list:" + l.name)
                 ? tr
                   ? " · Açık"

@@ -1,5 +1,19 @@
+import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
+import { Poster } from "./poster";
+import { cn } from "@/lib/utils";
 import { FilmName } from "@/components/film-name";
-import { Target, Pencil, Plus, Minus, Check } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clapperboard,
+  Target,
+  Pencil,
+  Plus,
+  Minus,
+  Check,
+} from "lucide-react";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useLibrary } from "@/hooks/use-library";
@@ -231,77 +245,251 @@ export function Goal({ rows, year }: { rows: VaultEntry[]; year: number }) {
 }
 
 export function Calendar({ rows }: { rows: VaultEntry[] }) {
-  const { prefs } = useLibrary(),
-    tr = useLang().lang === "tr";
-  const [month, setMonth] = useState(new Date().toLocaleDateString("sv").slice(0, 7)),
-    [day, setDay] = useState("");
+  const { prefs } = useLibrary();
+  const tr = useLang().lang === "tr";
+  const locale = tr ? "tr-TR" : "en-US";
+  const today = new Date().toLocaleDateString("sv");
+  const current = today.slice(0, 7);
+  const [month, setMonth] = useState(current);
+  const [day, setDay] = useState("");
+  const [open, setOpen] = useState(false);
+  const year = Number(month.slice(0, 4)),
+    index = Number(month.slice(5)) - 1;
+  const [pickerYear, setPickerYear] = useState(year);
+  const label = new Date(year, index, 1).toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+  });
+  function selectMonth(y: number, m: number) {
+    const next = new Date(y, m, 1);
+    setMonth(next.toLocaleDateString("sv").slice(0, 7));
+    setDay("");
+    setOpen(false);
+  }
   const all = viewings(rows, prefs.rewatches)
     .filter((r) => r.watchedOn?.startsWith(month))
     .sort((a, b) => b.watchedOn!.localeCompare(a.watchedOn!));
   const counts = new Map<string, number>();
   for (const r of all) if (r.watchedOn) counts.set(r.watchedOn, (counts.get(r.watchedOn) ?? 0) + 1);
+  const selected = counts.has(day) ? day : "";
+  const shown = selected ? all.filter((r) => r.watchedOn === selected) : all;
+  const dateLabel = (d: string, full = false) =>
+    new Date(d + "T12:00:00").toLocaleDateString(locale, {
+      day: "numeric",
+      month: full ? "long" : "short",
+      ...(full ? { year: "numeric" } : {}),
+    });
+  const nav =
+    "grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-background/50 transition-colors hover:border-primary/50 hover:bg-primary/10 disabled:cursor-default disabled:opacity-30";
   return (
-    <details className="mb-5 rounded-xl border bg-card p-4">
-      <summary className="cursor-pointer font-medium">
-        {tr ? "İzleme takvimi" : "Watch calendar"}
+    <details className="group/calendar mb-5 rounded-2xl border bg-card">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 hover:bg-white/[.025] [&::-webkit-details-marker]:hidden">
+        <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+          <CalendarDays className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-lg font-semibold">
+            {tr ? "İzleme takvimi" : "Watch calendar"}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {label} · {all.length} {tr ? "izleme" : all.length === 1 ? "viewing" : "viewings"}
+          </span>
+        </span>
+        <ChevronDown className="size-5 text-muted-foreground transition-transform group-open/calendar:rotate-180" />
       </summary>
-      <div className="mx-auto mt-4 max-w-lg">
-        <input
-          type="month"
-          aria-label={tr ? "Ay" : "Month"}
-          value={month}
-          onChange={(e) => {
-            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) {
-              setMonth(e.target.value);
-              setDay("");
-            }
-          }}
-          className="rounded border bg-background p-2 [color-scheme:dark]"
-        />
-        <div className="my-3 grid grid-cols-7 gap-1 text-center text-xs">
-          {(tr
-            ? ["Pt", "Sa", "Ça", "Pe", "Cu", "Ct", "Pa"]
-            : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-          ).map((n) => (
-            <span key={n}>{n}</span>
-          ))}
-          {monthGrid(month).map((d, i) =>
-            d ? (
-              <button
-                key={d}
-                disabled={!counts.has(d)}
-                aria-pressed={d === day}
-                onClick={() => setDay(day === d ? "" : d)}
-                className={
-                  "min-h-11 rounded-md disabled:text-muted-foreground " +
-                  (d === day
-                    ? "bg-primary text-primary-foreground"
-                    : counts.has(d)
-                      ? "bg-primary/20"
-                      : "")
-                }
-              >
-                {Number(d.slice(-2))}
-                {counts.has(d) && <strong className="block">{counts.get(d)} ×</strong>}
-              </button>
-            ) : (
-              <span key={i} />
-            ),
-          )}
-        </div>
-        {!all.length && <p>{tr ? "Bu ay kayıt yok." : "No viewings this month."}</p>}
-        {all
-          .filter((r) => !day || r.watchedOn === day)
-          .map((r, i) => (
-            <Link
-              key={i}
-              className="block border-t py-2 text-sm hover:underline"
-              to="/film/$ref"
-              params={{ ref: r.film.ref }}
+      <div className="grid gap-5 border-t p-3 sm:p-5 md:grid-cols-[1.15fr_1fr]">
+        <div className="min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <button
+              type="button"
+              className={nav}
+              disabled={month === "1000-01"}
+              aria-label={tr ? "Önceki ay" : "Previous month"}
+              onClick={() => selectMonth(year, index - 1)}
             >
-              {r.watchedOn} · <FilmName filmRef={r.film.ref} title={r.film.title} inline />
-            </Link>
-          ))}
+              <ChevronLeft size={17} />
+            </button>
+            <Popover
+              open={open}
+              onOpenChange={(v) => {
+                setPickerYear(year);
+                setOpen(v);
+              }}
+            >
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="flex cursor-pointer items-center gap-1 rounded-full px-3 py-2 text-sm font-semibold hover:bg-secondary"
+                >
+                  {label}
+                  <ChevronDown size={15} className="text-muted-foreground" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                aria-label={tr ? "Ay ve yıl seç" : "Select month and year"}
+                className="w-[min(18rem,90vw)] rounded-2xl bg-card p-3 shadow-xl"
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    className={nav}
+                    disabled={pickerYear <= 1000}
+                    aria-label={tr ? "Önceki yıl" : "Previous year"}
+                    onClick={() => setPickerYear(pickerYear - 1)}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <strong aria-live="polite">{pickerYear}</strong>
+                  <button
+                    type="button"
+                    className={nav}
+                    disabled={pickerYear >= 9999}
+                    aria-label={tr ? "Sonraki yıl" : "Next year"}
+                    onClick={() => setPickerYear(pickerYear + 1)}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      aria-pressed={year === pickerYear && i === index}
+                      onClick={() => selectMonth(pickerYear, i)}
+                      className="cursor-pointer rounded-xl py-3 text-sm hover:bg-secondary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                    >
+                      {new Date(pickerYear, i, 1).toLocaleDateString(locale, { month: "long" })}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectMonth(Number(current.slice(0, 4)), Number(current.slice(5)) - 1)
+                  }
+                  className="mt-3 w-full cursor-pointer rounded-xl border bg-background py-2 text-sm font-medium hover:border-primary/50"
+                >
+                  {tr ? "Bu aya dön" : "This month"}
+                </button>
+              </PopoverContent>
+            </Popover>
+            <button
+              type="button"
+              className={nav}
+              disabled={month === "9999-12"}
+              aria-label={tr ? "Sonraki ay" : "Next month"}
+              onClick={() => selectMonth(year, index + 1)}
+            >
+              <ChevronRight size={17} />
+            </button>
+          </div>
+          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs tabular-nums">
+            {(tr
+              ? ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
+              : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+            ).map((n) => (
+              <span key={n} className="pb-2 font-medium text-muted-foreground">
+                {n}
+              </span>
+            ))}
+            {monthGrid(month).map((d, i) =>
+              d ? (
+                <button
+                  type="button"
+                  key={d}
+                  disabled={!counts.has(d)}
+                  aria-label={
+                    dateLabel(d, true) +
+                    (counts.has(d) ? " · " + counts.get(d) + (tr ? " izleme" : " viewings") : "")
+                  }
+                  aria-current={d === today ? "date" : undefined}
+                  aria-pressed={d === selected}
+                  onClick={() => setDay(selected === d ? "" : d)}
+                  className={cn(
+                    "relative flex h-11 flex-col items-center justify-center rounded-xl text-sm transition-colors disabled:text-muted-foreground/70",
+                    d === today && "ring-1 ring-inset ring-primary",
+                    d === selected
+                      ? "cursor-pointer bg-primary font-semibold text-primary-foreground"
+                      : counts.has(d) &&
+                          "cursor-pointer bg-primary/15 font-semibold hover:bg-primary/30",
+                  )}
+                >
+                  {Number(d.slice(-2))}
+                  {counts.has(d) && (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute bottom-1 flex h-2 items-center gap-0.5",
+                        selected === d ? "text-white" : "text-primary",
+                      )}
+                    >
+                      {counts.get(d)! > 3 ? (
+                        <span className="text-[10px]">{counts.get(d)}×</span>
+                      ) : (
+                        Array.from({ length: counts.get(d)! }, (_, j) => (
+                          <span key={j} className="size-1 rounded-full bg-current" />
+                        ))
+                      )}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span key={i} />
+              ),
+            )}
+          </div>
+        </div>
+        <section className="min-w-0 rounded-xl border bg-background/50 p-3">
+          <div className="mb-2 flex min-h-8 items-center justify-between gap-1">
+            <h3 aria-live="polite" className="text-sm font-semibold">
+              {selected ? dateLabel(selected) : tr ? "İzlenen filmler" : "Watched films"}{" "}
+              <span className="ml-1 rounded-full bg-secondary px-2 py-0.5 text-xs">
+                {shown.length}
+              </span>
+            </h3>
+            {selected && (
+              <button
+                type="button"
+                onClick={() => setDay("")}
+                className="cursor-pointer rounded-full border px-3 py-1 text-xs hover:bg-secondary"
+              >
+                {tr ? "Tüm ay" : "Full month"}
+              </button>
+            )}
+          </div>
+          {!shown.length ? (
+            <div className="flex min-h-28 flex-col items-center justify-center gap-2 text-sm text-muted-foreground md:min-h-56">
+              <Clapperboard className="size-6" />
+              {tr ? "Bu ay kayıt yok." : "No viewings this month."}
+            </div>
+          ) : (
+            <div className="max-h-80 divide-y overflow-y-auto">
+              {shown.map((r, i) => (
+                <Link
+                  key={r.film.ref + "-" + i}
+                  className="flex items-center gap-3 py-2 text-sm hover:text-primary"
+                  to="/film/$ref"
+                  params={{ ref: r.film.ref }}
+                >
+                  <Poster
+                    filmRef={r.film.ref}
+                    src={r.film.posterUrl}
+                    title={r.film.title}
+                    glow={false}
+                    className="w-9 shrink-0 rounded-md"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    <FilmName filmRef={r.film.ref} title={r.film.title} />
+                  </span>
+                  <time dateTime={r.watchedOn!} className="shrink-0 text-xs text-muted-foreground">
+                    {dateLabel(r.watchedOn!)}
+                  </time>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </details>
   );

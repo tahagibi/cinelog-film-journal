@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { Collections } from "@/components/collections";
+import { Collections, FilmActions } from "@/components/collections";
 
 vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "lists-test" }) }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
@@ -43,5 +43,50 @@ it("creates a private film list, prevents duplicates and discards cancelled edit
     el.remove();
     localStorage.removeItem("cinelog-v1:lists-test");
     vi.unstubAllGlobals();
+  }
+});
+
+it("recognises favourites after catalogue resolution, reopening and cloud fallback", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const key = "cinelog-v1:lists-test";
+  const film = { ref: "tmdb-155", title: "The Dark Knight", year: 2008, posterUrl: null };
+  const saved = { ...film, ref: "abababab-abab-4bab-abab-abababababab" };
+  const show = async (stage: number) => {
+    await act(async () =>
+      root.render(
+        <FilmActions
+          key={stage}
+          film={stage === 0 ? film : { ...saved, tmdbRef: film.ref }}
+          onOpenChange={() => {}}
+          resolve={async () => saved.ref}
+          sharedFavorites={stage === 2 ? [saved] : []}
+        />,
+      ),
+    );
+    await act(async () => el.querySelector("button")!.click());
+  };
+  const favorite = () =>
+    document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-pressed]')!;
+  try {
+    await show(0);
+    expect(favorite().getAttribute("aria-pressed")).toBe("false");
+    await act(async () => favorite().click());
+    expect(favorite().textContent).toContain("Favorilerden çıkar");
+    await show(1);
+    expect(favorite().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => favorite().click());
+    expect(JSON.parse(localStorage.getItem(key)!).favorites).toEqual([]);
+    localStorage.removeItem(key);
+    await show(2);
+    expect(favorite().textContent).toContain("Favorilerden çıkar");
+    await act(async () => favorite().click());
+    expect(favorite().textContent).toContain("Favorilere ekle");
+    expect(JSON.parse(localStorage.getItem(key)!).favorites).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    localStorage.removeItem(key);
   }
 });
