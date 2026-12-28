@@ -15,6 +15,7 @@ type Access = {
   quietCalls?: boolean;
   hideSeen?: boolean;
   cleared?: number;
+  delivered?: number;
   receipt?: number;
   joined: number | null;
   read: number;
@@ -121,6 +122,20 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   // Only summarize entries visible to this member. Never return the photo payload.
   const latest = !limit ? entries.at(-1) : undefined;
   const partner = c.group ? undefined : c.people[other(c, me)];
+  const pending =
+    active && !p.restricted && !partner?.restricted && !limit
+      ? entries.filter((m) => m.by !== me && m.seq > Math.max(p.delivered ?? 0, p.read)).at(-1)
+      : undefined;
+  function delivered(m: Entry) {
+    if (!active || m.by !== me) return false;
+    const recipients = Object.entries(c.people).filter(
+      ([id, x]) => id !== me && x.joined !== null && x.joined < m.seq,
+    );
+    return (
+      recipients.length > 0 &&
+      recipients.every(([, x]) => Math.max(x.delivered ?? 0, x.receipt ?? x.read) >= m.seq)
+    );
+  }
   const messages: Message[] = limit
     ? entries.slice(-limit).map((m) => ({
         id: m.id,
@@ -131,11 +146,13 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
         film: active ? m.film : null,
         reply: active ? m.reply : null,
         reactions: Object.values(m.reactions),
+        delivered: delivered(m),
         seen:
           active && !c.group && m.by === me && (partner?.receipt ?? partner?.read ?? 0) >= m.seq,
       }))
     : [];
   return {
+    ...(pending ? { deliveryThrough: pending.id } : {}),
     ...(!c.group ? { peer: member(other(c, me)) } : {}),
     ...(latest
       ? {
@@ -452,12 +469,21 @@ async function updateChat(ctx: Context, a: ChatAction) {
     requireAccess(last && visible(c, me, last));
     p.cleared = last.seq;
   } else if (a.action === "muteRoom") p.muted = a.muted;
-  else if (a.action === "readRoom") {
+  else if (a.action === "delivered") {
+    requireAccess(
+      status === "active" && !p.restricted && (c.group || !c.people[other(c, me)]?.restricted),
+    );
+    const entry = c.messages.find((m) => m.id === a.through);
+    requireAccess(entry && entry.by !== me && visible(c, me, entry));
+    if (entry.seq <= Math.max(p.delivered ?? 0, p.read)) return c.id;
+    p.delivered = entry.seq;
+  } else if (a.action === "readRoom") {
     requireAccess(status !== "request");
     const entry = c.messages.find((m) => m.id === a.through);
     if (!entry || entry.seq <= p.read) return c.id;
     if (!visible(c, me, entry)) throw Error("Message unavailable");
     p.receipt = p.hideSeen || p.restricted ? (p.receipt ?? p.read) : entry.seq;
+    if (!p.restricted) p.delivered = Math.max(p.delivered ?? 0, entry.seq);
     p.read = entry.seq;
   } else if (a.action === "message") {
     requireAccess(
@@ -557,4 +583,37 @@ export async function relayCall(ctx: Context, signal: import("./chat.functions")
   } finally {
     await supabaseAdmin.removeChannel(channel);
   }
+}
+
+export async function statusRecipients(ctx: Context, room: string) {
+  requireAccess(await ready());
+  const { c } = await authorized(ctx, room);
+  const me = ctx.userId;
+  requireAccess(state(c, me) === "active" && !c.people[me]?.restricted);
+  const blocked = c.group ? await excluded(me) : new Set<string>();
+  return Object.keys(c.people).filter(
+    (id) =>
+      id !== me && !blocked.has(id) && c.people[id]?.joined != null && !c.people[id]?.restricted,
+  );
+}
+export async function relayStatus(
+  ctx: Context,
+  { room, type, target }: import("./chat.functions").ChatStatus,
+) {
+  const ids = await statusRecipients(ctx, room);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  await Promise.allSettled(
+    ids
+      .filter((id) => type !== "online" || id === target)
+      .map(async (id) => {
+        const token = await get<string>("wake/" + id);
+        if (!token) return;
+        const channel = supabaseAdmin.channel("wake-" + token);
+        try {
+          await channel.httpSend("status", { room, type, from: ctx.userId }, { timeout: 2000 });
+        } finally {
+          await supabaseAdmin.removeChannel(channel);
+        }
+      }),
+  );
 }

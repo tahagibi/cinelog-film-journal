@@ -6,15 +6,19 @@ import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { toast } from "sonner";
+import { showcaseData } from "@/lib/showcase";
 export function ShowcaseSettings() {
-  const { prefs } = useLibrary();
+  const { prefs, update } = useLibrary();
   const tr = useLang().lang === "tr";
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [draft, setChosen] = useState<string[]>();
+  const chosen = draft ?? prefs.showcase?.chosen ?? [];
   const save = useServerFn(saveShowcase);
   const qc = useQueryClient();
   const mutation = useMutation({
     mutationFn: (data: Showcase | null) => save({ data }),
-    onSuccess: () => {
+    onSuccess: (_, data) => {
+      update({ showcase: data?.autoKey ? { key: data.autoKey, chosen } : null });
+      setChosen(undefined);
       void qc.invalidateQueries({ queryKey: ["profile", "showcase"] });
       toast.success(tr ? "Profil vitrini güncellendi" : "Profile showcase updated");
     },
@@ -46,14 +50,14 @@ export function ShowcaseSettings() {
       <h3 className="font-display text-xl">{tr ? "Profil vitrini" : "Profile showcase"}</h3>
       <p className="text-muted-foreground">
         {tr
-          ? "Yalnızca seçtiklerinin bir kopyası profilinde görünür. Gizli hesapta sadece onaylı takipçilerin görür. Değişiklikler otomatik paylaşılmaz. Her paylaşım önceki vitrinin yerini alır. En fazla 10 liste ve liste başına 200 film seçebilirsin."
-          : "Publish a copy of the items you select. Only approved followers see it on private profiles. Changes are manual. Each update replaces the previous showcase. Select up to 10 lists of 200 films each."}
+          ? "Yalnızca seçtiğin bölümler profilinde görünür ve değiştikçe otomatik güncellenir. Gizli hesapta sadece onaylı takipçilerin görür. Her paylaşım önceki vitrinin yerini alır. En fazla 10 liste ve liste başına 200 film seçebilirsin."
+          : "Selected sections automatically update on your profile. Only approved followers see it on private profiles. Each update replaces the previous showcase. Select up to 10 lists of 200 films each."}
       </p>
       {options.map(([key, label, enabled]) => (
         <label key={key} className="block break-words">
           <input
             type="checkbox"
-            disabled={!enabled}
+            disabled={!enabled && !chosen.includes(key)}
             checked={chosen.includes(key)}
             onChange={(e) =>
               setChosen(e.target.checked ? [...chosen, key] : chosen.filter((v) => v !== key))
@@ -69,18 +73,11 @@ export function ShowcaseSettings() {
             if (
               confirm(
                 tr
-                  ? "Profil vitrinin seçtiklerinle değiştirilsin mi?"
-                  : "Replace your showcase with these selections?",
+                  ? "Seçilen bölümler profilinde paylaşılsın ve otomatik güncellensin mi?"
+                  : "Publish these sections and keep them updated automatically?",
               )
             )
-              mutation.mutate({
-                cover: chosen.includes("cover") ? prefs.cover : "",
-                favorites: chosen.includes("favorites") ? prefs.favorites.map((f) => f.ref) : [],
-                pins: chosen.includes("pins") ? prefs.pins : [],
-                lists: prefs.lists
-                  .filter((l) => chosen.includes("list:" + l.name))
-                  .map((l) => ({ name: l.name, films: l.films.map((f) => f.ref) })),
-              });
+              mutation.mutate(showcaseData(prefs, chosen, crypto.randomUUID()));
           }}
         >
           {tr ? "Profilimde paylaş" : "Publish on profile"}

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -32,6 +33,19 @@ export function useChat(interval = false) {
       return first;
     },
   });
+  // Only the mounted inbox acknowledges delivery. A server write alone is not delivery.
+  useEffect(() => {
+    if (!interval || !local || !state.data) return;
+    const rooms = state.data.rooms;
+    const timer = setTimeout(() => {
+      for (const r of rooms)
+        if (r.deliveryThrough)
+          void write({
+            data: { action: "delivered", room: r.id, through: r.deliveryThrough },
+          }).catch(() => undefined);
+    }, 750);
+    return () => clearTimeout(timer);
+  }, [interval, local, state.data, state.dataUpdatedAt, write]);
   const change = useMutation({
     mutationFn: ({ action, payload }: { action: string; payload: object }) =>
       write({ data: { ...payload, action } }),

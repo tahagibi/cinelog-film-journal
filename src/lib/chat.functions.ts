@@ -13,6 +13,7 @@ const operation = z.discriminatedUnion("action", [
     group: z.boolean(),
   }),
   z.object({ action: z.literal("answerRoom"), room, accept: z.boolean() }),
+  z.object({ action: z.literal("delivered"), room, through: uuid }),
   z.object({ action: z.literal("readRoom"), room, through: uuid.optional() }),
   z.object({
     action: z.literal("roomOption"),
@@ -111,4 +112,18 @@ export const signalChat = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { relayCall } = await import("./chat.server");
     await relayCall(context, data);
+  });
+
+const status = z.object({
+  room,
+  type: z.enum(["probe", "online", "typing", "idle"]),
+  target: uuid.optional(),
+});
+export type ChatStatus = z.infer<typeof status>;
+export const signalStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => status.parse(d))
+  .handler(async ({ context, data }) => {
+    const { relayStatus } = await import("./chat.server");
+    await relayStatus(context, data);
   });

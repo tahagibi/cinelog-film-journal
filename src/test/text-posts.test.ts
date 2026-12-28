@@ -24,6 +24,8 @@ const { objects, storage } = vi.hoisted(() => {
       list: async (folder: string) => ({
         data: [...objects.keys()]
           .filter((k) => k.startsWith(folder + "/"))
+          .sort()
+          .reverse()
           .map((k) => ({ name: k.slice(folder.length + 1), created_at: "2026-12-27T10:00:00Z" })),
       }),
     }),
@@ -290,4 +292,18 @@ it("enforces blocks for private followers even with a direct post ID", async () 
   expect((await read(viewer, { offset: 0, id })).items).toHaveLength(0);
   await expect(toggleRepost(viewer, id, true)).rejects.toThrow();
   await expect(write(viewer, { action: "like", liked: true, post: id })).rejects.toThrow();
+});
+
+it("updates selected showcase sections without reviving a removed publication", async () => {
+  const { publishShowcase, readShowcase } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    viewer = session(reader, true);
+  const data = { cover: "first", autoKey: crypto.randomUUID(), pins: [], favorites: [], lists: [] };
+  await publishShowcase(me, data);
+  expect(await publishShowcase(me, { ...data, cover: "changed" }, true)).toBe(true);
+  expect((await readShowcase(viewer, author))?.cover).toBe("changed");
+  expect(await readShowcase(viewer, author)).not.toHaveProperty("autoKey");
+  await publishShowcase(me, null);
+  expect(await publishShowcase(me, data, true)).toBe(false);
+  expect(await readShowcase(viewer, author)).toBeNull();
 });

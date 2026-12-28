@@ -1,3 +1,4 @@
+import { useChatStatus } from "@/hooks/use-chat-status";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -660,6 +661,11 @@ function Conversation({
   const [film, setFilm] = useState<FilmLite | null>(null);
   const [invite, setInvite] = useState("");
   const room = r.id;
+  const { label, typing } = useChatStatus(r, local, tr);
+  function editBody(value: string) {
+    setBody(value);
+    typing(!!value.trim());
+  }
   const [finding, setFinding] = useState(false);
   const [report, setReport] = useState(false);
   const [confirming, setConfirming] = useState<"block" | "restrict" | "clear" | "leave" | null>(
@@ -720,8 +726,14 @@ function Conversation({
       />
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-semibold">{title}</span>
-        {peer?.username && (
-          <span className="block truncate text-xs text-muted-foreground">@{peer.username}</span>
+        {label ? (
+          <span role="status" className="block truncate text-xs text-foreground">
+            <span className="text-primary">●</span> {label}
+          </span>
+        ) : (
+          peer?.username && (
+            <span className="block truncate text-xs text-muted-foreground">@{peer.username}</span>
+          )
         )}
       </span>
     </>
@@ -1153,7 +1165,19 @@ function Conversation({
                     minute: "2-digit",
                   })}
                 </time>
-                {m.seen && (tr ? " · Görüldü" : " · Seen")}
+                {m.seen
+                  ? tr
+                    ? " · Görüldü"
+                    : " · Seen"
+                  : local && m.author.id === userId
+                    ? m.delivered
+                      ? tr
+                        ? " · Teslim edildi"
+                        : " · Delivered"
+                      : tr
+                        ? " · Gönderildi"
+                        : " · Sent"
+                    : null}
                 {(local || r.state === "active") && (
                   <Popover>
                     <PopoverTrigger asChild>
@@ -1238,6 +1262,7 @@ function Conversation({
                 "message",
                 { room, body: body.trim(), film: film?.ref ?? null, photo: photo || null, reply },
                 () => {
+                  typing(false);
                   setBody("");
                   followBottom.current = true;
                   setSearch("");
@@ -1265,7 +1290,7 @@ function Conversation({
             </button>
           )}
           <div className="flex items-center rounded-full border bg-background px-1 py-1 focus-within:border-primary">
-            <EmojiPicker editor={input} body={body} max={2000} change={setBody} disabled={busy} />
+            <EmojiPicker editor={input} body={body} max={2000} change={editBody} disabled={busy} />
             <Input
               className="min-w-0 flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
               ref={input}
@@ -1273,7 +1298,8 @@ function Conversation({
               placeholder={tr ? "Mesaj yaz" : "Message"}
               value={body}
               maxLength={2000}
-              onChange={(e) => setBody(e.target.value)}
+              onBlur={() => typing(false)}
+              onChange={(e) => editBody(e.target.value)}
             />
             {r.state === "active" && !body.trim() && (
               <>

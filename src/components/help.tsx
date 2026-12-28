@@ -24,7 +24,7 @@ export function Help() {
         ],
         [
           "Verilerim nerede?",
-          "Profilin ve izleme kayıtların hesabındadır. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Tarayıcı verilerini silersen bunları kaybedersin. Metin taslakları sekme kapanana kadar saklanır.",
+          "Profilin ve izleme kayıtların hesabındadır. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Kapak ve arşiv tercihlerini diğer cihazlara taşımak için her cihazda otomatik eşitlemeyi aç. Eşitlenmeyen verileri tarayıcıyı temizlediğinde kaybedebilirsin. Metin taslakları sekme kapanana kadar saklanır.",
         ],
         [
           "Kim neyi görebilir?",
@@ -54,7 +54,7 @@ export function Help() {
         ],
         [
           "Where is my data stored?",
-          "Your profile and primary viewing records belong to your account. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Clearing browser data removes them. Text drafts last for this tab.",
+          "Your profile and primary viewing records belong to your account. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Enable automatic sync on each device for your cover and library preferences. Clearing browser data can remove unsynced items. Text drafts last for this tab.",
         ],
         [
           "Who can see my data?",

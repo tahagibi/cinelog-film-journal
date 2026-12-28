@@ -663,12 +663,18 @@ export async function receipts(ctx: Context, change?: Receipt): Promise<Receipt>
 }
 
 type Showcase = import("./text-posts.functions").Showcase;
-export async function publishShowcase(ctx: Context, data: Showcase | null) {
+async function showcaseDoc(id: string, create = false) {
+  const { snapshot, ready } = await import("./chat-storage.server");
+  return (await ready(create)) ? snapshot<{ profile: Showcase | null }>("showcases/" + id) : null;
+}
+export async function publishShowcase(ctx: Context, data: Showcase | null, automatic = false) {
+  const doc = await showcaseDoc(ctx.userId, true);
+  if (!doc) throw Error("Unavailable");
+  if (automatic && (!data?.autoKey || doc.value?.profile?.autoKey !== data.autoKey)) return false;
   const id = ctx.userId;
   if (!data) {
-    if (!(await available(false))) return;
-    const store = await media();
-    if ((await store.remove(["profile/" + id])).error) throw Error("Cannot remove profile");
+    await doc.commit({ profile: null });
+    await removeLegacyShowcase(id);
     return;
   }
   if (!(await members(ctx, [id])).has(id)) throw Error("Unknown profile");
@@ -685,17 +691,17 @@ export async function publishShowcase(ctx: Context, data: Showcase | null) {
       if (result.error || result.data?.user_id !== id) throw Error("Not yours");
     }
   }
-  await available(true);
-  const store = await media(true);
-  const { error } = await store.upload("profile/" + id, JSON.stringify(data), {
-    contentType: "application/json",
-    upsert: true,
-    cacheControl: "0",
-  });
-  if (error) throw Error("Profile unavailable");
+  await doc.commit({ profile: data });
+  if (!automatic && !doc.value) await removeLegacyShowcase(id);
+  return true;
 }
-export async function readShowcase(ctx: Context, id: string) {
-  if (!(await members(ctx, [id])).has(id)) return null;
+async function removeLegacyShowcase(id: string) {
+  const check = await supabaseAdmin.storage.getBucket(mediaBucket);
+  if (check.data?.public === false)
+    if ((await supabaseAdmin.storage.from(mediaBucket).remove(["profile/" + id])).error)
+      throw Error("Cannot remove profile");
+}
+async function legacyShowcase(id: string) {
   const check = await supabaseAdmin.storage.getBucket(mediaBucket);
   if (!check.data && /not found/i.test(check.error?.message ?? "")) return null;
   if (check.data?.public !== false) throw Error("Media unavailable");
@@ -705,7 +711,13 @@ export async function readShowcase(ctx: Context, id: string) {
   if (!listed.data.some((f) => f.name === id)) return null;
   const result = await store.download("profile/" + id);
   if (result.error) throw Error("Profile unavailable");
-  const profile = JSON.parse(await result.data.text()) as Showcase;
+  return JSON.parse(await result.data.text()) as Showcase;
+}
+export async function readShowcase(ctx: Context, id: string) {
+  if (!(await members(ctx, [id])).has(id)) return null;
+  const doc = await showcaseDoc(id);
+  const profile = doc?.value ? doc.value.profile : await legacyShowcase(id);
+  if (!profile) return null;
   const ids = [...new Set([...profile.favorites, ...profile.lists.flatMap((l) => l.films)])];
   const map = new Map<string, import("./types").FilmLite>();
   for (let i = 0; i < ids.length; i += 80) {
@@ -764,6 +776,8 @@ export async function reportablePost(ctx: Context, id: string, reply?: string) {
   return owner(row.name);
 }
 export async function removeAccountCopies(me: string) {
+  const doc = await showcaseDoc(me);
+  if (doc?.value) await doc.commit({ profile: null });
   const check = await supabaseAdmin.storage.getBucket(mediaBucket);
   if (!check.data && /not found/i.test(check.error?.message ?? "")) return;
   if (check.data?.public !== false) throw Error("Private storage unavailable");

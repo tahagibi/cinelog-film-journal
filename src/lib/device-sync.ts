@@ -13,8 +13,13 @@ export const syncedKeys = [
   "motion",
   "hideWatched",
   "muted",
+  "cover",
+  "showcase",
 ] as const;
-export type LibraryData = Pick<Preferences, (typeof syncedKeys)[number]>;
+export type LibraryData = Pick<
+  Preferences,
+  Exclude<(typeof syncedKeys)[number], "cover" | "showcase">
+> & { cover?: string | undefined; showcase?: Preferences["showcase"] };
 export function libraryData(p: Preferences): LibraryData {
   const film = ({ ref, title, year, posterUrl }: Preferences["favorites"][number]) => ({
     ref,
@@ -28,11 +33,12 @@ export function libraryData(p: Preferences): LibraryData {
   return data;
 }
 export type CloudCopy = { version: string; data: LibraryData | null };
+export function cloudJSON(data: LibraryData) {
+  return JSON.stringify(Object.fromEntries(syncedKeys.map((k) => [k, data[k]])));
+}
 export function syncPlan(local: string, base: string | null, remote: CloudCopy | null) {
   if (remote && !remote.data) return "conflict";
-  const current = remote
-    ? JSON.stringify(Object.fromEntries(syncedKeys.map((k) => [k, remote.data![k]])))
-    : null;
+  const current = remote ? cloudJSON(remote.data!) : null;
   if (current === local) return "same";
   if (base === null) return remote ? "conflict" : "upload";
   if (local === base && remote) return "download";

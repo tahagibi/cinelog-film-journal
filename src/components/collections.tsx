@@ -156,11 +156,14 @@ export function Collections() {
           if (!valid) return;
           const name = title.trim();
           if (
-            update({
-              lists: editing
-                ? prefs.lists.map((l) => (l.name === editing ? { ...l, name } : l))
-                : [...prefs.lists, { name, films: [] }],
-            })
+            update(
+              {
+                lists: editing
+                  ? prefs.lists.map((l) => (l.name === editing ? { ...l, name } : l))
+                  : [...prefs.lists, { name, films: [] }],
+              },
+              editing ? { from: editing, to: name } : undefined,
+            )
           ) {
             setTitle("");
             setEditing("");

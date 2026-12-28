@@ -131,6 +131,7 @@ export const notificationState = createServerFn({ method: "POST" })
 
 const filmRef = z.string().uuid();
 const showcase = z.object({
+  autoKey: z.string().uuid().optional(),
   cover: z.union([
     z.literal(""),
     z
@@ -152,6 +153,13 @@ export const saveShowcase = createServerFn({ method: "POST" })
     const { publishShowcase } = await import("./text-posts.server");
     await publishShowcase(context, data);
     return true;
+  });
+export const refreshShowcase = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => showcase.parse(d))
+  .handler(async ({ context, data }) => {
+    const { publishShowcase } = await import("./text-posts.server");
+    return (await publishShowcase(context, data, true)) === true;
   });
 export const getShowcase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

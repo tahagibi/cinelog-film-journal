@@ -53,6 +53,7 @@ vi.mock("@/lib/chat.functions", () => ({
   inboxChat: async () => ({ rooms: [{ ...chat.room, messages: [] }], next: null }),
   readChat: async () => ({ ...chat.room }),
   chatPhoto: vi.fn(),
+  signalStatus: vi.fn(async () => {}),
   signalChat: vi.fn(),
   changeChat: chat.write,
 }));

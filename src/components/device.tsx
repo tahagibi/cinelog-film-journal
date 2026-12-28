@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { signalStatus } from "@/lib/chat.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { clearCopies, getExclusions, getTopic, syncLibrary } from "@/lib/device.functions";
-import { libraryData, syncPlan, type CloudCopy } from "@/lib/device-sync";
+import { cloudJSON, libraryData, syncPlan, type CloudCopy } from "@/lib/device-sync";
 import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { Button } from "./ui/button";
+import { showcaseData } from "@/lib/showcase";
+import { refreshShowcase } from "@/lib/text-posts.functions";
 import { toast } from "sonner";
 export function DeviceServices({ me }: { me: string }) {
   const qc = useQueryClient(),
     topic = useServerFn(getTopic);
+  const signal = useServerFn(signalStatus);
   const load = useServerFn(getExclusions);
   useQuery({
     queryKey: ["blocks", me],
@@ -43,6 +47,15 @@ export function DeviceServices({ me }: { me: string }) {
     }
     const channel = supabase
       .channel("wake-" + q.data)
+      .on("broadcast", { event: "status" }, ({ payload }) => {
+        if (payload?.type === "probe") {
+          if (document.visibilityState === "visible")
+            void signal({
+              data: { room: payload.room, type: "online", target: payload.from },
+            }).catch(() => undefined);
+        } else if (payload)
+          window.dispatchEvent(new CustomEvent("cinelog-status", { detail: payload }));
+      })
       .on("broadcast", { event: "call" }, ({ payload }) => {
         window.dispatchEvent(new CustomEvent("cinelog-call", { detail: payload }));
       })
@@ -73,9 +86,57 @@ export function DeviceServices({ me }: { me: string }) {
       void supabase.removeChannel(channel);
       void supabase.removeChannel(follows);
     };
-  }, [q.data, me, qc]);
+  }, [q.data, me, qc, signal]);
   const { prefs } = useLibrary();
-  return prefs.autoSync ? <AutoSync me={me} /> : null;
+  return (
+    <>
+      {prefs.autoSync && <AutoSync me={me} />}
+      {prefs.showcase && prefs.pendingShowcase && (
+        <PublishChanges me={me} revision={prefs.pendingShowcase} />
+      )}
+    </>
+  );
+}
+function PublishChanges({ me, revision }: { me: string; revision: string }) {
+  const { prefs, update } = useLibrary();
+  const publish = useServerFn(refreshShowcase);
+  const qc = useQueryClient();
+  const tr = useLang().lang === "tr";
+  const selection = prefs.showcase;
+  const json = selection
+    ? JSON.stringify(showcaseData(prefs, selection.chosen, selection.key))
+    : "";
+  const ack = useRef(update);
+  useEffect(() => {
+    ack.current = update;
+  });
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  useEffect(() => {
+    if (!json || busy || failed === revision) return;
+    const timer = setTimeout(() => {
+      setBusy(true);
+      void publish({ data: JSON.parse(json) })
+        .then((ok) => {
+          ack.current((p) =>
+            p.pendingShowcase !== revision
+              ? {}
+              : ok
+                ? { pendingShowcase: null }
+                : { showcase: null },
+          );
+          void qc.invalidateQueries({ queryKey: ["profile", "showcase", me] });
+        })
+        .catch(() => setFailed(revision))
+        .finally(() => setBusy(false));
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [json, busy, failed, revision, publish, qc, me]);
+  return failed === revision ? (
+    <Button variant="outline" onClick={() => setFailed("")}>
+      {tr ? "Vitrin güncellenemedi · Tekrar dene" : "Showcase update failed · Retry"}
+    </Button>
+  ) : null;
 }
 function AutoSync({ me }: { me: string }) {
   const { prefs, update } = useLibrary(),
@@ -123,8 +184,15 @@ function AutoSync({ me }: { me: string }) {
         remember(local);
         qc.setQueryData(["device-copy", me], saved);
       } else if (action === "download" && copy?.data) {
-        if (!update(copy.data)) throw Error();
-        remember(JSON.stringify(libraryData({ ...prefs, ...copy.data })));
+        if (
+          !update({
+            ...copy.data,
+            cover: copy.data.cover ?? prefs.cover,
+            showcase: copy.data.showcase ?? null,
+          })
+        )
+          throw Error();
+        remember(cloudJSON(copy.data));
       } else remember(local);
     } catch {
       if (active.current) {
@@ -240,8 +308,8 @@ export function SyncSetting() {
         {tr ? "Bu cihazda otomatik eşitle" : "Automatically sync this device"}
         <small className="block text-muted-foreground mt-2">
           {tr
-            ? "Listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Diğer cihazda da aç. Kapatmak bulut kopyasını silmez."
-            : "Sync lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. Enable on each device. Turning it off keeps the cloud copy."}
+            ? "Kapak fotoğrafı, vitrin seçimi, listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Diğer cihazda da aç. Kapatmak bulut kopyasını silmez."
+            : "Sync cover photo, showcase selections, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. Enable on each device. Turning it off keeps the cloud copy."}
         </small>
       </label>
       <Button
@@ -262,6 +330,7 @@ export function SyncSetting() {
           setPending(true);
           try {
             await clear();
+            update({ showcase: null });
             qc.removeQueries({ queryKey: ["device-copy", userId] });
             await qc.invalidateQueries({ queryKey: ["profile", "showcase"] });
             localStorage.removeItem("cinelog-base:" + userId);

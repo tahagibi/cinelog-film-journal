@@ -35,6 +35,7 @@ export type Post = {
   }[];
 };
 export type Message = {
+  delivered?: boolean;
   seen?: boolean;
   id: string;
   author: Member;
@@ -57,6 +58,7 @@ export type Poll = {
   options: (FilmLite & { by: string; approved: boolean; votes: number })[];
 };
 export type Room = {
+  deliveryThrough?: string;
   pinned?: boolean;
   restricted?: boolean;
   quietCalls?: boolean;

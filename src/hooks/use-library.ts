@@ -6,6 +6,8 @@ import { useLang } from "@/lib/i18n";
 import type { FilmLite } from "@/lib/types";
 
 export type Preferences = {
+  showcase?: { key: string; chosen: string[] } | null;
+  pendingShowcase?: string | null;
   autoSync: boolean;
   lists: { name: string; films: FilmLite[] }[];
   favorites: FilmLite[];
@@ -90,12 +92,37 @@ export function useLibrary() {
       /* Read-only storage still uses the filtered view. */
     }
   }, [key, raw]);
-  function update(patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) {
+  function update(
+    patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>),
+    rename?: { from: string; to: string },
+  ) {
     if (!userId) return false;
     try {
       const current = cleanLibrary({ ...initial, ...JSON.parse(snapshot() ?? "{}") });
       const changes = typeof patch === "function" ? patch(current) : patch;
-      localStorage.setItem(key, JSON.stringify(cleanLibrary({ ...current, ...changes })));
+      const next = cleanLibrary({ ...current, ...changes });
+      if ("showcase" in changes) next.pendingShowcase = null;
+      else if (next.showcase) {
+        const chosen = next.showcase.chosen;
+        if (changes.lists) {
+          next.showcase = {
+            ...next.showcase,
+            chosen: chosen.flatMap((key) => {
+              if (!key.startsWith("list:")) return [key];
+              const list = current.lists.find((l) => "list:" + l.name === key);
+              const match = next.lists.find(
+                (l) =>
+                  l.name === list?.name ||
+                  (rename && rename.from === list?.name && l.name === rename.to),
+              );
+              return match ? ["list:" + match.name] : [];
+            }),
+          };
+        }
+        if (chosen.some((k) => (k.startsWith("list:") ? !!changes.lists : k in changes)))
+          next.pendingShowcase = crypto.randomUUID();
+      }
+      localStorage.setItem(key, JSON.stringify(next));
       window.dispatchEvent(new Event("journal"));
       return true;
     } catch {

@@ -1,5 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { mutateChat, inbox, thread, photo, callRecipient } from "@/lib/chat.server";
+import {
+  mutateChat,
+  inbox,
+  thread,
+  photo,
+  callRecipient,
+  statusRecipients,
+} from "@/lib/chat.server";
 const { objects, storage } = vi.hoisted(() => {
   const objects = new Map<string, string>();
   const storage = {
@@ -250,8 +257,17 @@ it("isolates cloud libraries, detects simultaneous edits and rejects stale write
     motion: false,
     hideWatched: false,
     muted: [],
+    cover: "data:image/jpeg;base64,/9j/AA==",
+    showcase: { key: crypto.randomUUID(), chosen: ["cover"] },
   });
   const first = await syncDevice(a, { payload, version: null });
+  expect((await syncDevice(a))?.data?.cover).toBe(JSON.parse(payload).cover);
+  await expect(
+    syncDevice(a, {
+      version: first!.version,
+      payload: JSON.stringify({ ...JSON.parse(payload), cover: "https://example.org" }),
+    }),
+  ).rejects.toThrow();
   expect(await syncDevice(b)).toBeNull();
   expect(syncPlan(payload, null, first)).toBe("same");
   expect(syncPlan("x", payload, first)).toBe("upload");
@@ -350,4 +366,57 @@ it("clears only my visible history, retaining later messages and the other perso
   await expect(photo(ctx(b), room, through)).rejects.toThrow();
   expect(await photo(ctx(a), room, through)).toBe("image");
   expect((await thread(ctx(a), room, 30)).messages).toHaveLength(2);
+});
+
+it("separates inbox delivery from reading and rejects forged receipts", async () => {
+  const room = await start(true);
+  await send(a, room, "delivered?");
+  const outgoing = async () => (await thread(ctx(a), room, 30)).messages[0]!;
+  const through = (await outgoing()).id;
+  const ack = { action: "delivered", room, through } as const;
+  expect(await outgoing()).toMatchObject({ delivered: false, seen: false });
+  expect((await inbox(ctx(b), 0)).rooms[0]?.deliveryThrough).toBe(through);
+  await expect(mutateChat(ctx(a), ack)).rejects.toThrow();
+  await expect(mutateChat(ctx(c), ack)).rejects.toThrow();
+  await mutateChat(ctx(b), ack);
+  expect(await outgoing()).toMatchObject({ delivered: true, seen: false });
+  const received = (await inbox(ctx(b), 0)).rooms[0]!;
+  expect(received.deliveryThrough).toBeUndefined();
+  expect(received.unread).toBe(1);
+  await mutateChat(ctx(b), { action: "readRoom", room, through });
+  expect(await outgoing()).toMatchObject({ delivered: true, seen: true });
+});
+it("limits status events and delivery to authorized chats", async () => {
+  const room = await start();
+  await send(a, room, "request");
+  await expect(statusRecipients(ctx(a), room)).rejects.toThrow();
+  expect((await inbox(ctx(b), 0)).rooms[0]?.deliveryThrough).toBeUndefined();
+  await accept(b, room);
+  expect(await statusRecipients(ctx(a), room)).toEqual([b]);
+  await expect(statusRecipients(ctx(c), room)).rejects.toThrow();
+  await mutateChat(ctx(b), { action: "roomOption", room, key: "restricted", enabled: true });
+  expect(await statusRecipients(ctx(a), room)).toEqual([]);
+  expect((await inbox(ctx(b), 0)).rooms[0]?.deliveryThrough).toBeUndefined();
+  await mutateChat(ctx(b), { action: "block", user: a, enabled: true });
+  await expect(statusRecipients(ctx(a), room)).rejects.toThrow();
+});
+it("waits for every joined group recipient and omits blocked presence", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Films",
+    members: [b, c],
+  });
+  await accept(b, room);
+  expect(await statusRecipients(ctx(a), room)).toEqual([b]);
+  await accept(c, room);
+  await send(a, room, "hello");
+  const msg = async () => (await thread(ctx(a), room, 30)).messages[0]!;
+  const ack = { action: "delivered", room, through: (await msg()).id } as const;
+  await mutateChat(ctx(b), ack);
+  expect((await msg()).delivered).toBe(false);
+  await mutateChat(ctx(c), ack);
+  expect((await msg()).delivered).toBe(true);
+  await mutateChat(ctx(c), { action: "block", user: a, enabled: true });
+  expect(await statusRecipients(ctx(a), room)).toEqual([b]);
 });

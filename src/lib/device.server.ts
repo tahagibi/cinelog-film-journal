@@ -4,6 +4,19 @@ import type { CloudCopy } from "./device-sync";
 import { snapshot, ready } from "./chat-storage.server";
 import { wake } from "./live.server";
 const flags = z.object({
+  cover: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .max(310000)
+        .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/),
+    ])
+    .optional(),
+  showcase: z
+    .object({ key: z.string().uuid(), chosen: z.array(z.string().max(105)).max(13) })
+    .nullable()
+    .optional(),
   disabledEvents: z.array(z.string()),
   dismissed: z.array(z.string()),
   hiddenReviews: z.array(z.string()),
@@ -23,7 +36,7 @@ export async function syncDevice(
   if (change.payload === null) throw Error("Missing data");
   const input = JSON.parse(change.payload);
   const data = { ...restore({ ...input, userId: me, version: 1 }, me), ...flags.parse(input) };
-  const next = { version: crypto.randomUUID(), data };
+  const next: CloudCopy = { version: crypto.randomUUID(), data };
   await doc.commit(next);
   await wake([me], "library");
   return next;

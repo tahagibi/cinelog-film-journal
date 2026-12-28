@@ -115,7 +115,8 @@ function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boole
   const qc = useQueryClient();
   const { prefs, update } = useLibrary();
   const [avatar, setAvatar] = useState(profile.avatar_url);
-  const [cover, setCover] = useState(prefs.cover);
+  const [draftCover, setCover] = useState<string>();
+  const cover = draftCover ?? prefs.cover;
   const [name, setName] = useState(profile.display_name);
   const [username, setUsername] = useState(profile.username);
   const [bio, setBio] = useState(profile.bio);
@@ -163,7 +164,7 @@ function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boole
           "follows",
         ].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       );
-      if (!privacyOnly && cover !== prefs.cover) update({ cover });
+      if (!privacyOnly && (cover === prefs.cover || update({ cover }))) setCover(undefined);
       if (!privacyOnly) setName(name.trim());
       toast.success(t("Profile saved"));
     },

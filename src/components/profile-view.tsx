@@ -52,6 +52,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const fetchShowcase = useServerFn(getShowcase);
   const showcase = useQuery({
     queryKey: ["profile", "showcase", me, id],
+    refetchInterval: 60000,
     queryFn: () => fetchShowcase({ data: id }),
     enabled: allowed && !blocked,
     staleTime: 0,

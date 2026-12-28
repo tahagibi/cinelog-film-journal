@@ -222,8 +222,8 @@ export function PictureInput({
   }
   const title = cover
     ? tr
-      ? "Kapak fotoğrafı · bu tarayıcı"
-      : "Cover · this browser"
+      ? "Kapak fotoğrafı"
+      : "Cover photo"
     : tr
       ? "Profil fotoğrafı"
       : "Profile picture";
