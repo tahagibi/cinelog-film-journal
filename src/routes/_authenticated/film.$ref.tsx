@@ -215,10 +215,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   }
   const mine = own.data?.items[0];
   const title = info?.title || f.title;
-  const similar =
-    related.data?.map((item) =>
-      tr ? { ...item, title: item.trTitle, posterUrl: item.trPoster } : item,
-    ) ?? [];
+  const similar = related.data?.map((item) => (tr ? { ...item, title: item.trTitle } : item)) ?? [];
 
   return (
     <Page title={<FilmName filmRef={filmRef} title={title} heading />}>

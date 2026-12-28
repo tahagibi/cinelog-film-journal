@@ -101,7 +101,7 @@ describe("TMDB details with fixtures", () => {
             ? [
                 { id: 30, title: "Başka film" },
                 { id: 20, title: "İkinci", poster_path: "/tr.jpg" },
-                { id: 10, title: "Birinci" },
+                { id: 10, title: "Birinci", poster_path: "/tr.jpg" },
               ]
             : [
                 { id: 27205, title: "Inception" },
@@ -119,8 +119,8 @@ describe("TMDB details with fixtures", () => {
       ["tmdb-20", "Second", "İkinci"],
       ["tmdb-40", "Fourth", "Fourth"],
     ]);
-    expect(hits[0]?.trPoster).toBe(hits[0]?.posterUrl);
-    expect(hits[1]?.trPoster).toContain("/tr.jpg");
+    expect(hits[0]?.posterUrl).toContain("/en.jpg");
+    expect(hits[1]?.posterUrl).toBeNull();
   });
   it("uses the same available ranking for both languages if one request fails", async () => {
     vi.stubEnv("TMDB_API_KEY", "test");

@@ -231,7 +231,6 @@ export async function similarFilms(id: number) {
     return {
       ...card(film),
       trTitle: translation?.title?.trim() || film.title,
-      trPoster: poster(translation?.poster_path) ?? poster(film.poster_path),
     };
   });
 }
@@ -243,7 +242,7 @@ export async function extraDetails(id: number, language: string) {
   const group = m.belongs_to_collection?.id;
   const [parts, clip] = await Promise.all([
     group
-      ? tmdb<{ parts: TmdbListItem[] }>("/collection/" + group, { language })
+      ? tmdb<{ parts: TmdbListItem[] }>("/collection/" + group, { language: "en-US" })
           .then((r) => r.parts)
           .catch(() => [])
       : [],

@@ -56,7 +56,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       try {
         return {
           mode: "tmdb",
-          ...(await searchMovies(q, category, page, data.language, data.genre)),
+          ...(await searchMovies(q, category, page, "en-US", data.genre)),
         };
       } catch {
         if (page > 1) throw new Error("Search failed.");
@@ -403,7 +403,7 @@ export const getSimilarFilms = createServerFn({ method: "GET" })
     if (error) throw Error("Could not load similar films.");
     return rows.map((row) => {
       const item = lite(rowToFilm(row));
-      return { ...item, trTitle: item.title, trPoster: item.posterUrl };
+      return { ...item, trTitle: item.title };
     });
   });
 export const searchArtists = createServerFn({ method: "GET" })
