@@ -1,3 +1,4 @@
+import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
@@ -749,13 +750,19 @@ export function PostCard({
             <Button
               size="sm"
               variant="ghost"
+              className="size-8 cursor-pointer rounded-full p-0"
+              aria-label={post.liked ? (tr ? "Beğeniyi kaldır" : "Unlike") : tr ? "Beğen" : "Like"}
               aria-pressed={post.liked}
               disabled={busy}
               onClick={() => send("like", { post: post.id, liked: !post.liked })}
             >
               <Heart className={post.liked ? "fill-primary text-primary" : ""} />
-              {post.likes}
             </Button>
+            {plain ? (
+              <PostLikes count={post.likes} target={post.id} tr={tr} viewer={userId} />
+            ) : (
+              <span className="self-center text-xs">{post.likes}</span>
+            )}
             <Button size="sm" variant="ghost" onClick={() => setComments(!comments)}>
               <MessageCircle />
               {post.replyCount ?? post.replies.length}

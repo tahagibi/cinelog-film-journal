@@ -89,8 +89,10 @@ it("retains likes and replies, generates activity and removes the thread on dele
     liked: true,
     replies: [{ body: "evet" }],
   });
-  // Likes are private by default, so the author is not told who liked the post.
-  expect((await textActivity(session(author))).map((n) => n.kind)).toEqual(["comment"]);
+  // The owner's notification does not depend on the actor's profile setting.
+  expect((await textActivity(session(author))).find((n) => n.kind === "like")?.actor.id).toBe(
+    reader,
+  );
   const { likeAudience } = await import("@/lib/text-posts.server");
   await likeAudience(viewer, reader, "public");
   expect((await textActivity(session(author))).map((n) => n.kind).sort()).toEqual([
@@ -361,4 +363,47 @@ it("defaults likes to private, limits visibility changes to the owner and respec
   expect(await likeAudience(viewer, author)).toBe("followers");
   await likeAudience(me, author, "private");
   expect(await likeAudience(viewer, author)).toBeNull();
+});
+
+it("shows post reactions without opening profile history and filters both block directions", async () => {
+  const { postLikers, likeAudience } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    visitor = session(reader, true);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(visitor, { action: "like", post, liked: true });
+  expect(await likeAudience(me, reader)).toBeNull();
+  expect((await postLikers(me, post, 0)).items.map((p) => p.id)).toEqual([reader]);
+  await expect(postLikers(session(reader), post, 0)).rejects.toThrow();
+  for (const [blocker_id, blocked_id] of [
+    [author, reader],
+    [reader, author],
+  ] as const) {
+    tables["blocks"]!.push({ blocker_id, blocked_id });
+    expect((await postLikers(me, post, 0)).items).toEqual([]);
+    expect(await textActivity(me)).toEqual([]);
+    tables["blocks"]!.pop();
+  }
+  await write(visitor, { action: "like", post, liked: false });
+  expect((await postLikers(me, post, 0)).items).toEqual([]);
+});
+
+it("requires review access before revealing any reactions and scopes by review", async () => {
+  const { postLikers } = await import("@/lib/text-posts.server");
+  tables["reviews"] = [{ id: "visible" }];
+  tables["review_likes"] = [
+    { user_id: reader, review_id: "visible" },
+    { user_id: author, review_id: "other" },
+  ];
+  try {
+    await expect(postLikers(session(author), "hidden", 0)).rejects.toThrow();
+    expect((await postLikers(session(author), "visible", 0)).items.map((m) => m.id)).toEqual([
+      reader,
+    ]);
+    tables["blocks"]!.push({ blocker_id: reader, blocked_id: author });
+    expect((await postLikers(session(author), "visible", 0)).items).toEqual([]);
+  } finally {
+    delete tables["reviews"];
+    delete tables["review_likes"];
+  }
 });

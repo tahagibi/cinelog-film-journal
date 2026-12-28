@@ -1,3 +1,4 @@
+import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
 import { ReviewComposer } from "./review-composer";
@@ -155,27 +156,26 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-[12.5px] text-muted-foreground">
             <div className="flex items-center gap-5">
-              <button
-                type="button"
-                aria-pressed={liked}
-                aria-label={liked ? t("Unlike this review") : t("Like this review")}
-                disabled={!userId || like.isPending}
-                onClick={() => like.mutate(!liked)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-sm py-1.5 hover:text-foreground"
-              >
-                <Heart
-                  className={cn(
-                    "size-[18px] text-primary transition-transform active:scale-125",
-                    liked && "fill-primary",
-                  )}
-                  aria-hidden
-                />
-                <span
-                  aria-label={lang === "tr" ? likeCount + " beğeni" : plural(likeCount, "like")}
+              <div className="inline-flex items-center">
+                {" "}
+                <button
+                  type="button"
+                  aria-pressed={liked}
+                  aria-label={liked ? t("Unlike this review") : t("Like this review")}
+                  disabled={!userId || like.isPending}
+                  onClick={() => like.mutate(!liked)}
+                  className="inline-flex cursor-pointer items-center rounded-sm p-1.5 -ml-1.5 hover:text-foreground"
                 >
-                  {likeCount}
-                </span>
-              </button>
+                  <Heart
+                    className={cn(
+                      "size-[18px] text-primary transition-transform active:scale-125",
+                      liked && "fill-primary",
+                    )}
+                    aria-hidden
+                  />
+                </button>
+                <PostLikes count={likeCount} target={review.id} viewer={userId} tr={tr} />
+              </div>
               <Link
                 to="/review/$id"
                 params={{ id: review.id }}

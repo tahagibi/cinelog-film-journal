@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { recommendationWhy } from "@/lib/recommend";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,15 +14,24 @@ import { Button } from "./ui/button";
 export function HideWatched() {
   const { prefs, update } = useLibrary();
   const tr = useLang().lang === "tr";
+  const Icon = prefs.hideWatched ? EyeOff : Eye;
   return (
-    <label className="flex items-center gap-2 text-sm">
-      <input
-        type="checkbox"
-        checked={prefs.hideWatched}
-        onChange={(e) => update({ hideWatched: e.target.checked })}
-      />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={prefs.hideWatched}
+      onClick={() => update({ hideWatched: !prefs.hideWatched })}
+      className="group inline-flex min-h-10 cursor-pointer items-center gap-2 self-center rounded-full border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-checked:border-primary/40 aria-checked:bg-primary/10"
+    >
+      <Icon aria-hidden className="size-4 text-muted-foreground group-aria-checked:text-primary" />
       {tr ? "İzlediklerimi gizle" : "Hide watched films"}
-    </label>
+      <span
+        aria-hidden
+        className="ml-1 flex h-5 w-9 shrink-0 items-center rounded-full bg-muted-foreground/35 p-0.5 transition-colors group-aria-checked:bg-primary"
+      >
+        <span className="size-4 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4 motion-reduce:transition-none" />
+      </span>
+    </button>
   );
 }
 export function QuickAdd({ film }: { film: FilmLite }) {

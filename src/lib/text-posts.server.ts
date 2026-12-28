@@ -440,24 +440,19 @@ export async function textActivity(ctx: Context) {
     .filter((n) => n.user !== ctx.userId)
     .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
     .slice(0, 35);
-  const people = await members(
-    ctx,
-    recent.map((n) => n.user),
-  );
-  // Name a liker only when their likes visibility allows the author to see it.
-  const likers = [...new Set(recent.filter((n) => n.kind === "like").map((n) => n.user))];
-  const shown = likers.length
-    ? await ctx.supabase
-        .from("like_settings")
-        .select("user_id")
-        .in("user_id", likers)
-        .neq("visibility", "private")
-    : { data: [], error: null };
-  if (shown.error) throw Error("Likes visibility unavailable");
-  const named = new Set(shown.data.map((r) => r.user_id));
+  const [people, likers] = await Promise.all([
+    members(
+      ctx,
+      recent.filter((n) => n.kind !== "like").map((n) => n.user),
+    ),
+    reactionProfiles(
+      ctx,
+      recent.filter((n) => n.kind === "like").map((n) => n.user),
+      false,
+    ),
+  ]);
   return recent.flatMap(({ user, ...event }) => {
-    if (event.kind === "like" && !named.has(user)) return [];
-    const actor = people.get(user);
+    const actor = (event.kind === "like" ? likers : people).get(user);
     return actor ? [{ ...event, actor: { ...actor, photo: null }, review: null }] : [];
   });
 }
@@ -899,4 +894,83 @@ export async function sharedText(id: string) {
     spoiler: doc.spoiler,
     photo: !!doc.photoCount,
   };
+}
+
+// A reaction on a visible post exposes only a public profile card. The separate
+// likeAudience check is still required for browsing a person's entire history.
+async function reactionProfiles(ctx: Context, ids: string[], photos = true) {
+  const result = new Map<string, Post["author"]>();
+  if (!ids.length) return result;
+  const blocked = await excluded(ctx.userId);
+  const visible = [...new Set(ids)].filter((id) => !blocked.has(id));
+  if (!visible.length) return result;
+  const profiles = ctx.supabase.from("profiles");
+  const { data, error } = photos
+    ? await profiles.select("user_id,username,display_name,avatar_url").in("user_id", visible)
+    : await profiles.select("user_id,username,display_name").in("user_id", visible);
+  if (error) throw Error("Members unavailable");
+  for (const p of data)
+    if (visible.includes(p.user_id))
+      result.set(p.user_id, {
+        id: p.user_id,
+        name: p.display_name,
+        username: p.username,
+        photo: "avatar_url" in p && typeof p.avatar_url === "string" ? p.avatar_url : null,
+      });
+  return result;
+}
+
+export async function postLikers(ctx: Context, target: string, offset: number) {
+  const size = 24;
+  let ids: string[];
+  if (valid.test(target)) {
+    if (!(await available(false)) || !(await members(ctx, [owner(target)])).has(owner(target)))
+      throw Error("Unavailable");
+    await get("posts/" + target);
+    const { data, error } = await files().list("actions/" + target, {
+      search: "like_",
+      offset,
+      limit: size + 1,
+      sortBy: { column: "created_at", order: "desc" },
+    });
+    if (error) throw Error("Unavailable");
+    ids = data.filter((r) => r.name.startsWith("like_")).map((r) => r.name.slice(5));
+  } else {
+    // Check the exact review with the viewer's RLS before reading its reactions.
+    const review = await ctx.supabase.from("reviews").select("id").eq("id", target).maybeSingle();
+    if (review.error || !review.data) throw Error("Unavailable");
+    const likes = await supabaseAdmin
+      .from("review_likes")
+      .select("user_id")
+      .eq("review_id", target)
+      .order("created_at", { ascending: false })
+      .order("user_id")
+      .range(offset, offset + size);
+    if (likes.error) throw Error("Unavailable");
+    ids = likes.data.map((r) => r.user_id);
+  }
+  const page = ids.slice(0, size);
+  const people = await reactionProfiles(ctx, page);
+  return {
+    items: page.flatMap((id) => people.get(id) ?? []),
+    next: ids.length > size ? offset + size : null,
+  };
+}
+
+// No target from the browser: only return events on the authenticated owner's reviews.
+export async function incomingReviewLikes(ctx: Context) {
+  const { data, error } = await supabaseAdmin
+    .from("review_likes")
+    .select("user_id,review_id,created_at,reviews!inner(user_id)")
+    .eq("reviews.user_id", ctx.userId)
+    .neq("user_id", ctx.userId)
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw Error("Activity unavailable");
+  const blocked = await excluded(ctx.userId);
+  return data.flatMap((r) =>
+    r.reviews.user_id === ctx.userId && r.user_id !== ctx.userId && !blocked.has(r.user_id)
+      ? [{ user_id: r.user_id, review_id: r.review_id, created_at: r.created_at }]
+      : [],
+  );
 }

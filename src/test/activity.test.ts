@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { replyLink } from "@/lib/threads";
 import { activity } from "@/lib/activity";
+const reactions = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/text-posts.functions", () => ({ getReviewLikeEvents: reactions }));
 const source = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: source } }));
 const created_at = "2026-12-27T13:40:26Z",
@@ -9,6 +11,7 @@ const created_at = "2026-12-27T13:40:26Z",
 const parent = "12345678-1234-1234-1234-123456789012";
 const actor = { user_id, display_name: "Mehmet", username: "mehmet" };
 function sequence(...results: unknown[][]) {
+  reactions.mockResolvedValueOnce(results.splice(1, 1)[0]);
   for (const data of results) {
     const chain: Record<string, unknown> = { data, error: null };
     for (const key of ["select", "eq", "neq", "ilike", "like", "order", "limit", "in"])

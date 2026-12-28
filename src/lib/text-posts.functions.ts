@@ -208,3 +208,24 @@ export const likedReviews = createServerFn({ method: "POST" })
     const { sharedReviews } = await import("./text-posts.server");
     return sharedReviews(context, data.owner, data.page);
   });
+
+export const getPostLikers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        target: z.union([id, z.string().uuid()]),
+        offset: z.number().int().min(0).max(1000000),
+      })
+      .parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { postLikers } = await import("./text-posts.server");
+    return postLikers(context, data.target, data.offset);
+  });
+export const getReviewLikeEvents = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { incomingReviewLikes } = await import("./text-posts.server");
+    return incomingReviewLikes(context);
+  });

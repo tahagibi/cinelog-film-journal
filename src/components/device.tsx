@@ -72,6 +72,7 @@ export function DeviceServices({ me }: { me: string }) {
             "text-posts",
             "activity",
             "blocks",
+            "post-likers",
             "people",
             "suggested",
             "mention-options",

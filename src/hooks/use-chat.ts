@@ -54,6 +54,7 @@ export function useChat(interval = false) {
         (v.action === "block"
           ? [
               "blocks",
+              "post-likers",
               "people",
               "suggested",
               "mention-options",

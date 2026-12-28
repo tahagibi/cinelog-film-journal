@@ -1,3 +1,4 @@
+import { getReviewLikeEvents } from "./text-posts.functions";
 import { supabase } from "@/integrations/supabase/client";
 import type { Notification } from "./social";
 import { parseReply } from "./threads";
@@ -12,13 +13,7 @@ export async function activity(me: string, username: string, requested: Record<s
       .eq("following_id", me)
       .order("created_at", { ascending: false })
       .limit(60),
-    supabase
-      .from("review_likes")
-      .select("user_id,review_id,created_at,reviews!inner(user_id)")
-      .eq("reviews.user_id", me)
-      .neq("user_id", me)
-      .order("created_at", { ascending: false })
-      .limit(60),
+    getReviewLikeEvents().then((data) => ({ data, error: null })),
     supabase
       .from("review_ratings")
       .select("user_id,review_id,created_at,reviews!inner(user_id)")

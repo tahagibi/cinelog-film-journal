@@ -1,3 +1,4 @@
+import { ProfileTabs } from "./profile-tabs";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
@@ -449,7 +450,6 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
         }
       : {}),
     ...(showLikes ? { likes: tr ? "Beğeniler" : "Likes" } : {}),
-    media: tr ? "Medya" : "Media",
   };
   const reviews = useInfiniteQuery({
     queryKey: ["reviews", "profile", me, id],
@@ -508,19 +508,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           />
         </div>
       )}
-      <nav className="flex flex-wrap gap-1 border-b pb-3">
-        {Object.entries(tabs).map(([key, label]) => (
-          <Button
-            key={key}
-            size="sm"
-            aria-pressed={tab === key}
-            variant={tab === key ? "default" : "ghost"}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </Button>
-        ))}
-      </nav>
+      <ProfileTabs tabs={tabs} tab={tab} select={setTab} tr={tr} />
       {tab === "films" && <LibraryGrid user={id} />}
       {tab === "lists" && mine && <Collections />}
       {tab === "stats" && mine && (
@@ -623,8 +611,8 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">
                   {tr
-                    ? "Tüm beğenilerin için geçerli. Gizli hesaplarda yalnızca onaylı takipçiler görebilir."
-                    : "Applies to all likes. Private accounts limit access to approved followers."}
+                    ? "Bu ayar yalnızca profilindeki Beğeniler sekmesini kontrol eder. Gönderiyi görenler beğenini görebilir. Gönderi sahibine adınla bildirim gider."
+                    : "This controls only the Likes tab on your profile. Anyone who can view a post can see your like. The author gets a notification with your name."}
                 </span>
                 {audience.isError ? (
                   <Button variant="outline" onClick={() => void audience.refetch()}>
@@ -714,7 +702,6 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
       )}
       {tab === "posts" && <ProfileTimeline author={id} pins={visiblePins} />}
       {tab === "reposts" && <Reposts author={id} standalone />}
-      {tab === "media" && <Posts filter={{ author: id, type: tab }} />}
       {tab === "reviews" && (
         <section className="max-w-3xl space-y-4">
           {reviews.isError && !reviews.data ? (
