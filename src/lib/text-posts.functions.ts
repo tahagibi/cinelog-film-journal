@@ -146,20 +146,21 @@ const showcase = z.object({
     .max(10),
 });
 export type Showcase = z.infer<typeof showcase>;
-export const saveShowcase = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d) => showcase.nullable().parse(d))
-  .handler(async ({ context, data }) => {
-    const { publishShowcase } = await import("./text-posts.server");
-    await publishShowcase(context, data);
-    return true;
+const changes = showcase
+  .omit({ autoKey: true })
+  .partial()
+  .extend({
+    initial: z.boolean().optional(),
+    remove: z.array(z.string().min(1).max(100)).max(100).optional(),
   });
+export type ProfileChanges = z.infer<typeof changes>;
 export const refreshShowcase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d) => showcase.parse(d))
+  .validator((d) => changes.parse(d))
   .handler(async ({ context, data }) => {
-    const { publishShowcase } = await import("./text-posts.server");
-    return (await publishShowcase(context, data, true)) === true;
+    const { updateSharedProfile } = await import("./text-posts.server");
+    await updateSharedProfile(context, data);
+    return true;
   });
 export const getShowcase = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

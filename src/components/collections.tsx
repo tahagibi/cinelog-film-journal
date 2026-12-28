@@ -1,3 +1,4 @@
+import { ListVisibility } from "./showcase";
 import { closeMatch } from "@/lib/journal";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -27,6 +28,20 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
         return arr.some((f) => f.ref === id) ? arr.filter((f) => f.ref !== id) : [...arr, item];
       }
       if (list) {
+        const existing = prefs.lists.find((l) => l.name === list);
+        if (
+          existing &&
+          prefs.showcase?.chosen.includes("list:" + list) &&
+          existing.films.length >= 200 &&
+          !existing.films.some((f) => f.ref === id)
+        ) {
+          toast.error(
+            tr
+              ? "Paylaşılan listelerde en fazla 200 film olabilir."
+              : "Shared lists can hold up to 200 films.",
+          );
+          return;
+        }
         const lists = prefs.lists.some((l) => l.name === list)
           ? prefs.lists.map((l) => (l.name === list ? { ...l, films: toggle(l.films) } : l))
           : [...prefs.lists, { name: list, films: [item] }];
@@ -68,8 +83,8 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
           <DialogTitle>{film.title}</DialogTitle>
           <p className="text-xs text-muted-foreground">
             {tr
-              ? "Bu tarayıcıda, hesabına özel saklanır."
-              : "Private to your account in this browser."}
+              ? "Favorilerin profilinde görünür. Yeni listeler gizlidir."
+              : "Favourites appear on your profile. New lists are private."}
           </p>
           <Button disabled={busy} variant={fav ? "default" : "outline"} onClick={() => void add()}>
             {fav ? "♥" : "♡"} {tr ? "Favoriler" : "Favourites"} · {prefs.favorites.length}/4
@@ -81,7 +96,12 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
               variant="secondary"
               onClick={() => void add(l.name)}
             >
-              {l.films.some((f) => f.ref === ref) ? "✓" : "+"} {l.name}
+              {l.films.some((f) => f.ref === ref) ? "✓" : "+"} {l.name}{" "}
+              {prefs.showcase?.chosen.includes("list:" + l.name)
+                ? tr
+                  ? " · Açık"
+                  : " · Public"
+                : ""}
             </Button>
           ))}
           <form
@@ -143,11 +163,11 @@ export function Collections() {
     !prefs.lists.some((l) => l.name.toLocaleLowerCase() === title.trim().toLocaleLowerCase());
   return (
     <section>
-      <h2 className="font-display text-xl">{tr ? "Özel listelerim" : "My private lists"}</h2>
+      <h2 className="font-display text-xl">{tr ? "Listelerim" : "My lists"}</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         {tr
-          ? "Film sayfasından liste oluşturabilirsin. Listeler bu tarayıcıda saklanır."
-          : "Create lists on a film page. Lists are stored in this browser."}
+          ? "Yeni listeler gizlidir. Görünürlüğü değiştirmek için listenin yanındaki düğmeye dokun. Gizli hesaplarda açık listeleri yalnızca onaylı takipçiler görür."
+          : "New lists are private. Tap the button beside a list to change its visibility. Only approved followers see public lists on private accounts."}
       </p>
       <form
         className="my-4 flex flex-wrap gap-2"
@@ -209,9 +229,12 @@ export function Collections() {
       )}
       {lists.map((l) => (
         <div className="border-b py-4" key={l.name}>
-          <h3 className="font-medium">
-            {l.name} · {l.films.length}
-          </h3>
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <h3 className="min-w-0 break-words font-medium">
+              {l.name} · {l.films.length}
+            </h3>
+            <ListVisibility name={l.name} />
+          </div>
           <Shelf title="" items={l.films} />
           <Button
             variant="ghost"

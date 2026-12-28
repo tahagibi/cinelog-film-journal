@@ -222,7 +222,37 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
             {tr ? "Paylaşılan listeler" : "Shared lists"} · {shared.lists.length}
           </summary>
           {shared.lists.map((l, i) => (
-            <Shelf key={i} title={l.name} items={l.films} />
+            <div key={i}>
+              {l.films.length ? (
+                <Shelf title={l.name} items={l.films} />
+              ) : (
+                <p className="mt-3 break-words">{l.name} · 0</p>
+              )}
+              {mine && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={prefs.profileFields?.includes("list:" + l.name)}
+                  onClick={() => {
+                    update((current) => ({
+                      showcase: {
+                        key: current.showcase?.key ?? crypto.randomUUID(),
+                        chosen: (current.showcase?.chosen ?? []).filter(
+                          (k) => k !== "list:" + l.name,
+                        ),
+                      },
+                      profileFields: [
+                        ...new Set([...(current.profileFields ?? []), "list:" + l.name]),
+                      ],
+                      pendingShowcase: crypto.randomUUID(),
+                      initialProfile: false,
+                    }));
+                  }}
+                >
+                  {tr ? "Listeyi gizle" : "Make list private"}
+                </Button>
+              )}
+            </div>
           ))}
         </details>
       )}

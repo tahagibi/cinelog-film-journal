@@ -1,3 +1,4 @@
+import { queueProfile } from "@/lib/showcase";
 import { cleanLibrary } from "@/lib/retired-films";
 import { useEffect, useSyncExternalStore, useMemo } from "react";
 import { toast } from "sonner";
@@ -7,6 +8,9 @@ import type { FilmLite } from "@/lib/types";
 
 export type Preferences = {
   showcase?: { key: string; chosen: string[] } | null;
+  profileFields?: string[];
+  profileStarted?: boolean;
+  initialProfile?: boolean;
   pendingShowcase?: string | null;
   autoSync: boolean;
   lists: { name: string; films: FilmLite[] }[];
@@ -101,27 +105,7 @@ export function useLibrary() {
       const current = cleanLibrary({ ...initial, ...JSON.parse(snapshot() ?? "{}") });
       const changes = typeof patch === "function" ? patch(current) : patch;
       const next = cleanLibrary({ ...current, ...changes });
-      if ("showcase" in changes) next.pendingShowcase = null;
-      else if (next.showcase) {
-        const chosen = next.showcase.chosen;
-        if (changes.lists) {
-          next.showcase = {
-            ...next.showcase,
-            chosen: chosen.flatMap((key) => {
-              if (!key.startsWith("list:")) return [key];
-              const list = current.lists.find((l) => "list:" + l.name === key);
-              const match = next.lists.find(
-                (l) =>
-                  l.name === list?.name ||
-                  (rename && rename.from === list?.name && l.name === rename.to),
-              );
-              return match ? ["list:" + match.name] : [];
-            }),
-          };
-        }
-        if (chosen.some((k) => (k.startsWith("list:") ? !!changes.lists : k in changes)))
-          next.pendingShowcase = crypto.randomUUID();
-      }
+      queueProfile(current, next, changes, rename);
       localStorage.setItem(key, JSON.stringify(next));
       window.dispatchEvent(new Event("journal"));
       return true;

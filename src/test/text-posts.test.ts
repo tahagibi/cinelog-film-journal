@@ -307,3 +307,20 @@ it("updates selected showcase sections without reviving a removed publication", 
   expect(await publishShowcase(me, data, true)).toBe(false);
   expect(await readShowcase(viewer, author)).toBeNull();
 });
+it("merges automatic profile edits, keeps private accounts gated and unpublishes a list", async () => {
+  const { updateSharedProfile, readShowcase } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    follower = session(reader, true);
+  await updateSharedProfile(me, { cover: "new", lists: [{ name: "Cinema", films: [] }] });
+  await updateSharedProfile(me, { initial: true, cover: "older" });
+  await updateSharedProfile(me, { pins: [] });
+  expect(await readShowcase(session(reader), author)).toBeNull();
+  expect(await readShowcase(follower, author)).toMatchObject({
+    cover: "new",
+    lists: [{ name: "Cinema", films: [] }],
+  });
+  await updateSharedProfile(me, { remove: ["Cinema"] });
+  expect(await readShowcase(follower, author)).toMatchObject({ cover: "new", lists: [] });
+  await updateSharedProfile(me, { cover: "" });
+  expect((await readShowcase(follower, author))?.cover).toBe("");
+});

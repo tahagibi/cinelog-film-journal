@@ -677,8 +677,15 @@ export async function publishShowcase(ctx: Context, data: Showcase | null, autom
     await removeLegacyShowcase(id);
     return;
   }
+  await verifyPins(ctx, data.pins);
+  await doc.commit({ profile: data });
+  if (!automatic && !doc.value) await removeLegacyShowcase(id);
+  return true;
+}
+async function verifyPins(ctx: Context, pins: string[]) {
+  const id = ctx.userId;
   if (!(await members(ctx, [id])).has(id)) throw Error("Unknown profile");
-  for (const pin of data.pins) {
+  for (const pin of pins) {
     if (pin.startsWith("post:")) {
       if (owner(pin.slice(5)) !== id || !(await available(false))) throw Error("Not yours");
       await get("posts/" + pin.slice(5));
@@ -691,9 +698,34 @@ export async function publishShowcase(ctx: Context, data: Showcase | null, autom
       if (result.error || result.data?.user_id !== id) throw Error("Not yours");
     }
   }
-  await doc.commit({ profile: data });
-  if (!automatic && !doc.value) await removeLegacyShowcase(id);
-  return true;
+}
+// Merge only edited fields, so a device without a local library cannot erase another device's data.
+export async function updateSharedProfile(
+  ctx: Context,
+  patch: import("./text-posts.functions").ProfileChanges,
+) {
+  const id = ctx.userId;
+  const doc = await showcaseDoc(id, true);
+  if (!doc) throw Error("Unavailable");
+  const previous = doc.value ? doc.value.profile : await legacyShowcase(id);
+  if (patch.initial && doc.value && !previous) return;
+  const base = previous ?? { cover: "", favorites: [], pins: [], lists: [] };
+  const pins = patch.initial && base.pins.length ? undefined : patch.pins;
+  await verifyPins(ctx, pins ?? []);
+  const lists = new Map(base.lists.map((l) => [l.name, l]));
+  if (!patch.initial) for (const name of patch.remove ?? []) lists.delete(name);
+  for (const list of patch.lists ?? [])
+    if (!patch.initial || !lists.has(list.name)) lists.set(list.name, list);
+  if (lists.size > 10) throw Error("Too many shared lists");
+  const profile = {
+    cover: patch.initial && base.cover ? base.cover : (patch.cover ?? base.cover),
+    favorites:
+      patch.initial && base.favorites.length ? base.favorites : (patch.favorites ?? base.favorites),
+    pins: pins ?? base.pins,
+    lists: Array.from(lists.values()),
+  };
+  await doc.commit({ profile });
+  if (previous && !doc.value) await removeLegacyShowcase(id);
 }
 async function removeLegacyShowcase(id: string) {
   const check = await supabaseAdmin.storage.getBucket(mediaBucket);

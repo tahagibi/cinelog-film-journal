@@ -9,7 +9,7 @@ import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { Button } from "./ui/button";
-import { showcaseData } from "@/lib/showcase";
+import { profileChanges, profileFields, publicLists } from "@/lib/showcase";
 import { refreshShowcase } from "@/lib/text-posts.functions";
 import { toast } from "sonner";
 export function DeviceServices({ me }: { me: string }) {
@@ -87,13 +87,30 @@ export function DeviceServices({ me }: { me: string }) {
       void supabase.removeChannel(follows);
     };
   }, [q.data, me, qc, signal]);
-  const { prefs } = useLibrary();
+  const { prefs, update } = useLibrary();
+  useEffect(() => {
+    if (prefs.profileStarted) return;
+    update((current) => {
+      if (current.profileStarted) return {};
+      const fields: string[] = profileFields.filter((k) => current[k].length > 0);
+      if (current.pendingShowcase && !current.profileFields)
+        fields.push(...profileFields, ...publicLists(current).map((l) => "list:" + l.name));
+      return {
+        profileStarted: true,
+        ...(!current.profileFields && fields.length
+          ? {
+              pendingShowcase: crypto.randomUUID(),
+              profileFields: fields,
+              initialProfile: !current.pendingShowcase,
+            }
+          : {}),
+      };
+    });
+  }, [prefs, update]);
   return (
     <>
       {prefs.autoSync && <AutoSync me={me} />}
-      {prefs.showcase && prefs.pendingShowcase && (
-        <PublishChanges me={me} revision={prefs.pendingShowcase} />
-      )}
+      {prefs.pendingShowcase && <PublishChanges me={me} revision={prefs.pendingShowcase} />}
     </>
   );
 }
@@ -102,10 +119,7 @@ function PublishChanges({ me, revision }: { me: string; revision: string }) {
   const publish = useServerFn(refreshShowcase);
   const qc = useQueryClient();
   const tr = useLang().lang === "tr";
-  const selection = prefs.showcase;
-  const json = selection
-    ? JSON.stringify(showcaseData(prefs, selection.chosen, selection.key))
-    : "";
+  const json = JSON.stringify(profileChanges(prefs));
   const ack = useRef(update);
   useEffect(() => {
     ack.current = update;
@@ -117,13 +131,11 @@ function PublishChanges({ me, revision }: { me: string; revision: string }) {
     const timer = setTimeout(() => {
       setBusy(true);
       void publish({ data: JSON.parse(json) })
-        .then((ok) => {
+        .then(() => {
           ack.current((p) =>
             p.pendingShowcase !== revision
               ? {}
-              : ok
-                ? { pendingShowcase: null }
-                : { showcase: null },
+              : { pendingShowcase: null, profileFields: [], initialProfile: false },
           );
           void qc.invalidateQueries({ queryKey: ["profile", "showcase", me] });
         })
@@ -134,7 +146,7 @@ function PublishChanges({ me, revision }: { me: string; revision: string }) {
   }, [json, busy, failed, revision, publish, qc, me]);
   return failed === revision ? (
     <Button variant="outline" onClick={() => setFailed("")}>
-      {tr ? "Vitrin güncellenemedi · Tekrar dene" : "Showcase update failed · Retry"}
+      {tr ? "Profil güncellenemedi · Tekrar dene" : "Profile update failed · Retry"}
     </Button>
   ) : null;
 }
@@ -308,8 +320,8 @@ export function SyncSetting() {
         {tr ? "Bu cihazda otomatik eşitle" : "Automatically sync this device"}
         <small className="block text-muted-foreground mt-2">
           {tr
-            ? "Kapak fotoğrafı, vitrin seçimi, listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Diğer cihazda da aç. Kapatmak bulut kopyasını silmez."
-            : "Sync cover photo, showcase selections, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. Enable on each device. Turning it off keeps the cloud copy."}
+            ? "Kapak fotoğrafı, liste görünürlüğü, listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Diğer cihazda da aç. Kapatmak bulut kopyasını silmez."
+            : "Sync cover photo, list visibility, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. Enable on each device. Turning it off keeps the cloud copy."}
         </small>
       </label>
       <Button
@@ -321,8 +333,8 @@ export function SyncSetting() {
             !userId ||
             !confirm(
               tr
-                ? "Hesaptaki otomatik kopya, manuel yedek ve profil vitrini silinecek. Cihaz verileri, gönderiler, mesajlar ve hesap kalacak. Devam edilsin mi?"
-                : "Delete automatic copy, manual backup and shared showcase? Local data, posts, messages and account will remain.",
+                ? "Hesaptaki otomatik kopya, manuel yedek ve paylaşılan profil içerikleri silinecek. Cihaz verileri, gönderiler, mesajlar ve hesap kalacak. Devam edilsin mi?"
+                : "Delete automatic copy, manual backup and shared profile content? Local data, posts, messages and account will remain.",
             )
           )
             return;
@@ -330,7 +342,12 @@ export function SyncSetting() {
           setPending(true);
           try {
             await clear();
-            update({ showcase: null });
+            update({
+              showcase: null,
+              pendingShowcase: null,
+              profileFields: [],
+              profileStarted: true,
+            });
             qc.removeQueries({ queryKey: ["device-copy", userId] });
             await qc.invalidateQueries({ queryKey: ["profile", "showcase"] });
             localStorage.removeItem("cinelog-base:" + userId);
@@ -344,7 +361,9 @@ export function SyncSetting() {
           }
         }}
       >
-        {tr ? "Bulut kopyalarını ve vitrini sil" : "Delete cloud copies and showcase"}
+        {tr
+          ? "Bulut kopyalarını ve paylaşılan profil içeriklerini sil"
+          : "Delete cloud copies and shared profile content"}
       </Button>
     </div>
   );

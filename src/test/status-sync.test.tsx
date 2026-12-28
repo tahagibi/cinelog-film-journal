@@ -5,6 +5,7 @@ import { expect, it, vi, afterEach, beforeEach } from "vitest";
 import { useChat } from "@/hooks/use-chat";
 import { useChatStatus } from "@/hooks/use-chat-status";
 import { useLibrary } from "@/hooks/use-library";
+import { ListVisibility } from "@/components/showcase";
 import { DeviceServices } from "@/components/device";
 import type { Room } from "@/lib/social";
 const { signal, publish, write } = vi.hoisted(() => ({
@@ -74,14 +75,20 @@ it("shows typing only for this room and expires both indicators after a dropped 
     act(() => root.unmount());
   }
 });
-it("automatically republishes only selected fields and handles cover removal", async () => {
-  const root = createRoot(document.createElement("div"));
+it("publishes profile edits without manual setup, excludes private lists and handles removals", async () => {
+  const el = document.createElement("div");
+  const root = createRoot(el);
   const qc = new QueryClient();
-  const key = crypto.randomUUID();
+
   let patch!: ReturnType<typeof useLibrary>["update"];
   function App() {
     patch = useLibrary().update;
-    return <DeviceServices me="me" />;
+    return (
+      <>
+        <DeviceServices me="me" />
+        <ListVisibility name="secret" />
+      </>
+    );
   }
   try {
     await act(async () =>
@@ -92,16 +99,13 @@ it("automatically republishes only selected fields and handles cover removal", a
       ),
     );
     act(() => {
-      patch({ showcase: { key, chosen: ["cover"] } });
-    });
-    act(() => {
-      patch({ cover: "new", pins: ["private"] });
+      patch({ cover: "new", pins: ["pin"], lists: [{ name: "secret", films: [] }] });
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });
     expect(publish).toHaveBeenCalledWith({
-      data: { autoKey: key, cover: "new", favorites: [], pins: [], lists: [] },
+      data: { cover: "new", pins: ["pin"] },
     });
     act(() => {
       patch({ cover: "" });
@@ -111,6 +115,21 @@ it("automatically republishes only selected fields and handles cover removal", a
     });
     expect(publish).toHaveBeenLastCalledWith({ data: expect.objectContaining({ cover: "" }) });
     expect(publish).toHaveBeenCalledTimes(2);
+    expect(el.textContent).toContain("Gizli");
+    act(() => el.querySelector("button")!.click());
+    expect(el.textContent).toContain("Herkese açık");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(publish).toHaveBeenLastCalledWith({
+      data: { lists: [{ name: "secret", films: [] }], remove: [] },
+    });
+    act(() => el.querySelector("button")!.click());
+    expect(el.textContent).toContain("Gizli");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(publish).toHaveBeenLastCalledWith({ data: { lists: [], remove: ["secret"] } });
   } finally {
     act(() => root.unmount());
     qc.clear();

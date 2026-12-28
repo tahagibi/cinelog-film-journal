@@ -1,7 +1,7 @@
 import { SyncSetting } from "@/components/device";
 import { useServerFn } from "@tanstack/react-start";
 import { accountBackup } from "@/lib/text-posts.functions";
-import { ShowcaseSettings } from "@/components/showcase";
+
 import { PictureInput } from "@/components/picture-input";
 import { useLibrary } from "@/hooks/use-library";
 import { Preferences } from "@/components/inbox";
@@ -88,7 +88,7 @@ function Settings() {
             <LangSwitch />
           </div>
         )}
-        {section === "profile" && <ShowcaseSettings />}
+
         <Preferences section={section} />
         {section === "data" && (
           <>
@@ -111,7 +111,8 @@ function Settings() {
   );
 }
 function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boolean }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const tr = lang === "tr";
   const qc = useQueryClient();
   const { prefs, update } = useLibrary();
   const [avatar, setAvatar] = useState(profile.avatar_url);
@@ -197,6 +198,11 @@ function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boole
           <>
             {" "}
             <PictureInput cover value={cover} change={setCover} />
+            <p className="text-xs text-muted-foreground">
+              {tr
+                ? "Kapağın, favori filmlerin ve sabitlediğin gönderiler profilinde otomatik görünür. Gizli hesaplarda yalnızca onaylı takipçiler görebilir."
+                : "Your cover, favourites and pinned posts appear automatically on your profile. Only approved followers can see them on private accounts."}
+            </p>
             <PictureInput value={avatar} change={setAvatar} />
             <label className="block space-y-2">
               <span>{t("Display name")}</span>
