@@ -155,7 +155,9 @@ describe("Viewing diary", () => {
   it("counts repeated viewings on the correct days without changing the vault", () => {
     const rows = [entry("A", 5)];
     const events = viewings(rows, { A: ["2025-05-11", "2026-01-02"], B: ["2026-05-11"] });
-    expect(wrapped(events, 2025)).toMatchObject({ count: 2, minutes: 190 });
+    expect(wrapped(events, 2025)).toMatchObject({ count: 2, minutes: 190, unique: 1 });
+    expect(wrapped(events, 2025).best).toHaveLength(1);
+    expect(wrapped(events, 2025).monthly.reduce((a, b) => a + b, 0)).toBe(2);
     expect(wrapped(events, 2026).count).toBe(1);
     expect(rows).toHaveLength(1);
   });

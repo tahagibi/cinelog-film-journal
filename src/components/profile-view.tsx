@@ -347,7 +347,12 @@ function Activity({ id, me }: { id: string; me: string }) {
   const records = mine ? viewings(history.data ?? [], prefs.rewatches) : (history.data ?? []);
   const summary = wrapped(records, year);
   const years = [
-    ...new Set([new Date().getFullYear(), ...records.map((e) => Number(e.watchedOn?.slice(0, 4)))]),
+    ...new Set([
+      new Date().getFullYear(),
+      ...records
+        .map((e) => Number(e.watchedOn?.slice(0, 4)))
+        .filter((y) => Number.isFinite(y) && y > 0),
+    ]),
   ].sort((a, b) => b - a);
   const compare = useQuery({
     queryKey: ["vault", "together", me, id],
@@ -438,6 +443,28 @@ function Activity({ id, me }: { id: string; me: string }) {
                 </div>
               ))}
             </div>
+            <p className="my-4 text-sm">
+              {summary.unique} {tr ? "farklı film" : "distinct films"} · {summary.activeDays}{" "}
+              {tr ? "izleme günü" : "active days"} · {summary.count - summary.unique}{" "}
+              {tr ? "aynı yıl içinde tekrar" : "rewatches within the year"}
+            </p>
+            <h3 className="mb-3 font-medium">{tr ? "Aylık izleme sayısı" : "Monthly viewings"}</h3>
+            <ol className="grid grid-cols-6 sm:grid-cols-12 gap-1 mb-6">
+              {summary.monthly.map((count, i) => (
+                <li key={i} className="text-xs text-center">
+                  <div className="h-24 flex items-end justify-center">
+                    <span
+                      className="bg-primary rounded-t w-4"
+                      style={{ height: (count / Math.max(...summary.monthly, 1)) * 100 + "%" }}
+                    />
+                  </div>
+                  <span className="text-muted-foreground block mt-1">
+                    {new Date(year, i, 1).toLocaleString(lang, { month: "short" })}
+                  </span>
+                  {count}
+                </li>
+              ))}
+            </ol>
             <Shelf title={t("Top rated")} items={summary.best} />
             <Button
               variant="outline"

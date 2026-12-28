@@ -87,6 +87,11 @@ export function together(first: VaultEntry[], second: VaultEntry[], catalogue: F
 }
 export function wrapped(entries: VaultEntry[], year: number) {
   const rows = entries.filter((e) => e.watchedOn?.startsWith(year + "-"));
+  const unique = [...new Map(rows.map((r) => [r.film.ref, r])).values()];
+  const monthly = Array.from(
+    { length: 12 },
+    (_, i) => rows.filter((r) => Number(r.watchedOn?.slice(5, 7)) === i + 1).length,
+  );
   const top = (items: string[]) => {
     const counts = new Map<string, number>();
     for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
@@ -94,12 +99,15 @@ export function wrapped(entries: VaultEntry[], year: number) {
   };
   return {
     count: rows.length,
+    unique: unique.length,
+    monthly,
+    activeDays: new Set(rows.map((r) => r.watchedOn)).size,
     minutes: rows.reduce((n, r) => n + (r.film.runtime ?? 0), 0),
     genre: top(rows.flatMap((r) => r.film.genres)),
     director: top(rows.flatMap((r) => r.film.directors)),
     actor: top(rows.flatMap((r) => r.film.cast)),
     month: top(rows.map((r) => r.watchedOn!.slice(5, 7))),
-    best: rows
+    best: unique
       .filter((r) => r.rating !== null)
       .sort((a, b) => b.rating! - a.rating!)
       .slice(0, 5)

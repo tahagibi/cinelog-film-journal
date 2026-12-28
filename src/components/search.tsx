@@ -59,7 +59,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
   const { prefs, update } = useLibrary();
   const [value, setValue] = useState(initial);
   const q = useSearchTerm(value);
-  const [tab, setTab] = useState(initial.startsWith("#") ? 4 : 0);
+  const [tab, setTab] = useState(initial.startsWith("#") ? 4 : initial.startsWith("@") ? 2 : 0);
   const { lang } = useLang();
   const tr = lang === "tr";
   const labels = tr
@@ -86,7 +86,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       });
   }
   function select(term: string) {
-    setTab(term.startsWith("#") ? 4 : 0);
+    setTab(term.startsWith("#") ? 4 : term.startsWith("@") ? 2 : 0);
     setValue(term);
     remember(term);
   }
@@ -97,7 +97,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         onSubmit={(e) => {
           e.preventDefault();
           remember(value);
-          setTab(value.startsWith("#") ? 4 : 0);
+          setTab(value.startsWith("#") ? 4 : value.startsWith("@") ? 2 : tab);
         }}
       >
         <Input
@@ -108,6 +108,8 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           onChange={(e) => {
             setValue(e.target.value);
             if (!e.target.value) setTab(0);
+            else if (e.target.value.startsWith("@")) setTab(2);
+            else if (e.target.value.startsWith("#")) setTab(4);
           }}
           placeholder={
             tr
@@ -126,15 +128,18 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
             <div className="flex flex-wrap items-center gap-2">
               <small>{tr ? "Son aramalar" : "Recent"}</small>
               {prefs.history.map((s) => (
-                <Button
-                  className="max-w-full truncate"
-                  key={s}
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => select(s)}
-                >
-                  {s}
-                </Button>
+                <span key={s} className="flex max-w-full rounded-md bg-secondary">
+                  <Button className="min-w-0" variant="ghost" size="sm" onClick={() => select(s)}>
+                    <span className="truncate">{s}</span>
+                  </Button>
+                  <button
+                    className="px-3 hover:text-primary"
+                    aria-label={(tr ? "Aramayı sil " : "Remove search ") + s}
+                    onClick={() => update({ history: prefs.history.filter((item) => item !== s) })}
+                  >
+                    ×
+                  </button>
+                </span>
               ))}
               <Button variant="ghost" size="sm" onClick={() => update({ history: [] })}>
                 {tr ? "Temizle" : "Clear"}
@@ -163,6 +168,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
               <Button
                 size="sm"
                 key={l}
+                aria-pressed={tab === i}
                 variant={tab === i ? "default" : "ghost"}
                 onClick={() => {
                   setTab(i);
@@ -353,7 +359,7 @@ function Results({
           )}
         </>
       )}
-      {(!tab || tab === 2) && <People query={term} />}
+      {(!tab || tab === 2) && <People query={term.replace(/^@/, "")} />}
       {(!tab || tab >= 6) && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -406,7 +412,11 @@ function Results({
           {reviews.slice(0, tab ? undefined : 3).map((r) => (
             <ReviewCard review={r} key={r.id} />
           ))}
-          {tab > 0 && !reviews.length && posts.isSuccess && none}
+          {tab > 0 && !reviews.length && posts.isSuccess && (
+            <p className="text-xs text-muted-foreground">
+              {tr ? "Eşleşen film incelemesi yok." : "No matching film reviews."}
+            </p>
+          )}
           {more(posts)}
         </>
       )}

@@ -50,6 +50,9 @@ function Discover() {
   const { genre: seed, q: term } = Route.useSearch();
   const [offset, setOffset] = useState(0);
   const q = "";
+  const [sort, setSort] = useState("default");
+  const [surprise, setSurprise] = useState("");
+  const tr = lang === "tr";
   const [category, setCategory] = useState<Category>("Trending");
   const [genre, setGenre] = useState(seed ?? "");
   useEffect(() => setGenre(seed ?? ""), [seed]);
@@ -78,7 +81,16 @@ function Discover() {
   const visible = filterFilms([...unique.values()], genre, year, minimum).filter(
     (f) => !seen.has(f.ref),
   );
-  const picks = rotatePicks(recs.data?.items ?? [], prefs.dismissed, offset, 10);
+  if (sort === "year") visible.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+  if (sort === "rating") visible.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  if (sort === "title") visible.sort((a, b) => a.title.localeCompare(b.title, lang));
+  const selected = visible.find((f) => f.ref === surprise);
+  const picks = rotatePicks(
+    recs.data?.items.filter((f) => !seen.has(f.ref)) ?? [],
+    prefs.dismissed,
+    offset,
+    10,
+  );
   const catalogue = films.data?.pages[0]?.mode === "catalogue";
   const theatrical = !q && (category === "Now playing" || category === "Coming soon");
   const filtered = !!(genre || year || minimum);
@@ -117,7 +129,20 @@ function Discover() {
               </Button>
             ))}
           </div>
-          <HideWatched />
+          <div className="flex flex-wrap gap-3 items-center justify-between">
+            <HideWatched />
+            <select
+              aria-label={tr ? "Yüklenen filmleri sırala" : "Sort loaded films"}
+              className={select}
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="default">{tr ? "Varsayılan sıra" : "Default order"}</option>
+              <option value="rating">{tr ? "En yüksek puan" : "Highest rated"}</option>
+              <option value="year">{tr ? "En yeni filmler" : "Newest films"}</option>
+              <option value="title">A–Z</option>
+            </select>
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <select
               className={select}
@@ -178,6 +203,34 @@ function Discover() {
               </Button>
             )}
           </div>
+          {visible.length > 0 && !(catalogue && theatrical) && (
+            <div className="flex flex-wrap gap-2 items-center text-sm">
+              <span className="text-muted-foreground">
+                {visible.length} {tr ? "film gösteriliyor" : "films shown"}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const pool =
+                    visible.length > 1 ? visible.filter((f) => f.ref !== surprise) : visible;
+                  setSurprise(pool[Math.floor(Math.random() * pool.length)]!.ref);
+                }}
+              >
+                {tr ? "Bana bir film seç" : "Pick a film for me"}
+              </Button>
+              {selected && (
+                <Link
+                  className="underline"
+                  aria-live="polite"
+                  to="/film/$ref"
+                  params={{ ref: selected.ref }}
+                >
+                  {selected.title} {selected.year}
+                </Link>
+              )}
+            </div>
+          )}
           {catalogue && !theatrical && (
             <p className="text-xs text-muted-foreground">
               {t("CineLog catalogue · Based on visible reviews.")}

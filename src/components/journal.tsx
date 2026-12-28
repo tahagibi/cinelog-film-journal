@@ -1,3 +1,4 @@
+import { LibraryTransfer } from "./library-transfer";
 import { Calendar, Goal } from "./diary";
 import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
@@ -100,7 +101,9 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
     tr = lang === "tr";
   const { userId } = useMe(),
     mine = userId === user;
-  const { prefs } = useLibrary();
+  const { prefs, update } = useLibrary();
+  const [selecting, setSelecting] = useState(false),
+    [selected, setSelected] = useState<string[]>([]);
   const qc = useQueryClient();
   const viewKey = ["library-state", userId, user, watchlist];
   const prior = qc.getQueryData<{
@@ -194,6 +197,132 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
   );
   return (
     <div ref={top} className="scroll-mt-16">
+      {mine && q.data && (
+        <>
+          <LibraryTransfer user={user} watchlist={watchlist} rows={items} refresh={invalidate} />
+          {!!count && (
+            <div className="flex flex-wrap items-center gap-2 mb-4 text-sm">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setSelecting(!selecting);
+                  setSelected([]);
+                }}
+              >
+                {selecting ? (tr ? "İptal" : "Cancel") : tr ? "Toplu seçim" : "Select films"}
+              </Button>
+              {selecting && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setSelected([
+                        ...new Set([
+                          ...selected,
+                          ...items.slice((page - 1) * size, page * size).map((r) => r.film.ref),
+                        ]),
+                      ])
+                    }
+                  >
+                    {tr ? "Sayfayı seç" : "Select page"}
+                  </Button>
+                  <span>
+                    {selected.length} {tr ? "seçildi" : "selected"}
+                  </span>
+                  {prefs.lists.length > 0 ? (
+                    <select
+                      className="max-w-full rounded border bg-card p-2"
+                      aria-label={tr ? "Listeye ekle" : "Add to list"}
+                      value=""
+                      disabled={!selected.length}
+                      onChange={(e) => {
+                        const name = e.target.value;
+                        if (!name) return;
+                        if (
+                          update((current) => ({
+                            lists: current.lists.map((l) =>
+                              l.name !== name
+                                ? l
+                                : {
+                                    ...l,
+                                    films: [
+                                      ...l.films,
+                                      ...rows
+                                        .filter(
+                                          (r) =>
+                                            selected.includes(r.film.ref) &&
+                                            !l.films.some((f) => f.ref === r.film.ref),
+                                        )
+                                        .map(({ film: { ref, title, year, posterUrl } }) => ({
+                                          ref,
+                                          title,
+                                          year,
+                                          posterUrl,
+                                        })),
+                                    ],
+                                  },
+                            ),
+                          }))
+                        ) {
+                          setSelected([]);
+                          toast.success(tr ? "Liste güncellendi" : "List updated");
+                        }
+                      }}
+                    >
+                      <option value="">{tr ? "Listeye ekle" : "Add to list"}</option>
+                      {prefs.lists.map((l) => (
+                        <option key={l.name}>{l.name}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    disabled={pending || !selected.length}
+                    onClick={async () => {
+                      if (
+                        watchlist &&
+                        !confirm(
+                          tr
+                            ? "Seçilenler izleme listesinden kaldırılsın mı?"
+                            : "Remove selected films from watchlist?",
+                        )
+                      )
+                        return;
+                      setPending(true);
+                      const failed: string[] = [];
+                      for (const id of selected) {
+                        try {
+                          await saveUserFilm(user, id, { on_watchlist: !watchlist });
+                        } catch {
+                          failed.push(id);
+                        }
+                      }
+                      await invalidate();
+                      setSelected(failed);
+                      setPending(false);
+                      if (failed.length)
+                        toast.error(
+                          tr ? "Kaydedilemeyenler seçili kaldı." : "Failed items remain selected.",
+                        );
+                      else toast.success(tr ? "İzleme listesi güncellendi" : "Watchlist updated");
+                    }}
+                  >
+                    {watchlist
+                      ? tr
+                        ? "Listeden çıkar"
+                        : "Remove from watchlist"
+                      : tr
+                        ? "İzleme listesine ekle"
+                        : "Add to watchlist"}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
       {mine && !watchlist && q.data && (
         <>
           <Goal rows={rows} year={new Date().getFullYear()} />
@@ -301,6 +430,23 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
               const { film, rating } = row;
               return (
                 <li key={film.ref} className="min-w-0">
+                  {mine && selecting && (
+                    <label className="flex gap-2 items-center mb-2 text-sm">
+                      <input
+                        type="checkbox"
+                        disabled={pending}
+                        checked={selected.includes(film.ref)}
+                        onChange={(e) =>
+                          setSelected(
+                            e.target.checked
+                              ? [...selected, film.ref]
+                              : selected.filter((id) => id !== film.ref),
+                          )
+                        }
+                      />
+                      {tr ? "Seç" : "Select"}
+                    </label>
+                  )}
                   <Link to="/film/$ref" params={{ ref: film.ref }}>
                     <Poster title={film.title} src={film.posterUrl} />
                     <span className="mt-2 block truncate text-sm">{film.title}</span>
@@ -314,7 +460,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                         : ""}
                     </p>
                   )}
-                  {mine && (
+                  {mine && !selecting && (
                     <button
                       className="mt-2 text-xs text-muted-foreground hover:underline"
                       disabled={pending}

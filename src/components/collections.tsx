@@ -1,3 +1,4 @@
+import { closeMatch } from "@/lib/journal";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLibrary } from "@/hooks/use-library";
@@ -117,6 +118,26 @@ export function Collections() {
   const tr = useLang().lang === "tr";
   const [title, setTitle] = useState("");
   const [editing, setEditing] = useState("");
+  const [search, setSearch] = useState("");
+  const lists = prefs.lists.filter(
+    (l) =>
+      !search.trim() ||
+      closeMatch(l.name, search.trim()) ||
+      l.films.some((f) => closeMatch(f.title, search.trim())),
+  );
+  function move(name: string, index: number, delta: number) {
+    update((current) => ({
+      lists: current.lists.map((l) => {
+        if (l.name !== name) return l;
+        const films = l.films.slice();
+        const dest = index + delta;
+        if (!films[index] || !films[dest]) return l;
+        [films[index], films[dest]] = [films[dest]!, films[index]!];
+        return { ...l, films };
+      }),
+    }));
+  }
+
   const valid =
     title.trim() &&
     !prefs.lists.some((l) => l.name.toLocaleLowerCase() === title.trim().toLocaleLowerCase());
@@ -171,7 +192,19 @@ export function Collections() {
           </Button>
         )}
       </form>
-      {prefs.lists.map((l) => (
+      {prefs.lists.length > 0 && (
+        <Input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label={tr ? "Listelerde ara" : "Search lists"}
+          placeholder={tr ? "Liste veya film adı ara" : "Find a list or film"}
+        />
+      )}
+      {!lists.length && search.trim() && (
+        <p className="mt-2 text-muted-foreground">{tr ? "Liste bulunamadı" : "No lists found"}</p>
+      )}
+      {lists.map((l) => (
         <div className="border-b py-4" key={l.name}>
           <h3 className="font-medium">
             {l.name} · {l.films.length}
@@ -186,13 +219,53 @@ export function Collections() {
           >
             {tr ? "Adı değiştir" : "Rename"}
           </Button>
+          {!!l.films.length && (
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                const text = [
+                  l.name,
+                  ...l.films.map(
+                    (film, i) =>
+                      i + 1 + ". " + film.title + (film.year ? " (" + film.year + ")" : ""),
+                  ),
+                ].join("\n");
+                try {
+                  await navigator.clipboard.writeText(text);
+                  toast.success(tr ? "Liste kopyalandı" : "List copied");
+                } catch {
+                  window.prompt(tr ? "Listeyi kopyala" : "Copy list", text);
+                }
+              }}
+            >
+              {tr ? "Metin olarak kopyala" : "Copy as text"}
+            </Button>
+          )}
           <details className="my-2">
             <summary className="cursor-pointer text-sm">
               {tr ? "Filmleri düzenle" : "Edit films"}
             </summary>
-            {l.films.map((f) => (
-              <div key={f.ref} className="flex justify-between gap-2 py-1 text-sm">
-                {f.title}
+            {l.films.map((f, index) => (
+              <div key={f.ref} className="flex flex-wrap items-center gap-1 py-1 text-sm">
+                <span className="min-w-20 flex-1 break-words">{f.title}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!index}
+                  aria-label={f.title + (tr ? " yukarı taşı" : " move up")}
+                  onClick={() => move(l.name, index, -1)}
+                >
+                  ↑
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={index === l.films.length - 1}
+                  aria-label={f.title + (tr ? " aşağı taşı" : " move down")}
+                  onClick={() => move(l.name, index, 1)}
+                >
+                  ↓
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -229,7 +302,19 @@ export function Collections() {
             variant="outline"
             onClick={() => {
               if (confirm(tr ? "Liste silinsin mi?" : "Delete list?")) {
-                update({ lists: prefs.lists.filter((item) => item !== l) });
+                if (update({ lists: prefs.lists.filter((item) => item !== l) }))
+                  toast(tr ? "Liste silindi" : "List deleted", {
+                    action: {
+                      label: tr ? "Geri al" : "Undo",
+                      onClick: () => {
+                        update((current) => ({
+                          lists: current.lists.some((v) => v.name === l.name)
+                            ? current.lists
+                            : [...current.lists, l],
+                        }));
+                      },
+                    },
+                  });
                 if (editing === l.name) {
                   setEditing("");
                   setTitle("");
