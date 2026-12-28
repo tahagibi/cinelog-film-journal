@@ -8,7 +8,17 @@ import type { ChatAction } from "./chat.functions";
 import { RevisionConflict, ready, snapshot, put, remove, get, list } from "./chat-storage.server";
 
 type Context = { userId: string; supabase: SupabaseClient<Database> };
-type Access = { joined: number | null; read: number; muted: boolean };
+type Access = {
+  pinned?: boolean;
+  restricted?: boolean;
+  quietCalls?: boolean;
+  hideSeen?: boolean;
+  cleared?: number;
+  receipt?: number;
+  joined: number | null;
+  read: number;
+  muted: boolean;
+};
 type Entry = Omit<Message, "author" | "reactions" | "photo"> & {
   seq: number;
   by: string;
@@ -89,7 +99,11 @@ function other(c: Chat, me: string) {
 }
 function visible(c: Chat, me: string, m: Entry) {
   const p = c.people[me];
-  return !!p && (p.joined === null ? !c.group && m.seq === 1 : m.seq > p.joined);
+  return (
+    !!p &&
+    m.seq > (p.cleared ?? 0) &&
+    (p.joined === null ? !c.group && m.seq === 1 : m.seq > p.joined)
+  );
 }
 function project(c: Chat, me: string, people: Map<string, Member>, limit: number): Room {
   const p = c.people[me]!;
@@ -100,6 +114,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   const entries = c.messages.filter((m) => visible(c, me, m));
   // Only summarize entries visible to this member. Never return the photo payload.
   const latest = !limit ? entries.at(-1) : undefined;
+  const partner = c.group ? undefined : c.people[other(c, me)];
   const messages: Message[] = limit
     ? entries.slice(-limit).map((m) => ({
         id: m.id,
@@ -110,7 +125,8 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
         film: active ? m.film : null,
         reply: active ? m.reply : null,
         reactions: Object.values(m.reactions),
-        seen: active && !c.group && m.by === me && c.people[other(c, me)]!.read >= m.seq,
+        seen:
+          active && !c.group && m.by === me && (partner?.receipt ?? partner?.read ?? 0) >= m.seq,
       }))
     : [];
   return {
@@ -135,7 +151,15 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
     members:
       active && limit ? Object.keys(c.people).map(member) : [{ ...member(c.admin), photo: null }],
     muted: p.muted,
-    unread: status === "request" ? 1 : entries.filter((m) => m.by !== me && m.seq > p.read).length,
+    pinned: !!p.pinned,
+    restricted: !!p.restricted,
+    quietCalls: !!p.quietCalls,
+    hideSeen: !!p.hideSeen,
+    unread: p.restricted
+      ? 0
+      : status === "request"
+        ? 1
+        : entries.filter((m) => m.by !== me && m.seq > p.read).length,
     messages,
     films: active && limit ? c.films : [],
     poll: active && limit && c.poll ? { ...c.poll, choice: c.votes[me] ?? null } : null,
@@ -410,11 +434,21 @@ async function updateChat(ctx: Context, a: ChatAction) {
       c.declined = true;
       c.messages = [];
     }
+  } else if (a.action === "roomOption") {
+    if (a.key !== "pinned") requireAccess(!c.group && status === "active");
+    p[a.key] = a.enabled;
+  } else if (a.action === "clearRoom") {
+    requireAccess(status === "active");
+    const last = c.messages.find((m) => m.id === a.through);
+    requireAccess(last && visible(c, me, last));
+    p.cleared = last.seq;
   } else if (a.action === "muteRoom") p.muted = a.muted;
   else if (a.action === "readRoom") {
     requireAccess(status !== "request");
     const entry = c.messages.find((m) => m.id === a.through);
     if (!entry || entry.seq <= p.read) return c.id;
+    if (!visible(c, me, entry)) throw Error("Message unavailable");
+    p.receipt = p.hideSeen || p.restricted ? (p.receipt ?? p.read) : entry.seq;
     p.read = entry.seq;
   } else if (a.action === "message") {
     requireAccess(
@@ -465,7 +499,18 @@ async function updateChat(ctx: Context, a: ChatAction) {
     if (upload) await remove(upload).catch(() => undefined);
     throw error;
   }
-  await wake([...Object.keys(c.people), ...(a.action === "removeMember" ? [a.user] : [])], "chat");
+  if (
+    a.action === "roomOption" ||
+    a.action === "clearRoom" ||
+    a.action === "muteRoom" ||
+    (a.action === "readRoom" && (p.hideSeen || p.restricted))
+  )
+    await wake([me], "chat");
+  else
+    await wake(
+      [...Object.keys(c.people), ...(a.action === "removeMember" ? [a.user] : [])],
+      "chat",
+    );
   if (erase) await remove(erase).catch(() => undefined);
   return c.id;
 }
@@ -480,7 +525,9 @@ export async function callRecipient(ctx: Context, room: string) {
   requireAccess(await ready());
   const { c } = await authorized(ctx, room);
   requireAccess(!c.group && state(c, ctx.userId) === "active");
-  return other(c, ctx.userId);
+  const recipient = other(c, ctx.userId);
+  requireAccess(!c.people[ctx.userId]?.restricted && !c.people[recipient]?.restricted);
+  return recipient;
 }
 export async function relayCall(ctx: Context, signal: import("./chat.functions").CallSignal) {
   const recipient = await callRecipient(ctx, signal.room);

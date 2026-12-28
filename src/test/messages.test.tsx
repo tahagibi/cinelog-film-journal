@@ -195,3 +195,63 @@ it.each([false, true])("starts a conversation using the plus menu (group=%s)", a
     vi.unstubAllGlobals();
   }
 });
+it("offers report and asks before blocking from a pending chat", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  chat.write.mockClear();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el),
+    qc = new QueryClient();
+  async function click(label: string, scope: string) {
+    const btn = Array.from(document.querySelectorAll<HTMLButtonElement>(scope)).find(
+      (b) => b.textContent === label,
+    )!;
+    expect(btn).toBeTruthy();
+    await act(async () => btn.click());
+  }
+  async function menu() {
+    const trigger = el.querySelector<HTMLButtonElement>('[aria-label="Sohbet seçenekleri"]')!;
+    await act(async () => {
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+    });
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={qc}>
+          <Messages initial="chat" />
+        </QueryClientProvider>,
+      ),
+    );
+    for (let i = 0; i < 3; i++)
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await menu();
+    await click("Şikâyet et", '[role="menuitem"]');
+    expect(document.querySelector('[role="dialog"] select')).toBeTruthy();
+    await click("İptal", '[role="dialog"] button');
+    await menu();
+    await click("Engelle", '[role="menuitem"]');
+    expect(chat.write).not.toHaveBeenCalled();
+    await click("Engelle", '[role="alertdialog"] button');
+    expect(chat.write).toHaveBeenCalledWith({
+      data: { action: "block", user: "person", enabled: true },
+    });
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    qc.clear();
+    vi.unstubAllGlobals();
+  }
+});

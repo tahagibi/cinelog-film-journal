@@ -313,3 +313,41 @@ it("only relays calls between accepted, unblocked direct participants", async ()
   await mutateChat(ctx(a), { action: "block", user: b, enabled: true });
   await expect(callRecipient(ctx(b), room)).rejects.toThrow();
 });
+it("keeps room settings personal and stops receipts and calls when restricted", async () => {
+  const room = await start(true);
+  await send(a, room, "initial");
+  for (const key of ["pinned", "quietCalls", "restricted"] as const)
+    await mutateChat(ctx(b), { action: "roomOption", room, key, enabled: true });
+  await send(a, room, "hello");
+  const mine = await thread(ctx(b), room, 30);
+  expect(mine).toMatchObject({ restricted: true, quietCalls: true, pinned: true, unread: 0 });
+  expect((await inbox(ctx(a), 0)).rooms[0]).toMatchObject({
+    restricted: false,
+    quietCalls: false,
+    pinned: false,
+  });
+  await expect(callRecipient(ctx(a), room)).rejects.toThrow();
+  await mutateChat(ctx(b), { action: "readRoom", room, through: mine.messages.at(-1)!.id });
+  expect((await thread(ctx(a), room, 30)).messages[0]?.seen).toBe(false);
+  await mutateChat(ctx(b), { action: "roomOption", room, key: "restricted", enabled: false });
+  expect(await callRecipient(ctx(a), room)).toBe(b);
+  await mutateChat(ctx(b), { action: "roomOption", room, key: "hideSeen", enabled: true });
+  await send(a, room, "second");
+  const last = (await thread(ctx(b), room, 30)).messages.at(-1)!;
+  await mutateChat(ctx(b), { action: "readRoom", room, through: last.id });
+  expect((await thread(ctx(a), room, 30)).messages.at(-1)?.seen).toBe(false);
+  await expect(
+    mutateChat(ctx(c), { action: "roomOption", room, key: "pinned", enabled: true }),
+  ).rejects.toThrow();
+});
+it("clears only my visible history, retaining later messages and the other person's attachments", async () => {
+  const room = await start(true);
+  await mutateChat(ctx(a), { action: "message", room, body: "old", photo: "image" });
+  const through = (await thread(ctx(b), room, 30)).messages[0]!.id;
+  await send(a, room, "new");
+  await mutateChat(ctx(b), { action: "clearRoom", room, through });
+  expect((await thread(ctx(b), room, 30)).messages.map((m) => m.body)).toEqual(["new"]);
+  await expect(photo(ctx(b), room, through)).rejects.toThrow();
+  expect(await photo(ctx(a), room, through)).toBe("image");
+  expect((await thread(ctx(a), room, 30)).messages).toHaveLength(2);
+});

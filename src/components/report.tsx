@@ -5,10 +5,18 @@ import { useLang } from "@/lib/i18n";
 import { submitReport, type Subject, type ReportData } from "@/lib/device.functions";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "./ui/dialog";
 import { Button } from "./ui/button";
-export function Report({ subject }: { subject: Subject }) {
+export function Report({
+  subject,
+  control,
+}: {
+  subject: Subject;
+  control?: { open: boolean; change: (v: boolean) => void };
+}) {
   const tr = useLang().lang === "tr";
-  const [open, setOpen] = useState(false),
+  const [localOpen, setLocalOpen] = useState(false),
     [busy, setBusy] = useState(false);
+  const open = control?.open ?? localOpen,
+    setOpen = control?.change ?? setLocalOpen;
   const [reason, setReason] = useState<ReportData["reason"]>("abuse");
   const submit = useServerFn(submitReport);
   const label = tr ? "Şikâyet et" : "Report";
@@ -19,11 +27,13 @@ export function Report({ subject }: { subject: Subject }) {
         if (!busy) setOpen(v);
       }}
     >
-      <DialogTrigger asChild>
-        <button type="button" className="text-xs text-muted-foreground hover:underline px-2 py-1">
-          {label}
-        </button>
-      </DialogTrigger>
+      {!control && (
+        <DialogTrigger asChild>
+          <button type="button" className="text-xs text-muted-foreground hover:underline px-2 py-1">
+            {label}
+          </button>
+        </DialogTrigger>
+      )}
       <DialogContent data-card-control>
         <DialogTitle>{label}</DialogTitle>
         <DialogDescription>

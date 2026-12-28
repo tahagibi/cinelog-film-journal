@@ -68,11 +68,13 @@ export function CallControls({
   room,
   name,
   enabled,
+  quiet = false,
   tr,
 }: {
   room: string;
   name: string;
   enabled: boolean;
+  quiet?: boolean;
   tr: boolean;
 }) {
   const relay = useServerFn(signalChat);
@@ -152,7 +154,7 @@ export function CallControls({
   async function receive(e: CallSignal) {
     if (!enabled || e?.room !== room || !e.id) return;
     const s = current.current;
-    if (e.type === "ring" && !s && document.visibilityState !== "hidden") {
+    if (e.type === "ring" && !quiet && !s && document.visibilityState !== "hidden") {
       show({ id: e.id, caller: false, video: e.video, phase: "incoming" });
       return;
     }

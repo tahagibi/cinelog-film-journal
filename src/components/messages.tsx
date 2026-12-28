@@ -1,8 +1,34 @@
-import { Ellipsis, Bell, UserRound } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "./ui/alert-dialog";
+import {
+  Ellipsis,
+  Bell,
+  UserRound,
+  Ban,
+  Flag,
+  Pin,
+  PinOff,
+  PhoneOff,
+  Phone,
+  Eye,
+  EyeOff,
+  Shield,
+  Images,
+  LogOut,
+  Trash2,
+} from "lucide-react";
 import { CallControls } from "./call-controls";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "./ui/dropdown-menu";
@@ -134,6 +160,12 @@ function ChatRow({
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-[15px] font-semibold">{title}</span>
+          {r.pinned && (
+            <Pin
+              className="size-3.5 shrink-0 text-primary"
+              aria-label={tr ? "Sabitlendi" : "Pinned"}
+            />
+          )}
           {r.muted && (
             <BellOff
               className="size-3.5 shrink-0 text-muted-foreground"
@@ -181,7 +213,9 @@ export function Messages({ initial = "" }: { initial?: string }) {
   const rooms = state.data.rooms;
   const visible = rooms.filter(
     (r) =>
-      (scope === "all" || (scope === "unread" ? r.unread > 0 : r.state !== "active")) &&
+      (r.restricted
+        ? scope === "requests"
+        : scope === "all" || (scope === "unread" ? r.unread > 0 : r.state !== "active")) &&
       (!filter.trim() ||
         closeMatch(r.name, filter) ||
         closeMatch(r.preview?.body ?? "", filter) ||
@@ -260,18 +294,27 @@ export function Messages({ initial = "" }: { initial?: string }) {
                       : "No requests."}
             </p>
           )}
-          {(["active", "request", "waiting"] as const).map((status, i) => {
-            const rows = visible.filter((r) => r.state === status);
+          {(["active", "request", "waiting", "restricted"] as const).map((status, i) => {
+            const rows = visible
+              .filter((r) => (r.restricted ? "restricted" : r.state) === status)
+              .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
             if (!rows.length) return null;
-            const Icon = status === "request" ? Inbox : status === "waiting" ? Send : Mail;
+            const Icon =
+              status === "restricted"
+                ? Shield
+                : status === "request"
+                  ? Inbox
+                  : status === "waiting"
+                    ? Send
+                    : Mail;
             return (
               <section key={status}>
                 <h2 className="flex items-center gap-2 px-2 pt-2 pb-1 text-[13px] font-semibold">
                   <Icon aria-hidden className="size-4 text-primary" />
                   {
                     (tr
-                      ? ["Sohbetler", "Mesaj istekleri", "Gönderilen istekler"]
-                      : ["Conversations", "Message requests", "Sent requests"])[i]
+                      ? ["Sohbetler", "Mesaj istekleri", "Gönderilen istekler", "Kısıtlananlar"]
+                      : ["Conversations", "Message requests", "Sent requests", "Restricted"])[i]
                   }
                   <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">
                     {rows.length}
@@ -590,7 +633,10 @@ function Conversation({
   const [jump, setJump] = useState(false);
   const visible = r.messages.filter(
     (m) =>
-      (kind === "all" || (kind === "films" && m.film) || (kind === "photos" && m.photo)) &&
+      (kind === "all" ||
+        (kind === "media" && (m.photo || m.film)) ||
+        (kind === "films" && m.film) ||
+        (kind === "photos" && m.photo)) &&
       (!search.trim() ||
         closeMatch([m.body, m.author.username, m.film?.title].join(" "), search.trim())),
   );
@@ -615,6 +661,54 @@ function Conversation({
   const [invite, setInvite] = useState("");
   const room = r.id;
   const [finding, setFinding] = useState(false);
+  const [report, setReport] = useState(false);
+  const [confirming, setConfirming] = useState<"block" | "restrict" | "clear" | "leave" | null>(
+    null,
+  );
+  const clearThrough = useRef<string | null>(null);
+  const memberPanel = useRef<HTMLDetailsElement>(null);
+  const option = (key: "quietCalls" | "hideSeen" | "pinned" | "restricted") =>
+    send("roomOption", { room, key, enabled: !r[key] });
+  const confirmations = {
+    block: [
+      tr ? "Engelle" : "Block",
+      tr
+        ? "Birebir mesajlar ve yeni davetler durur. Ortak grup mesajları görünür kalır. Engeli Ayarlar → Mesajlar bölümünden kaldırabilirsin."
+        : "Direct messages and new invitations stop. Shared groups stay visible. Unblock in Settings → Messages.",
+    ],
+    restrict: [
+      tr ? "Kısıtla" : "Restrict",
+      tr
+        ? "Sohbet İstekler’e taşınır. Aramalar ve bildirimler durur. Yeni okundu bilgisi paylaşılmaz."
+        : "Moves this chat to Requests, silences calls and notifications and stops sharing new read receipts.",
+    ],
+    clear: [
+      tr ? "Geçmişi benden temizle" : "Clear history for me",
+      tr
+        ? "Şu ana kadarki mesajlar ve ekleri yalnızca senin hesabından kaldırılır. Geri alınamaz. Diğer katılımcıların geçmişi korunur."
+        : "This removes the current messages and attachments from your account only. This cannot be undone. Other participants keep their history.",
+    ],
+    leave: [
+      tr ? "Gruptan ayrıl" : "Leave group",
+      tr
+        ? "Bu grubun mesajlarına erişimini kaybedeceksin."
+        : "You will lose access to the group conversation.",
+    ],
+  };
+  function applyChoice() {
+    if (confirming === "block" && peer) send("block", { user: peer.id, enabled: true }, back);
+    if (confirming === "restrict")
+      send("roomOption", { room, key: "restricted", enabled: true }, back);
+    if (confirming === "leave") send("leave", { room }, back);
+    if (confirming === "clear" && clearThrough.current)
+      send("clearRoom", { room, through: clearThrough.current }, () => {
+        setReply(null);
+        setSearch("");
+        setKind("all");
+        setFinding(false);
+      });
+  }
+
   const peer = r.group ? undefined : (r.peer ?? r.members.find((m) => m.id !== userId));
   const title = peer?.name || r.name;
   const portrait = (
@@ -653,7 +747,13 @@ function Conversation({
           <div className={identity}>{portrait}</div>
         )}
         {!r.group && (
-          <CallControls room={room} name={title} enabled={local && r.state === "active"} tr={tr} />
+          <CallControls
+            room={room}
+            name={title}
+            quiet={!!r.quietCalls}
+            enabled={local && r.state === "active" && !r.restricted}
+            tr={tr}
+          />
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -666,7 +766,11 @@ function Conversation({
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 rounded-xl p-1.5">
+          <DropdownMenuContent
+            align="end"
+            collisionPadding={12}
+            className="w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border-border bg-card p-1.5 shadow-xl [&_[role=menuitem]]:min-h-10 [&_[role=menuitem]]:cursor-pointer [&_[role=menuitem]]:gap-3 [&_[role=menuitem]]:rounded-xl"
+          >
             {peer?.username && (
               <DropdownMenuItem asChild>
                 <Link to="/u/$username" params={{ username: peer.username }}>
@@ -693,6 +797,44 @@ function Conversation({
                     : "Search chat"}
               </DropdownMenuItem>
             )}
+            {r.state === "active" && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setFinding(true);
+                  setKind("media");
+                  setSearch("");
+                }}
+              >
+                <Images />
+                {tr ? "Paylaşılan fotoğraf ve filmler" : "Shared photos and films"}
+              </DropdownMenuItem>
+            )}
+            {r.group && r.state === "active" && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (memberPanel.current) {
+                    memberPanel.current.open = true;
+                    memberPanel.current.scrollIntoView({ block: "center" });
+                  }
+                }}
+              >
+                <Users />
+                {tr ? "Grup üyeleri" : "Group members"}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            {local && !r.restricted && (
+              <DropdownMenuItem disabled={busy} onSelect={() => option("pinned")}>
+                {r.pinned ? <PinOff /> : <Pin />}
+                {r.pinned
+                  ? tr
+                    ? "Sabitlemeyi kaldır"
+                    : "Unpin chat"
+                  : tr
+                    ? "Sohbeti sabitle"
+                    : "Pin chat"}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               disabled={busy}
               onSelect={() => send("muteRoom", { room, muted: !r.muted })}
@@ -700,9 +842,122 @@ function Conversation({
               {r.muted ? <Bell /> : <BellOff />}
               {r.muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
             </DropdownMenuItem>
+            {local && peer && r.state === "active" && !r.restricted && (
+              <>
+                <DropdownMenuItem disabled={busy} onSelect={() => option("quietCalls")}>
+                  {r.quietCalls ? <Phone /> : <PhoneOff />}
+                  {r.quietCalls
+                    ? tr
+                      ? "Aramaları aç"
+                      : "Unmute calls"
+                    : tr
+                      ? "Aramaları sessize al"
+                      : "Mute calls"}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={busy} onSelect={() => option("hideSeen")}>
+                  {r.hideSeen ? <Eye /> : <EyeOff />}
+                  {r.hideSeen
+                    ? tr
+                      ? "Okundu bilgisini aç"
+                      : "Enable read receipts"
+                    : tr
+                      ? "Okundu bilgisini kapat"
+                      : "Disable read receipts"}
+                </DropdownMenuItem>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            {local && peer && r.state === "active" && (
+              <DropdownMenuItem
+                disabled={busy}
+                onSelect={() => (r.restricted ? option("restricted") : setConfirming("restrict"))}
+              >
+                <Shield />
+                {r.restricted
+                  ? tr
+                    ? "Kısıtlamayı kaldır"
+                    : "Unrestrict"
+                  : tr
+                    ? "Kısıtla"
+                    : "Restrict"}
+              </DropdownMenuItem>
+            )}
+            {peer && (
+              <>
+                <DropdownMenuItem onSelect={() => setReport(true)}>
+                  <Flag />
+                  {tr ? "Şikâyet et" : "Report"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  disabled={busy}
+                  onSelect={() => setConfirming("block")}
+                >
+                  <Ban />
+                  {tr ? "Engelle" : "Block"}
+                </DropdownMenuItem>
+              </>
+            )}
+            {local && r.state === "active" && newest && (
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                disabled={busy}
+                onSelect={() => {
+                  clearThrough.current = newest;
+                  setConfirming("clear");
+                }}
+              >
+                <Trash2 />
+                {tr ? "Geçmişi benden temizle" : "Clear history for me"}
+              </DropdownMenuItem>
+            )}
+            {r.group && r.state === "active" && (
+              <DropdownMenuItem
+                disabled={busy}
+                className="text-destructive focus:text-destructive"
+                onSelect={() => setConfirming("leave")}
+              >
+                <LogOut />
+                {tr ? "Gruptan ayrıl" : "Leave group"}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {peer && report && (
+          <Report
+            subject={{ kind: "profile", id: peer.id }}
+            control={{ open: report, change: setReport }}
+          />
+        )}
+        <AlertDialog
+          open={!!confirming}
+          onOpenChange={(open) => {
+            if (!open) setConfirming(null);
+          }}
+        >
+          {confirming && (
+            <AlertDialogContent className="max-w-[min(26rem,92vw)] rounded-2xl bg-card">
+              <AlertDialogTitle className="break-words">
+                {title} · {confirmations[confirming][0]}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{confirmations[confirming][1]}</AlertDialogDescription>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{tr ? "İptal" : "Cancel"}</AlertDialogCancel>
+                <AlertDialogAction disabled={busy} onClick={applyChoice}>
+                  {confirmations[confirming][0]}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          )}
+        </AlertDialog>
       </div>
+      {r.restricted && (
+        <p className="text-xs text-muted-foreground">
+          {tr
+            ? "Kısıtlandı · Aramalar, bildirimler ve okundu bilgisi kapalı."
+            : "Restricted · Calls, notifications and read receipts are off."}
+        </p>
+      )}
       {r.state === "waiting" && (
         <p className="text-sm text-muted-foreground">
           {tr
@@ -736,7 +991,7 @@ function Conversation({
       )}
       {r.group && r.state === "active" && (
         <>
-          <details>
+          <details ref={memberPanel}>
             <summary className="cursor-pointer">
               {tr ? "Üyeler" : "Members"} · {r.members.length}
             </summary>
@@ -774,14 +1029,6 @@ function Conversation({
                 )}
               </div>
             ))}
-            <Button
-              variant="outline"
-              onClick={() => {
-                if (confirm(tr ? "Gruptan ayrılsın mı?" : "Leave group?")) send("leave", { room });
-              }}
-            >
-              {tr ? "Gruptan ayrıl" : "Leave group"}
-            </Button>
           </details>
           <Group room={r} />
         </>
@@ -807,6 +1054,7 @@ function Conversation({
             onChange={(e) => setKind(e.target.value)}
           >
             <option value="all">{tr ? "Tümü" : "All"}</option>
+            <option value="media">{tr ? "Medya" : "Media"}</option>
             <option value="films">{tr ? "Filmler" : "Films"}</option>
             <option value="photos">{tr ? "Fotoğraflar" : "Photos"}</option>
           </select>

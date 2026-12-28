@@ -14,6 +14,13 @@ const operation = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("answerRoom"), room, accept: z.boolean() }),
   z.object({ action: z.literal("readRoom"), room, through: uuid.optional() }),
+  z.object({
+    action: z.literal("roomOption"),
+    room,
+    key: z.enum(["pinned", "restricted", "quietCalls", "hideSeen"]),
+    enabled: z.boolean(),
+  }),
+  z.object({ action: z.literal("clearRoom"), room, through: uuid }),
   z.object({ action: z.literal("muteRoom"), room, muted: z.boolean() }),
   z.object({
     action: z.literal("message"),
