@@ -30,3 +30,13 @@ it("persists read and removed status by account across refreshes", async () => {
   expect((await archiveFor("a", change)).items).toHaveLength(0);
   expect((await archiveFor("b", change)).items[0]?.read).toBe(false);
 });
+it("merges remote receipts into old and incoming notifications without restoring removed items", () => {
+  const first = mergeArchive(emptyArchive, change);
+  const next = mergeArchive(first, {
+    incoming: [{ ...event, id: "2" }],
+    legacy: [],
+    remote: { read: ["1"], removed: ["2"] },
+  });
+  expect(next.items.map((i) => [i.id, i.read])).toEqual([["1", true]]);
+  expect(next.removed).toEqual(["2"]);
+});

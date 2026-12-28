@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { getTextActivity } from "@/lib/text-posts.functions";
+import { getTextActivity, notificationState } from "@/lib/text-posts.functions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useMe } from "./use-me";
@@ -11,6 +11,8 @@ export function useActivity(enabled: boolean, poll = false) {
   const { profile, userId } = useMe();
   const { prefs } = useLibrary();
   const qc = useQueryClient();
+  const sync = useServerFn(notificationState);
+  const [offline, setOffline] = useState(false);
   const fetchEvents = useServerFn(getTextActivity);
   const [failed, setFailed] = useState(false);
   const archive = useQuery({
@@ -23,12 +25,14 @@ export function useActivity(enabled: boolean, poll = false) {
   const result = useQuery({
     queryKey: ["activity", userId, profile?.username, prefs.requested],
     queryFn: async () => {
-      const [events, posts] = await Promise.all([
+      const [events, posts, remote] = await Promise.all([
         activity(userId!, profile!.username, prefs.requested),
-        fetchEvents().catch(() => []),
+        fetchEvents().catch(() => null),
+        sync({ data: undefined }).catch(() => null),
       ]);
-      const incoming = [...events, ...posts];
-      await save({ incoming, legacy: prefs.readEvents });
+      setOffline(!remote || !posts);
+      const incoming = [...events, ...(posts ?? [])];
+      await save({ incoming, legacy: prefs.readEvents, ...(remote ? { remote } : {}) });
       return incoming;
     },
     enabled: enabled && !!userId && !!profile,
@@ -45,6 +49,18 @@ export function useActivity(enabled: boolean, poll = false) {
   async function save(change: Change) {
     if (!userId) return;
     const key = ["archive", userId];
+    if (!("incoming" in change)) {
+      const read = "read" in change ? change.read : [],
+        removed = "remove" in change ? [change.remove] : [];
+      void (async () => {
+        try {
+          for (let i = 0; i < Math.max(read.length, 1); i += 30)
+            await sync({ data: { read: read.slice(i, i + 30), removed } });
+        } catch {
+          setOffline(true);
+        }
+      })();
+    }
     try {
       const next = await archiveFor(userId, change);
       qc.setQueryData(key, next);
@@ -68,6 +84,7 @@ export function useActivity(enabled: boolean, poll = false) {
   return {
     items,
     result,
+    offline,
     failed: failed || archive.isError,
     loading: archive.isPending,
     mark: (id?: string) => save({ read: id ? [id] : items.map((n) => n.id) }),

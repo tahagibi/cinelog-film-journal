@@ -49,6 +49,7 @@ export function Notifications() {
     items: activity,
     mark,
     remove,
+    offline,
     failed,
     loading,
     result,
@@ -82,9 +83,13 @@ export function Notifications() {
             ? tr
               ? "Arşiv bu cihazda kaydedilemedi."
               : "Could not save this archive."
-            : tr
-              ? "Bildirim geçmişin bu tarayıcıda saklanır."
-              : "History is stored in this browser."}
+            : offline
+              ? tr
+                ? "Cihazlar arası eşitleme başarısız."
+                : "Device sync failed."
+              : tr
+                ? "Geçmiş bu tarayıcıda saklanır. Okundu ve silindi bilgileri hesabınla eşitlenir."
+                : "History stays in this browser. Read and dismissed states sync to your account."}
         </p>
       )}
       {local && result.isError && (
@@ -183,7 +188,7 @@ export function Notifications() {
               <summary className="cursor-pointer text-sm underline">
                 {tr ? "Gönderiyi aç" : "Open post"}
               </summary>
-              {openPost === n.id && <Posts filter={{ id: n.post }} />}
+              {openPost === n.id && <Posts filter={{ id: n.post, open: "yes" }} />}
             </details>
           )}
         </div>
@@ -364,6 +369,8 @@ export function Preferences({ section }: { section: string }) {
                       "reply",
                       "mention",
                       "helpful",
+                      "repost",
+                      "quote",
                     ].includes(kind) && (
                       <label className="block" key={kind}>
                         <input

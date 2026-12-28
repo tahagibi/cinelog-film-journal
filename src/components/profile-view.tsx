@@ -1,3 +1,4 @@
+import { ProfileTimeline } from "./timeline";
 import { useChat } from "@/hooks/use-chat";
 import { coverRatio } from "@/lib/cover-crop";
 import { Reposts } from "@/components/reposts";
@@ -336,7 +337,7 @@ function Activity({ id, me }: { id: string; me: string }) {
     queryFn: ({ pageParam }) => reviewPage({ author: id }, pageParam),
     initialPageParam: 0,
     getNextPageParam: (p, pages) => (p.more ? pages.length : undefined),
-    enabled: tab === "posts" || tab === "reviews",
+    enabled: tab === "reviews",
   });
   const history = useQuery({
     queryKey: ["vault", "history", me, id],
@@ -463,6 +464,7 @@ function Activity({ id, me }: { id: string; me: string }) {
       )}
       {mine && (tab === "likes" || tab === "replies") && (
         <div className="space-y-3">
+          <Posts key={tab} filter={{ type: tab }} />
           {personal.isError ? (
             <ErrorNote message={t("Could not load reviews.")} />
           ) : !personal.data ? (
@@ -481,7 +483,11 @@ function Activity({ id, me }: { id: string; me: string }) {
                 </Link>
               ))
           ) : (
-            <EmptyState title={tr ? "Henüz içerik yok" : "Nothing here yet"} />
+            <EmptyState
+              title={
+                tr ? "Film incelemelerinde henüz etkinlik yok" : "No activity on film reviews yet"
+              }
+            />
           )}
           {personal.hasNextPage && (
             <More
@@ -498,10 +504,10 @@ function Activity({ id, me }: { id: string; me: string }) {
           <Saved pins />
         </>
       )}
-      {tab === "posts" && <Reposts author={id} />}
+      {tab === "posts" && <ProfileTimeline author={id} />}
       {tab === "reposts" && <Reposts author={id} standalone />}
-      {(tab === "posts" || tab === "media") && <Posts filter={{ author: id, type: tab }} />}
-      {(tab === "posts" || tab === "reviews") && (
+      {tab === "media" && <Posts filter={{ author: id, type: tab }} />}
+      {tab === "reviews" && (
         <section className="max-w-3xl space-y-4">
           {reviews.isError && !reviews.data ? (
             <ErrorNote
@@ -515,7 +521,7 @@ function Activity({ id, me }: { id: string; me: string }) {
           ) : (
             reviews.data.pages
               .flatMap((p) => p.items)
-              .filter((r) => !mine || tab !== "posts" || !prefs.pins.includes(r.id))
+
               .map((r) => <ReviewCard key={r.id} review={r} />)
           )}
           {reviews.hasNextPage && (

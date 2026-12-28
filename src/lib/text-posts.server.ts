@@ -130,12 +130,17 @@ async function get(path: string) {
   return JSON.parse(await data.text()) as Document;
 }
 async function actions(post: string) {
-  const { data, error } = await files().list("actions/" + post, {
-    limit: 1000,
-    sortBy: { column: "created_at", order: "asc" },
-  });
-  if (error) throw Error("Could not load responses");
-  return data;
+  const result: { name: string; created_at: string | null }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await files().list("actions/" + post, {
+      offset,
+      limit: 500,
+      sortBy: { column: "created_at", order: "asc" },
+    });
+    if (error) throw Error("Could not load responses");
+    result.push(...data);
+    if (data.length < 500) return result;
+  }
 }
 export async function write(ctx: Context, action: TextAction) {
   const me = ctx.userId;
@@ -144,18 +149,21 @@ export async function write(ctx: Context, action: TextAction) {
     await available(true);
     const photos = action.photos ?? [];
     if (!action.body && !photos.length) throw Error("Empty post");
+    let recipient: string | null = null;
     if (action.quote) {
       if (valid.test(action.quote)) {
         if (!(await members(ctx, [owner(action.quote)])).has(owner(action.quote)))
           throw Error("Unavailable");
         await get("posts/" + action.quote);
+        recipient = owner(action.quote);
       } else {
         const { data, error } = await ctx.supabase
           .from("review_feed")
-          .select("id")
+          .select("id,user_id")
           .eq("id", action.quote)
           .maybeSingle();
         if (!data || error) throw Error("Unavailable");
+        recipient = data.user_id;
       }
     }
     const id = me + "_" + crypto.randomUUID();
@@ -184,6 +192,8 @@ export async function write(ctx: Context, action: TextAction) {
       if (store && uploaded.length) await store.remove(uploaded);
       throw e;
     }
+    if (recipient) await alertMember(ctx, recipient, "quote", id);
+    await mention(ctx, action.body, id, recipient);
     return;
   }
   const id = action.post;
@@ -245,8 +255,11 @@ export async function write(ctx: Context, action: TextAction) {
     }
   } else if (action.action === "delete") {
     const list = await actions(id);
-    const { error } = await files().remove(["posts/" + id, ...list.map((a) => folder + a.name)]);
-    if (error) throw Error("Delete failed");
+    const pathsToDelete = ["posts/" + id, ...list.map((a) => folder + a.name)];
+    for (let i = 0; i < pathsToDelete.length; i += 500) {
+      const { error } = await files().remove(pathsToDelete.slice(i, i + 500));
+      if (error) throw Error("Delete failed");
+    }
     if (doc.photoCount) await (await media()).remove(paths(id, doc.photoCount));
   } else if (action.action === "like") {
     const key = folder + "like_" + me;
@@ -256,16 +269,22 @@ export async function write(ctx: Context, action: TextAction) {
     if (!(await replyAllowed(ctx, owner(id), doc))) throw Error("Replies closed");
     const list = await actions(id);
     if (
-      list.length >= 990 ||
-      (action.parent &&
-        !list.some((a) => a.name.endsWith("_" + action.parent) && valid.test(a.name)))
+      action.parent &&
+      !list.some((a) => a.name.endsWith("_" + action.parent) && valid.test(a.name))
     )
       throw Error("Reply unavailable");
-    await put(folder + me + "_" + crypto.randomUUID(), {
+    const parent = list.find((a) => valid.test(a.name) && a.name.endsWith("_" + action.parent));
+    const parentId = parent ? owner(parent.name) : null;
+    if (parentId && !(await members(ctx, [parentId])).has(parentId)) throw Error("Unavailable");
+    const commentId = crypto.randomUUID();
+    await put(folder + me + "_" + commentId, {
       body: action.body,
       parent: action.parent,
       spoiler: action.spoiler,
     });
+    if (parentId && parentId !== owner(id))
+      await alertMember(ctx, parentId, "reply", id, commentId);
+    await mention(ctx, action.body, id, parentId, commentId);
   }
 }
 
@@ -309,6 +328,8 @@ export async function read(
     const { r, doc, list } = record;
     const likes = list.filter((a) => a.name.startsWith("like_"));
     const comments = list.filter((a) => valid.test(a.name));
+    if (f.personal === "likes" && !likes.some((a) => a.name === "like_" + ctx.userId)) continue;
+    if (f.personal === "replies" && !comments.some((a) => owner(a.name) === ctx.userId)) continue;
     const replies: Post["replies"] = [];
     if (f.id && withReplies) {
       const end = Math.max(0, comments.length - (f.replyOffset ?? 0));
@@ -419,6 +440,97 @@ export async function textActivity(ctx: Context) {
   });
 }
 
+// Alert keys contain references only. Recheck both actor and source visibility when reading.
+type Signal = "quote" | "repost" | "reply" | "mention";
+async function alertMember(
+  ctx: Context,
+  recipient: string,
+  kind: Signal,
+  target: string,
+  detail = "item",
+) {
+  if (recipient === ctx.userId) return;
+  // A failed secondary write must never cause a duplicate publication on retry.
+  try {
+    await put("alerts/" + recipient + "/" + [kind, ctx.userId, target, detail].join("."), {}, true);
+  } catch {
+    console.warn("CineLog notification could not be recorded");
+  }
+}
+async function mention(
+  ctx: Context,
+  body: string,
+  id: string,
+  skip: string | null,
+  detail?: string,
+) {
+  const handles = [
+    ...new Set(
+      Array.from(body.matchAll(/(?:^|\s)@([a-zA-Z0-9_]{3,24})\b/g), (m) => m[1]!.toLowerCase()),
+    ),
+  ].slice(0, 5);
+  if (!handles.length) return;
+  try {
+    const { data, error } = await ctx.supabase
+      .from("profiles")
+      .select("user_id")
+      .in("username", handles);
+    if (error) throw error;
+    await Promise.all(
+      data
+        .filter((p) => p.user_id !== skip && p.user_id !== owner(id))
+        .map((p) => alertMember(ctx, p.user_id, "mention", id, detail)),
+    );
+  } catch {
+    console.warn("CineLog mentions could not be recorded");
+  }
+}
+export async function signals(ctx: Context) {
+  if (!(await available(false))) return [];
+  const { data, error } = await files().list("alerts/" + ctx.userId, {
+    limit: 100,
+    sortBy: { column: "created_at", order: "desc" },
+  });
+  if (error) throw Error("Alerts unavailable");
+  const rows = data.map((a) => {
+    const [kind, actor, target] = a.name.split(".");
+    return {
+      kind: kind as Signal,
+      actor: actor!,
+      target: target!,
+      created: a.created_at!,
+      id: "alert:" + a.name,
+    };
+  });
+  if (!rows.length) return [];
+  const people = await members(
+    ctx,
+    rows.flatMap((r) => (valid.test(r.target) ? [r.actor, owner(r.target)] : [r.actor])),
+  );
+  const reviewIds = rows.filter((r) => !valid.test(r.target)).map((r) => r.target);
+  const allowed = reviewIds.length
+    ? await ctx.supabase.from("review_feed").select("id").in("id", reviewIds)
+    : { data: [] };
+  return rows.flatMap((r) => {
+    const actor = people.get(r.actor),
+      plain = valid.test(r.target);
+    if (
+      !actor ||
+      (plain ? !people.has(owner(r.target)) : !allowed.data?.some((v) => v.id === r.target))
+    )
+      return [];
+    return [
+      {
+        id: r.id,
+        kind: r.kind,
+        created: r.created,
+        actor: { ...actor, photo: null },
+        review: plain ? null : r.target,
+        post: plain ? r.target : null,
+      },
+    ];
+  });
+}
 // One reference per account and original. Never copy content into the share.
 export async function toggleRepost(ctx: Context, target: string, active: boolean) {
   const path = "reposts/" + ctx.userId + "." + target;
@@ -427,20 +539,24 @@ export async function toggleRepost(ctx: Context, target: string, active: boolean
       throw Error("Undo failed");
     return;
   }
+  let recipient: string | null = null;
   if (valid.test(target)) {
     if (!(await available(false)) || !(await members(ctx, [owner(target)])).has(owner(target)))
       throw Error("Unavailable");
     await get("posts/" + target);
+    recipient = owner(target);
   } else {
     const { data, error } = await ctx.supabase
       .from("review_feed")
-      .select("id")
+      .select("id,user_id")
       .eq("id", target)
       .maybeSingle();
     if (error || !data) throw Error("Unavailable");
+    recipient = data.user_id;
     await available(true);
   }
   await put(path, {}, true);
+  if (recipient) await alertMember(ctx, recipient, "repost", target);
 }
 
 async function refs(offset: number, limit: number, author?: string) {
@@ -503,4 +619,34 @@ export async function reposts(ctx: Context, f: TextFilter) {
     }),
   );
   return { items: rows.filter((r) => r !== null), next };
+}
+
+// Shard by event ID so two devices can mark unrelated notifications without replacing one another.
+type Receipt = { read: string[]; removed: string[] };
+export async function receipts(ctx: Context, change?: Receipt): Promise<Receipt> {
+  const out: Receipt = { read: [], removed: [] };
+  if (!(await available(!!change))) return out;
+  const folder = "receipts/" + ctx.userId;
+  if (change) {
+    for (const kind of ["read", "removed"] as const) {
+      await Promise.all(
+        change[kind].map(async (id) => {
+          if (!/^[a-zA-Z0-9:._+-]+$/.test(id)) throw Error("Invalid event");
+          const token = btoa(id).replaceAll("/", "_").replaceAll("+", "-").replaceAll("=", "");
+          await put(folder + "/" + kind + "." + token, {}, true);
+        }),
+      );
+    }
+    return change;
+  }
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await files().list(folder, { limit: 500, offset });
+    if (error) throw Error("Receipts unavailable");
+    for (const f of data) {
+      const [kind, token] = f.name.split(".");
+      if ((kind === "read" || kind === "removed") && token)
+        out[kind].push(atob(token.replaceAll("_", "/").replaceAll("-", "+")));
+    }
+    if (data.length < 500) return out;
+  }
 }

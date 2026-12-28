@@ -1,9 +1,6 @@
-import { useSocial } from "@/hooks/use-social";
-import { mergeTimeline, type Entry } from "@/lib/timeline";
-import { community, type Post } from "@/lib/social";
-import { readText, listReposts } from "@/lib/text-posts.functions";
-import { Repeat2 } from "lucide-react";
-import { PostCard } from "@/components/posts";
+import type { Entry } from "@/lib/timeline";
+import { useTimeline } from "@/hooks/use-timeline";
+import { Timeline } from "@/components/timeline";
 import { useState } from "react";
 import { Goal } from "@/components/diary";
 import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
@@ -14,9 +11,9 @@ import { Notifications, Saved } from "@/components/inbox";
 import { Page } from "@/components/app-shell";
 import { Compose, Posts } from "@/components/posts";
 import { SearchButton } from "@/components/search";
-import { More } from "@/components/journal";
+
 import { useLibrary } from "@/hooks/use-library";
-import { useInfiniteQuery } from "@tanstack/react-query";
+
 import { useLang } from "@/lib/i18n";
 import { People } from "@/components/people";
 import { useQuery } from "@tanstack/react-query";
@@ -24,8 +21,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Poster } from "@/components/poster";
-import { ReviewCard } from "@/components/review-card";
-import { EmptyState, ErrorNote, PosterRowSkeleton, ReviewSkeleton } from "@/components/states";
+
+import { EmptyState, ErrorNote, PosterRowSkeleton } from "@/components/states";
 import { Stars } from "@/components/stars";
 import { useFollowLinks, useMe } from "@/hooks/use-me";
 import { reviewPage, filmStats, listWatched, trendingReviews } from "@/lib/api";
@@ -60,7 +57,7 @@ function Feed() {
   if (post)
     return (
       <Page title={tr ? "Gönderi" : "Post"}>
-        <Posts key={post} filter={{ id: post }} />
+        <Posts key={post} filter={{ id: post, open: "yes" }} />
       </Page>
     );
   if (tab === "saved")
@@ -121,73 +118,9 @@ function Stream() {
       }),
     enabled: !!userId,
   });
-  const list = useInfiniteQuery({
-    refetchOnWindowFocus: false,
-    queryKey: ["reviews", "stream", userId, explore, explore ? "" : ids.join(",")],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => reviewPage(explore ? {} : { circle: ids }, pageParam),
-    getNextPageParam: (last, pages) => (last.more ? pages.length : undefined),
-    enabled: !!userId && (explore || links.isSuccess),
-  });
-  const { state, tr } = useSocial();
   const stream = explore ? "explore" : "circle";
-  const load = useServerFn(readText),
-    shares = useServerFn(listReposts);
-  const text = useInfiniteQuery({
-    queryKey: ["text-posts", userId, "stream", stream],
-    queryFn: ({ pageParam }) => load({ data: { stream, offset: pageParam } }),
-    initialPageParam: 0,
-    getNextPageParam: (p) => p.next ?? undefined,
-    enabled: !!userId,
-    retry: 1,
-  });
-  const reposts = useInfiniteQuery({
-    queryKey: ["reviews", "reposts", userId, undefined, stream],
-    queryFn: ({ pageParam }) => shares({ data: { stream, offset: pageParam } }),
-    initialPageParam: 0,
-    getNextPageParam: (p) => p.next ?? undefined,
-    enabled: !!userId,
-    retry: 1,
-  });
-  const rpc = useInfiniteQuery({
-    queryKey: ["posts", userId, { stream }],
-    queryFn: ({ pageParam }) => community<Post[]>("posts", { stream, page: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
-    enabled: !!state.data,
-  });
-  const sources = [list, text, reposts, ...(state.data ? [rpc] : [])];
-  const waiting = state.isPending || sources.some((q) => q.isPending);
-  const asEntry = (post: Post): Entry => ({
-    target: post.id,
-    post,
-    review: null,
-    created: post.created,
-  });
-  const { rows: entries, next } = mergeTimeline(
-    [
-      {
-        rows:
-          list.data?.pages.flatMap((p) =>
-            p.items.map((review) => ({
-              target: review.id,
-              review,
-              post: null,
-              created: review.createdAt,
-            })),
-          ) ?? [],
-        more: list.hasNextPage,
-      },
-      { rows: text.data?.pages.flatMap((p) => p.items.map(asEntry)) ?? [], more: text.hasNextPage },
-      { rows: reposts.data?.pages.flatMap((p) => p.items) ?? [], more: reposts.hasNextPage },
-      ...(state.data
-        ? [{ rows: rpc.data?.pages.flat().map(asEntry) ?? [], more: rpc.hasNextPage }]
-        : []),
-    ],
-    prefs.muted,
-    prefs.hiddenReviews,
-  );
-  const more = sources[next];
+  const timeline = useTimeline({ stream, ids, ready: explore || links.isSuccess });
+  const { entries, tr, list, text, reposts, sources, waiting, load, shares } = timeline;
   const fresh = useQuery({
     queryKey: ["stream-updates", userId, stream, ids.join(",")],
     enabled: !waiting,
@@ -323,63 +256,31 @@ function Stream() {
               message={t("Could not load who you follow.")}
               onRetry={() => void links.refetch()}
             />
-          ) : waiting ? (
-            <ReviewSkeleton />
           ) : (
-            <>
-              {sources.some((q) => q.isError && !q.data) && (
-                <ErrorNote
-                  message={tr ? "Akışın bir kısmı yüklenemedi." : "Some posts could not be loaded."}
-                  onRetry={() => sources.filter((q) => q.isError).forEach((q) => void q.refetch())}
+            <Timeline
+              timeline={timeline}
+              empty={
+                <EmptyState
+                  title={
+                    explore
+                      ? tr
+                        ? "Henüz gönderi yok"
+                        : "No posts yet"
+                      : t("Your circle is quiet")
+                  }
+                  action={
+                    !explore ? (
+                      <>
+                        <People />
+                        <Link to="/feed" search={{ tab: "explore" }} className="underline">
+                          {t("Open Explore")}
+                        </Link>
+                      </>
+                    ) : undefined
+                  }
                 />
-              )}
-              {entries.map((r) => (
-                <section key={r.target} className="space-y-1.5">
-                  {r.actor && (
-                    <Link
-                      to="/u/$username"
-                      params={{ username: r.actor.username }}
-                      className="flex items-center gap-2 px-3 text-xs text-muted-foreground hover:underline"
-                    >
-                      <Repeat2 className="size-4 text-repost" />@{r.actor.username}{" "}
-                      {tr ? "yeniden paylaştı" : "reposted"} ·{" "}
-                      {new Date(r.created).toLocaleString(lang)}
-                    </Link>
-                  )}
-                  {r.review ? <ReviewCard review={r.review} /> : <PostCard post={r.post!} />}
-                </section>
-              ))}
-              {more ? (
-                <More
-                  busy={more.isFetching}
-                  failed={more.isFetchNextPageError}
-                  load={() => void more.fetchNextPage()}
-                />
-              ) : (
-                !entries.length &&
-                !sources.some((q) => q.isError) && (
-                  <EmptyState
-                    title={
-                      explore
-                        ? tr
-                          ? "Henüz gönderi yok"
-                          : "No posts yet"
-                        : t("Your circle is quiet")
-                    }
-                    action={
-                      !explore ? (
-                        <>
-                          <People />
-                          <Link to="/feed" search={{ tab: "explore" }} className="underline">
-                            {t("Open Explore")}
-                          </Link>
-                        </>
-                      ) : undefined
-                    }
-                  />
-                )
-              )}
-            </>
+              }
+            />
           )}
         </div>
       </div>

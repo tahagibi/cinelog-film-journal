@@ -7,6 +7,10 @@ export function Help() {
   const answers = tr
     ? [
         [
+          "Filmsiz gönderi nasıl paylaşırım?",
+          "Ana sayfada metnini yaz veya dört fotoğrafa kadar ekle. İstersen anket aç, spoiler işaretle ve kimlerin yanıtlayabileceğini seç. Paylaş’a veya Ctrl + Enter’a bas. Fotoğraflar ve anket seçenekleri taslağa kaydedilmez.",
+        ],
+        [
           "Film nasıl kaydederim?",
           "Keşfet’te filmi bul. İzledim’e bas, tarihi seç ve yıldızların iki yarısını kullanarak puan ver. + ile daha sonra izlemek için ekleyebilirsin.",
         ],
@@ -32,6 +36,10 @@ export function Help() {
         ],
       ]
     : [
+        [
+          "How do I post without a film?",
+          "Write a post on Home or attach up to four photos. You can add a poll, mark spoilers and choose who can reply. Select Post or press Ctrl + Enter. Drafts do not save photos or polls.",
+        ],
         [
           "How do I log a film?",
           "Open a film in Discover, mark it watched and select a date. Use each half of a star to rate it. Use + to save it for later.",
@@ -73,7 +81,7 @@ export function Help() {
       )}
       {!!prefs.hiddenReviews.length && (
         <Button variant="outline" onClick={() => update({ hiddenReviews: [] })}>
-          {tr ? "Gizlenen incelemeleri geri getir" : "Restore hidden reviews"}
+          {tr ? "Gizlenen gönderileri geri getir" : "Restore hidden posts"}
         </Button>
       )}
       <div className="flex flex-wrap gap-4">

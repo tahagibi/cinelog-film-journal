@@ -131,7 +131,11 @@ it("uses the reader's review view for film reposts and keeps only references", a
     },
   });
   await toggleRepost(ctx, target, true);
-  expect([...objects.values()]).toEqual(["{}"]);
+  expect([...objects.keys()]).toEqual([
+    "reposts/" + reader + "." + target,
+    "alerts/" + author + "/repost." + reader + "." + target + ".item",
+  ]);
+  expect([...objects.values()]).toEqual(["{}", "{}"]);
   expect((await reposts(ctx, { author: reader, offset: 0 })).items[0]?.review).toMatchObject({
     body: "A review",
     containsSpoilers: true,
@@ -140,7 +144,13 @@ it("uses the reader's review view for film reposts and keeps only references", a
   expect((await reposts(ctx, { offset: 0 })).items).toHaveLength(0);
   await expect(toggleRepost(ctx, target, true)).rejects.toThrow();
   await toggleRepost(ctx, target, false);
-  expect(objects.size).toBe(0);
+  expect(await ownReposts(ctx)).toEqual([]);
+  // Historical alerts retain no review text and still respect loss of access.
+  const { signals } = await import("@/lib/text-posts.server");
+  expect(await signals(ctx)).toEqual([]);
+  expect([...objects.keys()]).toEqual([
+    "alerts/" + author + "/repost." + reader + "." + target + ".item",
+  ]);
 });
 it("restricts media to permitted viewers, preserves images on edits and cleans up", async () => {
   const { images } = await import("@/lib/text-posts.server");
@@ -200,4 +210,38 @@ it("limits reply changes to their author and paginates nested replies", async ()
   ).toMatchObject({ body: "b", liked: true, spoiler: true, edited: true });
   await write(other, { action: "deleteReply", post, comment });
   expect((await read(me, { offset: 0, id: post })).items[0]!.replyCount).toBe(25);
+});
+it("delivers quotes and reposts to the original owner without copying post text", async () => {
+  const { signals } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    other = session(reader, true);
+  await write(me, publish);
+  const quote = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(other, { ...publish, quote });
+  await toggleRepost(other, quote, true);
+  expect((await signals(me)).map((e) => e.kind).sort()).toEqual(["quote", "repost"]);
+  expect(await signals(other)).toEqual([]);
+  expect(JSON.stringify(await signals(me))).not.toContain("muazzam");
+});
+it("keeps notification receipts isolated by authenticated account", async () => {
+  const { receipts } = await import("@/lib/text-posts.server");
+  const state = {
+    read: ["comment:my-post:2026-12-28T00:00:00+00:00"],
+    removed: ["alert:quote.id"],
+  };
+  await receipts(session(author), state);
+  expect(await receipts(session(author))).toEqual(state);
+  expect(await receipts(session(reader))).toEqual({ read: [], removed: [] });
+});
+it("only filters personal film-free activity for the current viewer", async () => {
+  const me = session(author),
+    other = session(reader, true);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(other, { action: "like", post, liked: true });
+  await write(other, { action: "reply", post, body: "ok", parent: null });
+  for (const personal of ["likes", "replies"] as const) {
+    expect((await read(other, { offset: 0, personal })).items).toHaveLength(1);
+    expect((await read(me, { offset: 0, personal })).items).toHaveLength(0);
+  }
 });

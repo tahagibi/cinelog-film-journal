@@ -62,6 +62,7 @@ export type TextAction = z.infer<typeof input>;
 const filters = z.object({
   id: id.optional(),
   author: z.string().uuid().optional(),
+  personal: z.enum(["likes", "replies"]).optional(),
   media: z.boolean().optional(),
   replyOffset: z.number().int().nonnegative().optional(),
   term: z.string().max(200).optional(),
@@ -80,8 +81,8 @@ export const readText = createServerFn({ method: "POST" })
 export const getTextActivity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { textActivity } = await import("./text-posts.server");
-    return textActivity(context);
+    const { textActivity, signals } = await import("./text-posts.server");
+    return (await Promise.all([textActivity(context), signals(context)])).flat();
   });
 
 export const setRepost = createServerFn({ method: "POST" })
@@ -114,4 +115,16 @@ export const loadPostPhotos = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { images } = await import("./text-posts.server");
     return images(context, data.id);
+  });
+
+const receipt = z.object({
+  read: z.array(z.string().max(384)).max(30),
+  removed: z.array(z.string().max(384)).max(1),
+});
+export const notificationState = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((data) => receipt.optional().parse(data))
+  .handler(async ({ context, data }) => {
+    const { receipts } = await import("./text-posts.server");
+    return receipts(context, data);
   });

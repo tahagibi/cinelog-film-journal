@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -28,7 +28,15 @@ import { More } from "./journal";
 import { useQuery } from "@tanstack/react-query";
 import { useLang } from "@/lib/i18n";
 
-export function Photo({ onChange }: { onChange: (s: string) => void }) {
+export function Photo({
+  onChange,
+  limit = 1,
+  processing,
+}: {
+  onChange: (s: string) => void;
+  limit?: number;
+  processing?: (value: boolean) => void;
+}) {
   const tr = useLang().lang === "tr";
   return (
     <label className="relative flex cursor-pointer items-center gap-1 rounded-md p-2 hover:bg-muted focus-within:ring">
@@ -37,34 +45,46 @@ export function Photo({ onChange }: { onChange: (s: string) => void }) {
         className="absolute inset-0 w-full cursor-pointer opacity-0"
         aria-label={tr ? "Fotoğraf seç" : "Choose photo"}
         type="file"
+        multiple={limit > 1}
         accept="image/jpeg,image/png,image/webp"
         onChange={async (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          e.target.value = "";
-          try {
-            if (
-              file.size > 8000000 ||
-              !["image/jpeg", "image/png", "image/webp"].includes(file.type)
-            )
-              throw Error();
-            const image = await createImageBitmap(file);
-            const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.max(1, Math.round(image.width * ratio));
-            canvas.height = Math.max(1, Math.round(image.height * ratio));
-            const ctx = canvas.getContext("2d");
-            if (!ctx) throw Error();
-            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-            image.close();
-            const src = canvas.toDataURL("image/jpeg", 0.78);
-            if (src.length > 1400000) throw Error();
-            onChange(src);
-          } catch {
-            toast.error(
-              tr ? "Daha küçük bir JPG, PNG veya WebP seç." : "Choose a smaller JPEG, PNG or WebP.",
+          const files = Array.from(e.target.files ?? []);
+          if (!files.length) return;
+          if (files.length > limit)
+            toast.info(
+              tr
+                ? "En fazla " + limit + " fotoğraf daha ekleyebilirsin."
+                : "You can add " + limit + " more photos.",
             );
-          }
+          processing?.(true);
+          e.target.value = "";
+          for (const file of files.slice(0, limit))
+            try {
+              if (
+                file.size > 8000000 ||
+                !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+              )
+                throw Error();
+              const image = await createImageBitmap(file);
+              const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(image.width * ratio));
+              canvas.height = Math.max(1, Math.round(image.height * ratio));
+              const ctx = canvas.getContext("2d");
+              if (!ctx) throw Error();
+              ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+              image.close();
+              const src = canvas.toDataURL("image/jpeg", 0.78);
+              if (src.length > 1400000) throw Error();
+              onChange(src);
+            } catch {
+              toast.error(
+                tr
+                  ? "Daha küçük bir JPG, PNG veya WebP seç."
+                  : "Choose a smaller JPEG, PNG or WebP.",
+              );
+            }
+          processing?.(false);
         }}
       />
     </label>
@@ -173,7 +193,8 @@ function DraftComposer({
   const { state, send, busy: sending, reason, tr } = useSocial();
   const writer = useTextWriter(tr);
   const plain = state.error?.message === "unavailable";
-  const busy = sending || writer.isPending;
+  const [processing, setProcessing] = useState(false);
+  const busy = processing || sending || writer.isPending;
   const editor = useRef<HTMLTextAreaElement>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [poll, setPoll] = useState<string[]>([]);
@@ -306,7 +327,11 @@ function DraftComposer({
           Spoiler
         </label>
         {!busy && photos.length < (plain ? 4 : state.data ? 1 : 0) && (
-          <Photo onChange={(src) => setPhotos((old) => [...old, src].slice(0, plain ? 4 : 1))} />
+          <Photo
+            processing={setProcessing}
+            limit={plain ? 4 - photos.length : 1}
+            onChange={(src) => setPhotos((old) => [...old, src].slice(0, plain ? 4 : 1))}
+          />
         )}
         {plain && (
           <>
@@ -325,6 +350,9 @@ function DraftComposer({
             )}
             <Audience value={audience} change={setAudience} tr={tr} />
           </>
+        )}
+        {processing && (
+          <small role="status">{tr ? "Fotoğraf hazırlanıyor…" : "Processing photo…"}</small>
         )}
         <small className="ml-auto text-muted-foreground">
           {body.length >= 400 ? body.length + "/500" : ""}
@@ -637,6 +665,37 @@ export function PostCard({
             >
               {prefs.saved.includes(saved) ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
             </Button>
+            {post.author.id !== userId && (
+              <details className="text-xs">
+                <summary className="cursor-pointer py-2 px-3">{tr ? "Diğer" : "More"}</summary>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    update({ hiddenReviews: [...new Set([...prefs.hiddenReviews, post.id])] });
+                    toast(tr ? "Akıştan gizlendi" : "Hidden from feed", {
+                      action: {
+                        label: tr ? "Geri al" : "Undo",
+                        onClick: () => {
+                          update((current) => ({
+                            hiddenReviews: current.hiddenReviews.filter((id) => id !== post.id),
+                          }));
+                        },
+                      },
+                    });
+                  }}
+                >
+                  {tr ? "Akıştan gizle" : "Hide from feed"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => update({ muted: [...new Set([...prefs.muted, post.author.id])] })}
+                >
+                  {tr ? "Sessize al" : "Mute"} @{post.author.username}
+                </Button>
+              </details>
+            )}
             {post.author.id === userId && (
               <Button
                 variant="ghost"
@@ -768,7 +827,19 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
   const text = useInfiniteQuery({
     queryKey: ["text-posts", userId, filter],
     queryFn: ({ pageParam }) =>
-      fetchText({ data: { ...filter, media: filter["type"] === "media", offset: pageParam } }),
+      fetchText({
+        data: {
+          ...filter,
+          media: filter["type"] === "media",
+          personal:
+            filter["type"] === "likes"
+              ? "likes"
+              : filter["type"] === "replies"
+                ? "replies"
+                : undefined,
+          offset: pageParam,
+        },
+      }),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: plain && !!userId,
@@ -781,10 +852,27 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
   if (!state.data && !plain) return null;
   return (
     <div className="space-y-4 empty:hidden">
+      {plain &&
+        filter["type"] === "media" &&
+        text.isSuccess &&
+        !text.hasNextPage &&
+        !rows.length &&
+        !q.data?.pages.flat().length && (
+          <p className="text-sm text-muted-foreground">
+            {tr ? "Henüz fotoğraf yok" : "No photos yet"}
+          </p>
+        )}
       {plain && filter["id"] && text.isSuccess && !rows.length && (
         <small>{tr ? "Gönderi kullanılamıyor" : "Post unavailable"}</small>
       )}
-      {plain && rows.map((p) => <PostCard key={p.id} expanded={!!filter["id"]} post={p} />)}
+      {plain &&
+        rows.map((p) => (
+          <PostCard
+            key={p.id}
+            expanded={filter["open"] === "yes" || filter["type"] === "replies"}
+            post={p}
+          />
+        ))}
       {plain && text.isError && (
         <button
           className="text-sm text-muted-foreground underline"
@@ -849,8 +937,28 @@ function Audience({
 function Gallery({ id }: { id: string }) {
   const { userId, tr } = useSocial();
   const load = useServerFn(loadPostPhotos);
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!box.current || typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
   const q = useQuery({
     queryKey: ["post-images", userId, id],
+    enabled: near,
     queryFn: () => load({ data: { id } }),
     retry: 1,
     gcTime: 30000,
@@ -861,7 +969,7 @@ function Gallery({ id }: { id: string }) {
         {tr ? "Fotoğrafı tekrar yükle" : "Retry photo"}
       </button>
     );
-  if (!q.data) return <div className="h-36 rounded-lg bg-muted animate-pulse" />;
+  if (!q.data) return <div ref={box} className="h-36 rounded-lg bg-muted animate-pulse" />;
   return (
     <div className={q.data.length === 1 ? "" : "grid grid-cols-2 gap-1"}>
       {q.data.map((src, i) => (

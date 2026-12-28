@@ -3,7 +3,11 @@ import type { Notification } from "./social";
 export type Archive = { items: Notification[]; removed: string[] };
 export const emptyArchive: Archive = { items: [], removed: [] };
 export type Change =
-  | { incoming: Omit<Notification, "read">[]; legacy: string[] }
+  | {
+      incoming: Omit<Notification, "read">[];
+      legacy: string[];
+      remote?: { read: string[]; removed: string[] };
+    }
   | { read: string[] }
   | { remove: string };
 
@@ -20,15 +24,19 @@ export function mergeArchive(previous: Archive, change: Change): Archive {
       items: previous.items.map((n) => (ids.has(n.id) ? { ...n, read: true } : n)),
     };
   }
-  const removed = new Set(previous.removed);
+  const removed = new Set([...previous.removed, ...(change.remote?.removed ?? [])]);
+  const read = new Set([...change.legacy, ...(change.remote?.read ?? [])]);
   const items = new Map(previous.items.map((n) => [n.id, n]));
   for (const n of change.incoming) {
     if (!removed.has(n.id))
-      items.set(n.id, { ...n, read: items.get(n.id)?.read ?? change.legacy.includes(n.id) });
+      items.set(n.id, { ...n, read: !!items.get(n.id)?.read || read.has(n.id) });
   }
   return {
-    ...previous,
-    items: [...items.values()].sort((a, b) => Date.parse(b.created) - Date.parse(a.created)),
+    removed: [...removed],
+    items: [...items.values()]
+      .filter((n) => !removed.has(n.id))
+      .map((n) => (read.has(n.id) ? { ...n, read: true } : n))
+      .sort((a, b) => Date.parse(b.created) - Date.parse(a.created)),
   };
 }
 
