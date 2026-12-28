@@ -89,6 +89,7 @@ export function ReviewOptions({ review: r }: { review: ReviewItem }) {
           {userId !== r.userId && (
             <>
               <DropdownMenuItem
+                className="cursor-pointer"
                 onSelect={() => {
                   if (
                     update({

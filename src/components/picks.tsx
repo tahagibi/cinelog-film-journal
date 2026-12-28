@@ -1,3 +1,4 @@
+import { recommendationWhy } from "@/lib/recommend";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -77,24 +78,14 @@ export function PickOptions({ film }: { film: FilmLite & { reason?: string | nul
   const { prefs, update } = useLibrary();
   const { lang, t } = useLang(),
     tr = lang === "tr";
-  const reason = film.reason;
-  const why = !reason
-    ? tr
-      ? "Genel film seçkisi"
-      : "General selection"
-    : !tr
-      ? reason
-      : reason.startsWith("Directed by ")
-        ? "Yönetmen · " + reason.slice(12)
-        : reason.startsWith("With ")
-          ? "Oyuncu · " + reason.slice(5)
-          : "Sevdiğin tür · " + t(reason.replace(/^More | like your favourites$/g, ""));
+  const why = recommendationWhy(film, tr, t);
   return (
     <details className="mt-1 text-xs text-muted-foreground">
       <summary className="cursor-pointer">{tr ? "Neden?" : "Why?"}</summary>
       <p className="my-2 break-words">{why}</p>
       <button
-        className="text-left underline"
+        type="button"
+        className="min-h-8 max-w-full cursor-pointer rounded-md text-left text-[11px] font-medium underline underline-offset-4 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]"
         onClick={() => {
           if (update({ dismissed: [...new Set([...prefs.dismissed, film.ref])] }))
             toast(tr ? "Öneri gizlendi" : "Suggestion hidden", {

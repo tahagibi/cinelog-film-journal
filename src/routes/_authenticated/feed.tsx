@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_authenticated/feed")({
   component: Feed,
 });
 
-const ROW = "grid grid-cols-3 gap-3";
+const ROW = "grid grid-cols-[repeat(auto-fit,minmax(min(94px,100%),1fr))] gap-3";
 
 function Feed() {
   const { tab, room, post } = Route.useSearch();
@@ -259,7 +259,7 @@ function Stream() {
             className={tab(explore)}
             aria-current={explore ? "page" : undefined}
           >
-            {t("For you")}
+            {tr ? "Topluluk" : "Community"}
           </Link>
         </nav>
         <div className="mt-4 space-y-4">
@@ -316,7 +316,7 @@ function Stream() {
                       <>
                         <People />
                         <Link to="/feed" search={{ tab: "explore" }} className="underline">
-                          {t("Open Explore")}
+                          {tr ? "Topluluk akışına git" : "Open Community"}
                         </Link>
                       </>
                     ) : undefined
@@ -426,7 +426,10 @@ function Stream() {
                         </span>
                       ) : null}
                     </div>
-                    <span className="mt-2.5 block break-words text-[13px] font-medium">
+                    <span
+                      title={f.title}
+                      className="mt-2.5 line-clamp-2 min-h-9 break-words text-[13px] leading-[18px] font-medium"
+                    >
                       {f.title}
                     </span>
                   </Link>

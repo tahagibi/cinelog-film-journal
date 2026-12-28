@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { recommend } from "@/lib/recommend";
+import { recommend, weeklyPicks, recommendationWhy } from "@/lib/recommend";
 import { rankTrending } from "@/lib/trending";
 
 const film = (ref: string, genres: string[], directors: string[] = [], cast: string[] = []) => ({
@@ -59,5 +59,35 @@ describe("trending reviews", () => {
       5,
     );
     expect(out.map((r) => r.id)).toEqual(["new", "old"]);
+  });
+});
+
+describe("recommendation explanations", () => {
+  const translate = (g: string) => (g === "Drama" ? "Dram" : g);
+  it("keeps the real TMDB rank after skipping watched films", () => {
+    const [pick] = weeklyPicks([{ ref: "a" }, { ref: "b" }, { ref: "c" }], new Set(["a"]), 1);
+    expect(pick?.film.ref).toBe("b");
+    expect(recommendationWhy({ ...pick, genres: ["Drama"] }, true, translate)).toBe(
+      "TMDB haftalık trendlerinde 2. sırada · Dram",
+    );
+  });
+  it("uses a favourite that actually shares the matching credit", () => {
+    const [pick] = recommend(
+      [
+        { title: "Other", rating: 5, ...film("x", ["Drama"]) },
+        { title: "Arrival", rating: 4, ...film("y", [], ["Denis Villeneuve"]) },
+      ],
+      [film("z", [], ["Denis Villeneuve"])],
+      new Set(),
+      1,
+    );
+    expect(recommendationWhy({ evidence: pick!.evidence }, false, translate)).toBe(
+      "You liked Arrival. Shared director · Denis Villeneuve",
+    );
+  });
+  it("does not claim trend status offline", () => {
+    expect(recommendationWhy({ director: "Brad Bird", year: 2007 }, false, translate)).toBe(
+      "Outside your watched films · Brad Bird · 2007",
+    );
   });
 });

@@ -517,6 +517,7 @@ export async function sharedCatalogue() {
   const { data, error } = await supabase
     .from("films")
     .select("*")
+    .eq("source", "tmdb")
     .order("created_at", { ascending: false })
     .limit(400);
   if (error) throw new Error("Could not load these films.");

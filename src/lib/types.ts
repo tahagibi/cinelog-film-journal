@@ -22,7 +22,19 @@ export type Film = {
 
 export type FilmLite = Pick<Film, "ref" | "title" | "year" | "posterUrl">;
 
-export type Recommendation = FilmLite & { match: number | null; reason: string | null };
+export type Recommendation = FilmLite & {
+  match: number | null;
+  reason: string | null;
+  weeklyRank?: number;
+  genres?: string[];
+  director?: string;
+  evidence?: {
+    kind: "cast" | "directors" | "genres";
+    name: string;
+    title?: string;
+    crewOnly?: boolean;
+  };
+};
 
 type FeedRow = Database["public"]["Views"]["review_feed"]["Row"];
 

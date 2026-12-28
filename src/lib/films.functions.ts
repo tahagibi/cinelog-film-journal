@@ -4,7 +4,14 @@ import { categories, cataloguePicks, type PickFilm } from "./discovery";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { hasTaste, buildTaste, recommend, HIGH_RATING, type RatedFilm } from "./recommend";
+import {
+  weeklyPicks,
+  hasTaste,
+  buildTaste,
+  recommend,
+  HIGH_RATING,
+  type RatedFilm,
+} from "./recommend";
 import {
   discoverMovies,
   genreIdByName,
@@ -54,6 +61,7 @@ export const searchFilms = createServerFn({ method: "GET" })
     let films = context.supabase
       .from("films")
       .select("id,title,year,poster_url,genres")
+      .eq("source", "tmdb")
       .order("created_at", { ascending: false })
       .order("id")
       .range(start, start + 30);
@@ -73,6 +81,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       const { data: near } = await context.supabase
         .from("films")
         .select("id,title,year,poster_url,genres")
+        .eq("source", "tmdb")
         .limit(400);
       matches = (near ?? []).filter((f) => closeMatch(f.title, q)).slice(0, 30);
     }
@@ -185,7 +194,7 @@ export const getRecommendations = createServerFn({ method: "GET" })
           const { data: batch, error } = await supabase
             .from("user_films")
             .select(
-              "rating, watched, film:films(id,source,source_id,genres,directors,cast_names,director_ids,cast_ids)",
+              "rating, watched, film:films(id,title,source,source_id,genres,directors,cast_names,director_ids,cast_ids)",
             )
             .eq("user_id", userId)
             .eq("watched", true)
@@ -198,20 +207,26 @@ export const getRecommendations = createServerFn({ method: "GET" })
       }
       const [vault, { data: catalogue, error: catError }] = await Promise.all([
         history(),
-        supabase.from("films").select("*").order("created_at", { ascending: false }).limit(400),
+        supabase
+          .from("films")
+          .select("*")
+          .eq("source", "tmdb")
+          .order("created_at", { ascending: false })
+          .limit(400),
       ]);
       if (catError) throw Error("Recommendations are unavailable right now.");
       const seen = new Set<string>();
       const rated: RatedFilm[] = [];
       const personIds = new Map<string, number>();
       for (const v of vault) {
-        if (!v.film) continue;
+        if (!v.film || v.film.source === "sample") continue;
         if (v.watched) {
           seen.add(v.film.id);
           if (v.film.source === "tmdb") seen.add(`tmdb-${v.film.source_id}`);
         }
         if (v.rating !== null && Number(v.rating) >= HIGH_RATING) {
           rated.push({
+            title: v.film.title,
             rating: Number(v.rating),
             genres: v.film.genres,
             directors: v.film.directors,
@@ -274,15 +289,18 @@ export const getRecommendations = createServerFn({ method: "GET" })
             }
             await Promise.all(jobs);
           } else {
-            const trending = (await trendingMovies()).filter(
-              (f) => !seen.has(f.ref) && !inCatalogue.has(f.ref),
-            );
-            return {
-              personalised,
-              items: trending
-                .slice(0, data.limit)
-                .map((f) => ({ ...lite(f), match: null, reason: null })),
-            };
+            const trending = weeklyPicks(await trendingMovies(), seen, data.limit);
+            if (trending.length)
+              return {
+                personalised,
+                items: trending.map(({ film, weeklyRank }) => ({
+                  ...lite(film),
+                  match: null,
+                  reason: null,
+                  weeklyRank,
+                  genres: film.genres,
+                })),
+              };
           }
         } catch {
           // TMDB is down: fall back to the shared catalogue alone.
@@ -293,14 +311,25 @@ export const getRecommendations = createServerFn({ method: "GET" })
         const items = [...candidates.values()]
           .filter((f) => !seen.has(f.ref))
           .slice(0, data.limit)
-          .map((f) => ({ ...lite(f), match: null, reason: null }));
+          .map((f) => ({
+            ...lite(f),
+            match: null,
+            reason: null,
+            genres: f.genres,
+            ...(f.directors[0] ? { director: f.directors[0] } : {}),
+          }));
         return { personalised, items };
       }
 
       const scored = recommend(rated, [...candidates.values()], seen, data.limit);
       return {
         personalised,
-        items: scored.map((s) => ({ ...lite(s.film), match: s.match, reason: s.reason })),
+        items: scored.map((s) => ({
+          ...lite(s.film),
+          match: s.match,
+          reason: s.reason,
+          evidence: { ...s.evidence, crewOnly: s.evidence.kind === "directors" && !s.film.id },
+        })),
       };
     },
   );
@@ -324,6 +353,7 @@ export const getExtras = createServerFn({ method: "GET" })
         const { data: rows } = await context.supabase
           .from("films")
           .select("*")
+          .eq("source", "tmdb")
           .neq("id", data.ref)
           .overlaps("genres", film.genres)
           .limit(12);
