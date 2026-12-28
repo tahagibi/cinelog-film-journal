@@ -260,3 +260,24 @@ it("makes profile showcases opt-in and checks privacy on every read", async () =
   await publishShowcase(me, null);
   expect(await readShowcase(other, author)).toBeNull();
 });
+it("isolates optional library backups and rejects mismatched owner IDs", async () => {
+  const { privateBackup } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    other = session(reader, true);
+  const backup = JSON.stringify({
+    version: 1,
+    userId: author,
+    lists: [],
+    pins: [],
+    favorites: [],
+    saved: ["film"],
+    goals: {},
+    rewatches: {},
+  });
+  await privateBackup(me, backup);
+  expect((await privateBackup(me))?.saved).toEqual(["film"]);
+  await expect(privateBackup(other)).rejects.toThrow();
+  await expect(privateBackup(other, backup)).rejects.toThrow();
+  await privateBackup(me, null);
+  expect(objects.size).toBe(0);
+});

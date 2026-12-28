@@ -376,6 +376,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
   const [year, setYear] = useState(new Date().getFullYear());
   const records = mine ? viewings(history.data ?? [], prefs.rewatches) : (history.data ?? []);
   const summary = wrapped(records, year);
+  const previous = wrapped(records, year - 1);
   const years = [
     ...new Set([
       new Date().getFullYear(),
@@ -455,6 +456,14 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
               {summary.count} {tr ? "izleme" : "viewings"} · {Math.round(summary.minutes / 60)}{" "}
               {tr ? "saat" : "hours"}
             </p>
+            {previous.count > 0 && (
+              <p className="mb-4 text-sm text-muted-foreground">
+                {year - 1} · {previous.count} {tr ? "izleme" : "viewings"} ·{" "}
+                {tr ? "Değişim" : "Change"} {summary.count > previous.count ? "+" : ""}
+                {summary.count - previous.count} (
+                {Math.round((100 * (summary.count - previous.count)) / previous.count)}%)
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               {[
                 [tr ? "Tür" : "Genre", t(summary.genre)],

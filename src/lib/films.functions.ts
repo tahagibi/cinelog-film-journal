@@ -179,17 +179,28 @@ export const getRecommendations = createServerFn({ method: "GET" })
   .handler(
     async ({ data, context }): Promise<{ personalised: boolean; items: Recommendation[] }> => {
       const { supabase, userId } = context;
-      const [{ data: vault, error: vaultError }, { data: catalogue, error: catError }] =
-        await Promise.all([
-          supabase
+      async function history() {
+        const result = [];
+        for (let start = 0; ; start += 500) {
+          const { data: batch, error } = await supabase
             .from("user_films")
-            .select("rating, watched, film:films(*)")
+            .select(
+              "rating, watched, film:films(id,source,source_id,genres,directors,cast_names,director_ids,cast_ids)",
+            )
             .eq("user_id", userId)
-            .limit(1000),
-          supabase.from("films").select("*").order("created_at", { ascending: false }).limit(400),
-        ]);
-      if (vaultError || catError) throw new Error("Recommendations are unavailable right now.");
-
+            .eq("watched", true)
+            .order("film_id")
+            .range(start, start + 499);
+          if (error) throw Error("Recommendations are unavailable right now.");
+          result.push(...batch);
+          if (batch.length < 500) return result;
+        }
+      }
+      const [vault, { data: catalogue, error: catError }] = await Promise.all([
+        history(),
+        supabase.from("films").select("*").order("created_at", { ascending: false }).limit(400),
+      ]);
+      if (catError) throw Error("Recommendations are unavailable right now.");
       const seen = new Set<string>();
       const rated: RatedFilm[] = [];
       const personIds = new Map<string, number>();

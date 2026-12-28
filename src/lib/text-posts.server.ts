@@ -716,3 +716,29 @@ export async function readShowcase(ctx: Context, id: string) {
     lists: profile.lists.map((l) => ({ name: l.name, films: films(l.films) })),
   };
 }
+
+export async function privateBackup(ctx: Context, content?: string | null) {
+  const key = "private-backups/" + ctx.userId;
+  const { restore } = await import("./backup");
+  if (typeof content === "string") {
+    const parsed = restore(JSON.parse(content), ctx.userId);
+    const json = JSON.stringify({ version: 1, userId: ctx.userId, ...parsed });
+    if (new TextEncoder().encode(json).length > 1500000) throw Error("Backup too large");
+    const store = await media(true);
+    const { error } = await store.upload(key, json, {
+      contentType: "application/json",
+      upsert: true,
+      cacheControl: "0",
+    });
+    if (error) throw Error("Cannot store backup");
+    return null;
+  }
+  const store = await media();
+  if (content === null) {
+    if ((await store.remove([key])).error) throw Error("Cannot remove backup");
+    return null;
+  }
+  const { error, data } = await store.download(key);
+  if (error || !data) throw Error("Backup unavailable");
+  return restore(JSON.parse(await data.text()), ctx.userId);
+}

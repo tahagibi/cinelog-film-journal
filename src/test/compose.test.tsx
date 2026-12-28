@@ -137,3 +137,40 @@ it("inserts an emoji at the cursor and restores focus without posting", async ()
   expect(view.field.selectionStart).toBe(7);
   view.unmount();
 });
+it("allows photo-only uploads and supports selecting multiple images", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 320, height: 200, close: vi.fn() }));
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
+  const jpeg = "data:image/jpeg;base64,/9j/AA==";
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(jpeg);
+  const { writeText } = await import("@/lib/text-posts.functions");
+  const view = show();
+  try {
+    const input = view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.multiple).toBe(true);
+    Object.defineProperty(input, "files", {
+      value: [
+        new File(["a"], "a.png", { type: "image/png" }),
+        new File(["b"], "b.png", { type: "image/png" }),
+      ],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const button = Array.from(view.container.querySelectorAll("button")).find(
+      (b) => b.textContent === "Paylaş",
+    )!;
+    expect(button.disabled).toBe(false);
+    await act(async () => {
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+    expect(writeText).toHaveBeenCalledWith({
+      data: { action: "publish", spoiler: false, body: "", photos: [jpeg, jpeg] },
+    });
+  } finally {
+    view.unmount();
+  }
+});

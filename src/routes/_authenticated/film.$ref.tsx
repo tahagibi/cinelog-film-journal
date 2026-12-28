@@ -238,6 +238,9 @@ function FilmPage({ filmRef }: { filmRef: string }) {
             {[
               f.year,
               f.runtime ? f.runtime + (tr ? " dk" : " min") : null,
+              ...(info?.countries ?? []).map((c) =>
+                new Intl.DisplayNames([lang], { type: "region" }).of(c),
+              ),
               info?.certification ? "TR · " + info.certification : null,
             ]
               .filter(Boolean)
@@ -417,6 +420,15 @@ function FilmPage({ filmRef }: { filmRef: string }) {
           </details>
         </div>
       </div>
+      {id && prefs.lists.some((l) => l.films.some((item) => item.ref === id)) && (
+        <p className="mt-5 text-sm text-muted-foreground">
+          {tr ? "Listelerim" : "My lists"} ·{" "}
+          {prefs.lists
+            .filter((l) => l.films.some((item) => item.ref === id))
+            .map((l) => l.name)
+            .join(" · ")}
+        </p>
+      )}
       <Audience id={id} info={info} />
       {info && <Credits info={info} />}
       <Shelf title={tr ? "Benzer filmler" : "Similar films"} items={similar} />

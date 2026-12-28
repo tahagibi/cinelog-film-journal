@@ -176,7 +176,8 @@ type Extended = TmdbListItem & {
   release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
   backdrop_path?: string | null;
   credits?: { cast: Person[]; crew: Person[] };
-  belongs_to_collection?: { id: number };
+  belongs_to_collection?: { id: number; name?: string };
+  production_countries?: { iso_3166_1: string; name: string }[];
   similar?: TmdbList;
   videos?: { results: Video[] };
   "watch/providers"?: { results: { TR?: Offers } };
@@ -230,6 +231,10 @@ export async function extraDetails(id: number, language: string) {
     title: m.title,
     overview: m.overview ?? "",
     originalTitle: m.original_title ?? null,
+    countries: (m.production_countries ?? [])
+      .map((c) => c.iso_3166_1)
+      .filter((c) => /^[A-Z]{2}$/.test(c)),
+    collection: m.belongs_to_collection?.name ?? null,
     certification:
       m.release_dates?.results
         .find((r) => r.iso_3166_1 === "TR")

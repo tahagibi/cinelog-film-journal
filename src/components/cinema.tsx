@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { getArtist, getExtras } from "@/lib/films.functions";
 import { distribution } from "@/lib/journal";
-import { audience } from "@/lib/api";
+import { watchedHistory, audience } from "@/lib/api";
 import { useFollowLinks, useMe } from "@/hooks/use-me";
 import { useLang } from "@/lib/i18n";
 import { Shelf } from "./journal";
@@ -125,6 +125,15 @@ export function Artist({
 }
 
 export function Credits({ info }: { info: Info }) {
+  const { userId } = useMe();
+  const history = useQuery({
+    queryKey: ["vault", "history", userId, userId],
+    queryFn: () => watchedHistory(userId!),
+    enabled: !!userId && !!info.parts.length,
+  });
+  const seen = new Set(history.data?.map((entry) => entry.film.tmdbRef));
+  const [remaining, setRemaining] = useState(false);
+
   const { lang } = useLang();
   const tr = lang === "tr";
   const names = {
@@ -179,7 +188,30 @@ export function Credits({ info }: { info: Info }) {
           JustWatch · TMDB ↗
         </a>
       </section>
-      <Shelf title={tr ? "Serideki diğer filmler" : "More in this collection"} items={info.parts} />
+      {!!info.parts.length && (
+        <section className="mb-5">
+          {history.data && (
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span>
+                {info.collection} · {info.parts.filter((f) => seen.has(f.ref)).length}/
+                {info.parts.length} {tr ? "diğer film izlendi" : "other films watched"}
+              </span>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={remaining}
+                  onChange={(e) => setRemaining(e.target.checked)}
+                />{" "}
+                {tr ? "İzlemediklerim" : "Unwatched only"}
+              </label>
+            </div>
+          )}
+          <Shelf
+            title={tr ? "Serideki diğer filmler" : "More in this collection"}
+            items={info.parts.filter((f) => !remaining || !seen.has(f.ref))}
+          />
+        </section>
+      )}
     </>
   );
 }

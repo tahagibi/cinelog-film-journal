@@ -31,3 +31,20 @@ export function threadRows<T extends { id: string; body: string }>(rows: T[]) {
   }
   return result;
 }
+
+// Reverse only the root conversations. Replies keep their chronological order.
+export function visibleThreads<T extends { id: string; depth: number }>(
+  rows: T[],
+  collapsed: string[],
+  latest: boolean,
+) {
+  const groups: T[][] = [];
+  let skip: number | null = null;
+  for (const row of rows) {
+    if (skip !== null && row.depth > skip) continue;
+    skip = collapsed.includes(row.id) ? row.depth : null;
+    if (!row.depth || !groups.length) groups.push([]);
+    groups.at(-1)!.push(row);
+  }
+  return (latest ? groups.reverse() : groups).flat();
+}

@@ -160,3 +160,22 @@ export const getShowcase = createServerFn({ method: "POST" })
     const { readShowcase } = await import("./text-posts.server");
     return readShowcase(context, data);
   });
+
+export const accountBackup = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .discriminatedUnion("action", [
+        z.object({ action: z.literal("read") }),
+        z.object({ action: z.literal("remove") }),
+        z.object({ action: z.literal("write"), value: z.string().max(1500000) }),
+      ])
+      .parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { privateBackup } = await import("./text-posts.server");
+    return privateBackup(
+      context,
+      data.action === "write" ? data.value : data.action === "remove" ? null : undefined,
+    );
+  });

@@ -1,8 +1,8 @@
 import { EmojiPicker } from "@/components/emoji-picker";
 import { CardText } from "@/components/card-interactions";
 import { Mentions } from "@/components/mentions";
-import { threadRows, replyLink } from "@/lib/threads";
-import { useRef } from "react";
+import { threadRows, replyLink, visibleThreads } from "@/lib/threads";
+import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -69,9 +69,27 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
   });
   const rows = threadRows(comments.data?.pages.flatMap((p) => p.slice(0, 30)) ?? []);
+  const located = useRef("");
+  useEffect(() => {
+    const hash = location.hash;
+    if (!/^#comment-[a-f0-9-]{36}$/i.test(hash) || located.current === hash) return;
+    const el = document.getElementById(hash.slice(1));
+    if (el) {
+      located.current = hash;
+      el.scrollIntoView({ block: "center" });
+    } else if (comments.hasNextPage && !comments.isFetching && !comments.isError)
+      void comments.fetchNextPage();
+  }, [comments]);
   const [reply, setReply] = useState<string | null>(null);
   const target = rows.find((r) => r.id === reply);
-  const prefix = target ? replyLink(target.id) : "";
+  const tr = lang === "tr";
+  const [spoiler, setSpoiler] = useState(false),
+    [open, setOpen] = useState<string[]>([]),
+    [collapsed, setCollapsed] = useState<string[]>([]),
+    [latest, setLatest] = useState(false);
+  const parents = new Set(rows.map((r) => r.parent));
+  const spoilerLabel = "[Spoiler]\n";
+  const prefix = (target ? replyLink(target.id) : "") + (spoiler ? spoilerLabel : "");
   const max = 2000 - prefix.length;
 
   const refresh = () =>
@@ -84,6 +102,8 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     mutationFn: () => addComment(me, id, prefix + body.trim()),
     onSuccess: () => {
       setBody("");
+      setSpoiler(false);
+      setCollapsed([]);
       setReply(null);
       return refresh();
     },
@@ -148,7 +168,9 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                     ? "Yorum artık görünmüyor"
                     : "Comment unavailable"}
               </strong>
-              <p className="truncate text-muted-foreground">{target?.body}</p>
+              <p className="truncate text-muted-foreground">
+                {target?.body.startsWith(spoilerLabel) ? "Spoiler" : target?.body}
+              </p>
             </div>
             <Button
               type="button"
@@ -162,6 +184,12 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
         )}
         <Textarea
           ref={editor}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
           aria-label={t("Write a comment")}
           placeholder={t("Write a comment")}
           rows={3}
@@ -180,6 +208,15 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
               change={setBody}
               disabled={post.isPending}
             />
+            <label className="flex gap-1 items-center">
+              <input
+                type="checkbox"
+                disabled={post.isPending}
+                checked={spoiler}
+                onChange={(e) => setSpoiler(e.target.checked)}
+              />{" "}
+              Spoiler
+            </label>
             {body.length}/{max}
           </span>
           <Button disabled={!valid}>
@@ -187,6 +224,44 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
           </Button>
         </div>
       </form>
+      {!!rows.length && (
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-pressed={latest}
+            onClick={() => setLatest(!latest)}
+          >
+            {latest ? (tr ? "En eski başa" : "Oldest first") : tr ? "En yeni başa" : "Newest first"}
+          </Button>
+          {rows.some((r) => r.depth > 0) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setCollapsed(
+                  collapsed.length ? [] : rows.filter((r) => parents.has(r.id)).map((r) => r.id),
+                )
+              }
+            >
+              {collapsed.length
+                ? tr
+                  ? "Tüm yanıtları aç"
+                  : "Expand replies"
+                : tr
+                  ? "Yanıtları daralt"
+                  : "Collapse replies"}
+            </Button>
+          )}
+          {comments.hasNextPage && (
+            <small>
+              {tr
+                ? "Sıralama yüklenen yorumlara uygulanır."
+                : "Ordering applies to loaded comments."}
+            </small>
+          )}
+        </div>
+      )}
       {comments.isError ? (
         <ErrorNote
           message={t("Could not load comments.")}
@@ -198,7 +273,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
         <EmptyState title={t("No comments yet")} />
       ) : (
         <ol className="divide-y divide-border">
-          {rows.map((c) => (
+          {visibleThreads(rows, collapsed, latest).map((c) => (
             <li
               key={c.id}
               id={"comment-" + c.id}
@@ -249,6 +324,42 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                     {lang === "tr" ? "Yanıtla" : "Reply"}
                   </Button>
                 )}
+                {parents.has(c.id) && (
+                  <button
+                    className="text-xs underline"
+                    aria-expanded={!collapsed.includes(c.id)}
+                    onClick={() =>
+                      setCollapsed(
+                        collapsed.includes(c.id)
+                          ? collapsed.filter((id) => id !== c.id)
+                          : [...collapsed, c.id],
+                      )
+                    }
+                  >
+                    {collapsed.includes(c.id)
+                      ? tr
+                        ? "Yanıtları aç"
+                        : "Expand replies"
+                      : tr
+                        ? "Gizle"
+                        : "Collapse"}
+                  </button>
+                )}
+                <button
+                  className="text-xs underline"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(
+                        location.origin + location.pathname + "#comment-" + c.id,
+                      );
+                      toast.success(tr ? "Bağlantı kopyalandı" : "Link copied");
+                    } catch {
+                      toast.error(tr ? "Kopyalanamadı" : "Copy failed");
+                    }
+                  }}
+                >
+                  {tr ? "Bağlantı" : "Copy link"}
+                </button>
                 {c.user_id === me && (
                   <Button
                     className="ml-auto"
@@ -263,12 +374,20 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   </Button>
                 )}
               </div>
-              <CardText
-                body={c.body}
-                full
-                tr={lang === "tr"}
-                className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]"
-              />
+              {c.body.startsWith(spoilerLabel) && !open.includes(c.id) ? (
+                <Button size="sm" variant="outline" onClick={() => setOpen([...open, c.id])}>
+                  {tr ? "Spoiler · Göster" : "Spoiler · Reveal"}
+                </Button>
+              ) : (
+                <CardText
+                  body={
+                    c.body.startsWith(spoilerLabel) ? c.body.slice(spoilerLabel.length) : c.body
+                  }
+                  full
+                  tr={lang === "tr"}
+                  className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]"
+                />
+              )}
             </li>
           ))}
           {comments.hasNextPage && (

@@ -1,3 +1,5 @@
+import { useServerFn } from "@tanstack/react-start";
+import { accountBackup } from "@/lib/text-posts.functions";
 import { ShowcaseSettings } from "@/components/showcase";
 import { PictureInput } from "@/components/picture-input";
 import { useLibrary } from "@/hooks/use-library";
@@ -251,6 +253,31 @@ function LocalData() {
   const { prefs, update } = useLibrary();
   const { userId } = useMe();
   const tr = useLang().lang === "tr";
+  const remote = useServerFn(accountBackup);
+  const cloud = useMutation({
+    mutationFn: async (action: "read" | "write" | "remove") => {
+      const { lists, favorites, saved, pins, goals, rewatches } = prefs;
+      const value = JSON.stringify({
+        version: 1,
+        userId,
+        lists,
+        favorites,
+        saved,
+        pins,
+        goals,
+        rewatches,
+      });
+      const result = await remote({ data: action === "write" ? { action, value } : { action } });
+      if (result && !update(result)) return;
+      toast.success(tr ? "İşlem tamamlandı" : "Done");
+    },
+    onError: () =>
+      toast.error(
+        tr
+          ? "Yedek bulunamadı veya işlem başarısız oldu. Dosya yedeğini kullanabilirsin."
+          : "Backup unavailable or action failed. You can still use file backups.",
+      ),
+  });
   function backup() {
     const { lists, favorites, saved, pins, goals, rewatches } = prefs;
     const url = URL.createObjectURL(
@@ -278,6 +305,47 @@ function LocalData() {
           ? "Bu tarayıcıdaki listelerini, favorilerini, kayıtlarını, sabitlerini, hedeflerini ve tekrar izlemelerini yedekle."
           : "Back up lists, favourites, bookmarks, pins, goals and rewatches stored in this browser."}
       </p>
+      <fieldset disabled={!userId || cloud.isPending} className="space-y-2 border-y py-4">
+        <legend className="font-semibold">
+          {tr ? "Özel hesap yedeği" : "Private account backup"}
+        </legend>
+        <p className="text-xs text-muted-foreground">
+          {tr
+            ? "Bu altı kategoriyi diğer cihazına aktarabilirsin. Tek yedek tutulur, otomatik eşitleme yapılmaz. Üst sınır 1,5 MB."
+            : "Transfer these six categories to another device. One manual backup, up to 1.5 MB."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(["write", "read", "remove"] as const).map((action, i) => (
+            <Button
+              key={action}
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const prompt = (
+                  tr
+                    ? [
+                        "Hesap yedeği bu cihazdaki verilerle değiştirilsin mi?",
+                        "Bu cihazdaki altı kategori hesap yedeğiyle değiştirilsin mi?",
+                        "Hesap yedeği silinsin mi? Bu cihazdaki veriler korunur.",
+                      ]
+                    : [
+                        "Replace the account backup with this device’s data?",
+                        "Replace local data in these six categories from the account backup?",
+                        "Delete the account backup? Local data will stay.",
+                      ]
+                )[i];
+                if (confirm(prompt)) cloud.mutate(action);
+              }}
+            >
+              {
+                (tr
+                  ? ["Hesaba yedekle", "Hesaptan yükle", "Yedeği sil"]
+                  : ["Back up to account", "Restore from account", "Delete backup"])[i]
+              }
+            </Button>
+          ))}
+        </div>
+      </fieldset>
       <Button onClick={backup} disabled={!userId}>
         {tr ? "Yedek indir" : "Download backup"}
       </Button>
