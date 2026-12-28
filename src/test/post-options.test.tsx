@@ -68,7 +68,7 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     userId: "other",
     authorName: "Writer",
     authorUsername: "writer",
-    body: "Hidden text",
+    body: "Hidden text\nSecond\nThird\nLast line",
     filmTitle: "Arrival",
     rating: 4,
     containsSpoilers: true,
@@ -102,7 +102,20 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     expect(document.querySelector("textarea")?.value).toBe(post.body);
     await render({ ...original, quote: "film" });
     expect(el.textContent).toContain("Arrival");
-    expect(el.textContent).not.toContain("Hidden text");
+    const spoiler = el.querySelector('p[aria-hidden="true"]')!;
+    expect(spoiler.textContent).toBe("Hidden text\nSecond\nThird\nLast line");
+    expect(spoiler.className).toContain("blur-[6px]");
+    expect(spoiler.className).not.toContain("line-clamp");
+    const reveal = Array.from(el.querySelectorAll("button")).find(
+      (b) => b.textContent === "Contains spoilers · Reveal",
+    )!;
+    expect(reveal.closest("a")).toBeNull();
+    await act(async () => reveal.click());
+    expect(spoiler.getAttribute("aria-hidden")).toBe("false");
+    expect(spoiler.className).not.toContain("blur");
+    expect(spoiler.textContent).toContain("Last line");
+    expect(el.contains(reveal)).toBe(false);
+    expect(el.querySelector('a[href="/review/$id"]')).not.toBeNull();
     await menu();
     expect(document.querySelector("[role=menu]")?.textContent).not.toMatch(/Düzenle|Sil/);
   } finally {

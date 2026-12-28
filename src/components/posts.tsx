@@ -1138,6 +1138,32 @@ function Gallery({ id, thumbnail = false }: { id: string; thumbnail?: boolean })
     </div>
   );
 }
+function QuotedSpoiler({ body }: { body: string }) {
+  const { t } = useLang();
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <div className="mt-1.5 grid min-w-0 items-center">
+      <p
+        aria-hidden={!revealed}
+        className={
+          "col-start-1 row-start-1 whitespace-pre-wrap leading-5 " +
+          (revealed ? "" : "select-none blur-[6px]")
+        }
+      >
+        {body}
+      </p>
+      {!revealed && (
+        <button
+          type="button"
+          className="relative z-10 col-start-1 row-start-1 justify-self-center cursor-pointer rounded-full border border-border bg-background/90 px-3.5 py-1.5 text-xs font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setRevealed(true)}
+        >
+          {t("Contains spoilers · Reveal")}
+        </button>
+      )}
+    </div>
+  );
+}
 function Quote({ id, original }: { id: string; original?: Post }) {
   const { userId, tr } = useSocial();
   const load = useServerFn(readText);
@@ -1207,13 +1233,17 @@ function Quote({ id, original }: { id: string; original?: Post }) {
             <Stars value={review.rating} className="text-xs" />
           </div>
         )}
-        <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap leading-5">
-          {hidden
-            ? tr
-              ? "Spoiler içeriyor"
-              : "Contains spoilers"
-            : source.body || (tr ? "Fotoğraf" : "Photo")}
-        </p>
+        {review?.containsSpoilers ? (
+          <QuotedSpoiler key={id + ":" + review.body} body={review.body} />
+        ) : (
+          <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap leading-5">
+            {hidden
+              ? tr
+                ? "Spoiler içeriyor"
+                : "Contains spoilers"
+              : source.body || (tr ? "Fotoğraf" : "Photo")}
+          </p>
+        )}
         {!hidden && post?.poll && (
           <small className="text-muted-foreground">
             {tr ? "Anket" : "Poll"} · {post.poll.options.length} {tr ? "seçenek" : "options"}
@@ -1236,6 +1266,18 @@ function Quote({ id, original }: { id: string; original?: Post }) {
   );
   const style =
     "block min-w-0 rounded-xl border border-border bg-background/60 transition-colors hover:border-muted-foreground/60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring";
+  if (review?.containsSpoilers)
+    return (
+      <div data-card-control className={style + " relative isolate"}>
+        {summary}
+        <Link
+          to="/review/$id"
+          params={{ id }}
+          className="absolute inset-0 z-[1] rounded-xl focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={(tr ? "İncelemeyi aç" : "Open review") + " · " + review.filmTitle}
+        />
+      </div>
+    );
   if (original && !id.includes("_"))
     return (
       <div data-card-control className={style}>
