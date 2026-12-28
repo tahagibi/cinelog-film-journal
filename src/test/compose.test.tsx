@@ -33,7 +33,7 @@ function show() {
   return {
     container,
     field: container.querySelector("textarea")!,
-    spoiler: container.querySelector("input")!,
+    spoiler: container.querySelector<HTMLInputElement>('input[role="switch"]')!,
     unmount() {
       act(() => root.unmount());
       container.remove();
@@ -56,7 +56,9 @@ it("restores text and spoiler only for the same account and supports discarding"
     );
     view.field.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(view.spoiler.checked).toBe(false);
   act(() => view.spoiler.click());
+  expect(view.spoiler.checked).toBe(true);
   view.unmount();
   account.userId = "b";
   const other = show();
@@ -73,6 +75,7 @@ it("restores text and spoiler only for the same account and supports discarding"
       .click(),
   );
   expect(restored.field.value).toBe("");
+  expect(restored.spoiler.checked).toBe(false);
   expect(sessionStorage.length).toBe(0);
   restored.unmount();
 });

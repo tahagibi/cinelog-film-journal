@@ -1,3 +1,4 @@
+import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Stars } from "./stars";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { Globe2, Users, MessageCircleOff, ChevronDown } from "lucide-react";
@@ -342,15 +343,11 @@ function DraftComposer({
           change={(value) => edit({ ...draft, body: value })}
         />
 
-        <label className="flex items-center gap-1 text-xs">
-          <input
-            type="checkbox"
-            checked={spoiler}
-            disabled={busy}
-            onChange={(e) => edit({ ...draft, spoiler: e.target.checked })}
-          />{" "}
-          Spoiler
-        </label>
+        <SpoilerToggle
+          checked={spoiler}
+          disabled={busy}
+          onChange={(value) => edit({ ...draft, spoiler: value })}
+        />
         {!busy && photos.length < (plain ? 4 : state.data ? 1 : 0) && (
           <Photo
             processing={setProcessing}
@@ -839,14 +836,7 @@ export function PostCard({
               ) : (
                 <>
                   {plain && (
-                    <label className="text-xs">
-                      <input
-                        type="checkbox"
-                        checked={spoiler}
-                        onChange={(e) => setSpoiler(e.target.checked)}
-                      />{" "}
-                      Spoiler
-                    </label>
+                    <SpoilerToggle checked={spoiler} disabled={busy} onChange={setSpoiler} />
                   )}
                   {parent && (
                     <button onClick={() => setParent(null)}>
@@ -1303,10 +1293,7 @@ function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () =>
           maxLength={row ? 2000 : 500}
           onChange={(e) => setBody(e.target.value)}
         />
-        <label>
-          <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />{" "}
-          Spoiler
-        </label>
+        <SpoilerToggle checked={spoiler} disabled={writer.isPending} onChange={setSpoiler} />
         {!row && <Audience tr={tr} value={audience} change={setAudience} />}
         <Button
           disabled={writer.isPending || (!body.trim() && (!!row || !post.photoCount))}

@@ -1,3 +1,4 @@
+import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { EmojiPicker } from "@/components/emoji-picker";
@@ -170,8 +171,8 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
           onChange={(e) => setBody(e.target.value)}
         />
         <Mentions body={body} max={max} change={setBody} />
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <EmojiPicker
               editor={editor}
               body={body}
@@ -179,18 +180,10 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
               change={setBody}
               disabled={post.isPending}
             />
-            <label className="flex gap-1 items-center">
-              <input
-                type="checkbox"
-                disabled={post.isPending}
-                checked={spoiler}
-                onChange={(e) => setSpoiler(e.target.checked)}
-              />{" "}
-              Spoiler
-            </label>
+            <SpoilerToggle checked={spoiler} disabled={post.isPending} onChange={setSpoiler} />
             {body.length}/{max}
           </span>
-          <Button disabled={!valid}>
+          <Button className="ml-auto" disabled={!valid}>
             {reply ? (lang === "tr" ? "Yanıt gönder" : "Send reply") : t("Post comment")}
           </Button>
         </div>
