@@ -51,7 +51,7 @@ export async function resolveShares(ctx: Context, refs: Reference[]) {
       reviews.length
         ? ctx.supabase
             .from("review_feed")
-            .select("id,user_id,film_title,film_poster_url,body,contains_spoilers")
+            .select("id,user_id,film_id,film_title,film_poster_url,body,contains_spoilers")
             .in("id", reviews)
         : { data: [], error: null },
     ]);
@@ -103,6 +103,7 @@ export async function resolveShares(ctx: Context, refs: Reference[]) {
               ? {
                   ...identity,
                   body: row.contains_spoilers ? "" : (row.body ?? "").slice(0, 220),
+                  filmRef: row.film_id,
                   title: row.film_title,
                   poster: row.film_poster_url,
                   spoiler: !!row.contains_spoilers,

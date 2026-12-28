@@ -6,7 +6,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { MobileActions } from "./mobile-actions";
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
-import { useEffect } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { TitleContext } from "@/hooks/use-film-names";
+import { titleLoader } from "@/lib/film-names";
+import { getFilmNames } from "@/lib/films.functions";
+import { useMemo, useEffect } from "react";
 import { Button } from "./ui/button";
 import { Bell, Mail, BookmarkCheck } from "lucide-react";
 
@@ -103,126 +107,133 @@ export function AppShell() {
   const name = profile?.display_name ?? user?.name ?? user?.email ?? t("Member");
   const avatar = profile ? profile.avatar_url : (user?.image ?? null);
 
+  const fetchNames = useServerFn(getFilmNames);
+  const loadNames = useMemo(() => titleLoader((refs) => fetchNames({ data: refs })), [fetchNames]);
   return (
-    <div className="grain min-h-screen">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"
-      >
-        {t("Skip to content")}
-      </a>
+    <TitleContext.Provider value={loadNames}>
+      <div className="grain min-h-screen">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"
+        >
+          {t("Skip to content")}
+        </a>
 
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col overflow-y-auto border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex">
-        <Wordmark />
-        <nav aria-label={t("Main")} className="mt-[58px] flex flex-col gap-[5px]">
+        {/* Desktop sidebar */}
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col overflow-y-auto border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex">
+          <Wordmark />
+          <nav aria-label={t("Main")} className="mt-[58px] flex flex-col gap-[5px]">
+            {NAV.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="flex h-10 items-center justify-between rounded-md border-l-2 border-transparent px-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground"
+                activeProps={{
+                  className:
+                    "!border-primary bg-linear-to-r from-primary/25 to-primary/5 font-medium !text-foreground",
+                }}
+              >
+                {t(item.label)}
+                {item.to === "/profile" && pending > 0 ? (
+                  <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+                    {pending}
+                    <span className="sr-only"> {t("Follow requests")}</span>
+                  </span>
+                ) : null}
+              </Link>
+            ))}
+            {extras.map((x) => (
+              <Link
+                key={x.tab}
+                to="/feed"
+                search={{ tab: x.tab }}
+                className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <x.icon size={16} />
+                {x.label}
+                {!!x.count && (
+                  <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">
+                    {x.count}
+                  </span>
+                )}
+              </Link>
+            ))}
+          </nav>
+          <Button asChild className="my-5 shrink-0 rounded-full">
+            <Link to="/feed" search={{}} hash="compose">
+              {tr ? "Gönderi oluştur" : "Create post"}
+            </Link>
+          </Button>
+          <div className="mt-auto space-y-3 border-t border-border pt-4">
+            <LangSwitch />
+            <Link
+              to="/profile"
+              aria-label={name + " · " + t("Profile")}
+              className="flex min-w-0 items-center gap-2.5 rounded-md hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
+              <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+            </Link>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+              <Link to="/settings" className="rounded-sm hover:text-foreground">
+                {t("Settings")}
+              </Link>
+              <SignOutControl>
+                <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
+                  {t("Sign out")}
+                </button>
+              </SignOutControl>
+            </div>
+          </div>
+        </aside>
+
+        {/* Phone and tablet top bar */}
+        <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-1 border-b border-border bg-background/90 px-2 sm:px-4 backdrop-blur-sm lg:hidden max-[520px]:[&_.font-display]:sr-only">
+          <Wordmark />
+          <MobileActions alerts={alerts} unread={unread} />
+        </header>
+
+        <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
+          {userId && <DeviceServices key={userId} me={userId} />}
+          {profileError ? (
+            <div
+              role="alert"
+              className="border-b border-primary/40 bg-primary/10 px-6 py-3 text-sm"
+            >
+              {t(
+                "Your profile could not be loaded, so saving is unavailable. Reload the page to try again.",
+              )}
+            </div>
+          ) : null}
+          <Outlet />
+        </main>
+
+        {/* Phone and tablet bottom navigation */}
+        <nav
+          aria-label={t("Main")}
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
+        >
           {NAV.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              className="flex h-10 items-center justify-between rounded-md border-l-2 border-transparent px-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground"
-              activeProps={{
-                className:
-                  "!border-primary bg-linear-to-r from-primary/25 to-primary/5 font-medium !text-foreground",
-              }}
+              className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground"
+              activeProps={{ className: "!text-foreground font-medium [&_svg]:text-primary" }}
             >
+              <item.icon className="size-5" aria-hidden />
               {t(item.label)}
               {item.to === "/profile" && pending > 0 ? (
-                <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
-                  {pending}
-                  <span className="sr-only"> {t("Follow requests")}</span>
+                <span className="absolute right-[26%] top-2 size-2 rounded-full bg-primary">
+                  <span className="sr-only">
+                    {pending} {t("Follow requests")}
+                  </span>
                 </span>
               ) : null}
             </Link>
           ))}
-          {extras.map((x) => (
-            <Link
-              key={x.tab}
-              to="/feed"
-              search={{ tab: x.tab }}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
-            >
-              <x.icon size={16} />
-              {x.label}
-              {!!x.count && (
-                <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">
-                  {x.count}
-                </span>
-              )}
-            </Link>
-          ))}
         </nav>
-        <Button asChild className="my-5 shrink-0 rounded-full">
-          <Link to="/feed" search={{}} hash="compose">
-            {tr ? "Gönderi oluştur" : "Create post"}
-          </Link>
-        </Button>
-        <div className="mt-auto space-y-3 border-t border-border pt-4">
-          <LangSwitch />
-          <Link
-            to="/profile"
-            aria-label={name + " · " + t("Profile")}
-            className="flex min-w-0 items-center gap-2.5 rounded-md hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
-            <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-          </Link>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-            <Link to="/settings" className="rounded-sm hover:text-foreground">
-              {t("Settings")}
-            </Link>
-            <SignOutControl>
-              <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
-                {t("Sign out")}
-              </button>
-            </SignOutControl>
-          </div>
-        </div>
-      </aside>
-
-      {/* Phone and tablet top bar */}
-      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-1 border-b border-border bg-background/90 px-2 sm:px-4 backdrop-blur-sm lg:hidden max-[520px]:[&_.font-display]:sr-only">
-        <Wordmark />
-        <MobileActions alerts={alerts} unread={unread} />
-      </header>
-
-      <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
-        {userId && <DeviceServices key={userId} me={userId} />}
-        {profileError ? (
-          <div role="alert" className="border-b border-primary/40 bg-primary/10 px-6 py-3 text-sm">
-            {t(
-              "Your profile could not be loaded, so saving is unavailable. Reload the page to try again.",
-            )}
-          </div>
-        ) : null}
-        <Outlet />
-      </main>
-
-      {/* Phone and tablet bottom navigation */}
-      <nav
-        aria-label={t("Main")}
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
-      >
-        {NAV.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground"
-            activeProps={{ className: "!text-foreground font-medium [&_svg]:text-primary" }}
-          >
-            <item.icon className="size-5" aria-hidden />
-            {t(item.label)}
-            {item.to === "/profile" && pending > 0 ? (
-              <span className="absolute right-[26%] top-2 size-2 rounded-full bg-primary">
-                <span className="sr-only">
-                  {pending} {t("Follow requests")}
-                </span>
-              </span>
-            ) : null}
-          </Link>
-        ))}
-      </nav>
-    </div>
+      </div>
+    </TitleContext.Provider>
   );
 }
 
@@ -233,7 +244,7 @@ export function Page({
   actions,
   children,
 }: {
-  title: string;
+  title: React.ReactNode;
   emphasis?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;

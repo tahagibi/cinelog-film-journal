@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -108,8 +109,10 @@ export function Artist({
                   onClick={() => setOpen(false)}
                   className="min-w-0 text-xs"
                 >
-                  <Poster title={f.title} src={f.posterUrl} />
-                  <span className="mt-2 block truncate">{f.title}</span>
+                  <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
+                  <span className="mt-2 block truncate">
+                    <FilmName filmRef={f.ref} title={f.title} />
+                  </span>
                   {f.year}{" "}
                   {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
                   {f.director && <p>{tr ? "Yönetmen" : "Director"}</p>}

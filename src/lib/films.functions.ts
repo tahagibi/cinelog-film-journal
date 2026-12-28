@@ -449,3 +449,38 @@ export const getArtist = createServerFn({ method: "GET" })
       watched: person.films.filter((f) => watched.includes(f.ref)).map((f) => f.ref),
     };
   });
+
+export const getFilmNames = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .array(z.union([z.string().uuid(), z.string().regex(TMDB_REF)]))
+      .min(1)
+      .max(6)
+      .parse(d),
+  )
+  .handler(async ({ context, data }): Promise<Record<string, import("./film-names").FilmNames>> => {
+    if (!tmdbConfigured()) return {};
+    const { movieNames } = await import("./tmdb.server");
+    const refs = [...new Set(data)];
+    const stored = refs.filter((ref) => UUID.test(ref));
+    const ids = new Map<string, string>();
+    if (stored.length) {
+      const { data: rows } = await context.supabase
+        .from("films")
+        .select("id,source_id")
+        .eq("source", "tmdb")
+        .in("id", stored);
+      for (const row of rows ?? []) ids.set(row.id, row.source_id);
+    }
+    const result: Record<string, import("./film-names").FilmNames> = {};
+    await Promise.all(
+      refs.map(async (ref) => {
+        const raw = TMDB_REF.exec(ref)?.[1] ?? ids.get(ref);
+        if (!raw || !/^\d{1,10}$/.test(raw)) return;
+        const item = await movieNames(Number(raw)).catch(() => null);
+        if (item) result[ref] = item;
+      }),
+    );
+    return result;
+  });

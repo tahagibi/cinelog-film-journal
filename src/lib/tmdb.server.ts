@@ -334,3 +334,29 @@ export async function artistDetails(id: number, language: string) {
     })),
   };
 }
+
+type TitleTranslation = { iso_639_1: string; iso_3166_1: string; data: { title?: string } };
+const nameCache = new Map<number, { until: number; value: import("./film-names").FilmNames }>();
+export async function movieNames(id: number) {
+  const cached = nameCache.get(id);
+  if (cached && cached.until > Date.now()) return cached.value;
+  const { pairTitles } = await import("./film-names");
+  const movie = await tmdb<Extended & { translations?: { translations: TitleTranslation[] } }>(
+    "/movie/" + id,
+    { language: "en-US", append_to_response: "translations" },
+  );
+  if (movie.adult || movie.id !== id) return null;
+  const tr = movie.translations?.translations.find(
+    (t) => t.iso_639_1 === "tr" && t.iso_3166_1 === "TR",
+  );
+  const value = pairTitles(
+    movie.title,
+    tr?.data.title,
+    movie.original_title,
+    poster(movie.poster_path),
+  );
+  if (!value.primary) return null;
+  nameCache.set(id, { until: Date.now() + 6 * 60 * 60 * 1000, value });
+  if (nameCache.size > 1000) nameCache.delete(nameCache.keys().next().value!);
+  return value;
+}

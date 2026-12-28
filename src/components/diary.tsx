@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { Target, Pencil, Plus, Minus, Check } from "lucide-react";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -298,7 +299,7 @@ export function Calendar({ rows }: { rows: VaultEntry[] }) {
               to="/film/$ref"
               params={{ ref: r.film.ref }}
             >
-              {r.watchedOn} · {r.film.title}
+              {r.watchedOn} · <FilmName filmRef={r.film.ref} title={r.film.title} inline />
             </Link>
           ))}
       </div>

@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { ListVisibility } from "./showcase";
 import { closeMatch } from "@/lib/journal";
 import { useState } from "react";
@@ -104,7 +105,9 @@ export function FilmActions({ film, resolve }: { film: FilmLite; resolve: () => 
           <Button variant="outline">{tr ? "Listeler ve favoriler" : "Lists & favourites"}</Button>
         </DialogTrigger>
         <DialogContent aria-describedby={undefined} className="max-h-[85dvh] overflow-auto">
-          <DialogTitle>{film.title}</DialogTitle>
+          <DialogTitle>
+            <FilmName filmRef={film.ref} title={film.title} />
+          </DialogTitle>
           <p className="text-xs text-muted-foreground">
             {tr
               ? "Favorilerin profilinde görünür. Yeni listeler gizlidir."
@@ -372,7 +375,9 @@ export function Collections() {
                   {l.films.map((f, index) => (
                     <div key={f.ref} className="flex items-center gap-1 py-2 text-sm">
                       <span className="w-5 text-xs text-muted-foreground">{index + 1}</span>
-                      <span className="min-w-0 flex-1 break-words">{f.title}</span>
+                      <span className="min-w-0 flex-1 break-words">
+                        <FilmName filmRef={f.ref} title={f.title} />
+                      </span>
                       <Button
                         size="icon-sm"
                         variant="outline"
@@ -448,11 +453,14 @@ export function Collections() {
                       title={f.title}
                     >
                       <Poster
+                        filmRef={f.ref}
                         title={f.title}
                         src={f.posterUrl}
                         className="transition-opacity group-hover:opacity-80"
                       />
-                      <span className="mt-2 block truncate text-sm font-medium">{f.title}</span>
+                      <span className="mt-2 block truncate text-sm font-medium">
+                        <FilmName filmRef={f.ref} title={f.title} />
+                      </span>
                       <span className="block text-xs text-muted-foreground">{f.year}</span>
                     </Link>
                   </li>

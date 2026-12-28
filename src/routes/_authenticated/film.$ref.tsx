@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { Rewatch } from "@/components/diary";
 import { useFollowLinks } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
@@ -220,7 +221,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     ) ?? [];
 
   return (
-    <Page title={title}>
+    <Page title={<FilmName filmRef={filmRef} title={title} heading />}>
       {info?.backdrop && (
         <div className="relative mb-6 aspect-[3/1] overflow-hidden rounded-xl">
           <img alt="" className="size-full object-cover" src={info.backdrop} />
@@ -235,15 +236,13 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       )}
       <div className="grid gap-8 sm:grid-cols-[minmax(180px,28%)_minmax(0,1fr)]">
         <Poster
+          filmRef={filmRef}
           src={f.posterUrl}
           title={f.title}
           priority
           className="mx-auto w-48 self-start sm:w-full"
         />
         <div className="space-y-5">
-          {info?.originalTitle && info.originalTitle !== title && (
-            <p className="italic text-muted-foreground">{info.originalTitle}</p>
-          )}
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {[
               f.year,
@@ -508,6 +507,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       <ReviewComposer
         open={writing}
         onOpenChange={setWriting}
+        filmRef={filmRef}
         filmTitle={title}
         getFilmId={getFilmId}
         initial={mine ?? null}

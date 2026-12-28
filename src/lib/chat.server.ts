@@ -163,6 +163,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
             sender: member(latest.by).name,
             body: Array.from(latest.body.replace(/\s+/g, " ").trim()).slice(0, 120).join(""),
             photo: active && latest.photo,
+            filmRef: active ? (latest.film?.ref ?? null) : null,
             film: active ? (latest.film?.title ?? null) : null,
             created: latest.created,
           },

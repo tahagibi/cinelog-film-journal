@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import type { Entry } from "@/lib/timeline";
 import { useTimeline } from "@/hooks/use-timeline";
 import { Timeline } from "@/components/timeline";
@@ -371,13 +372,16 @@ function Stream() {
                   className="flex items-center gap-3 rounded-sm"
                 >
                   <Poster
+                    filmRef={e.film.ref}
                     src={e.film.posterUrl}
                     title={e.film.title}
                     glow={false}
                     className="w-9 shrink-0 rounded-[4px]"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-[13.5px] font-medium">{e.film.title}</span>
+                    <span className="block truncate text-[13.5px] font-medium">
+                      <FilmName filmRef={e.film.ref} title={e.film.title} />
+                    </span>
                     {e.rating !== null ? <Stars value={e.rating} className="mt-1 text-xs" /> : null}
                   </span>
                 </Link>
@@ -414,7 +418,7 @@ function Stream() {
                   <QuickAdd film={f} />
                   <Link to="/film/$ref" params={{ ref: f.ref }} className="block rounded-[10px]">
                     <div className="relative">
-                      <Poster src={f.posterUrl} title={f.title} priority />
+                      <Poster filmRef={f.ref} src={f.posterUrl} title={f.title} priority />
                       {f.match !== null ? (
                         <span
                           className={cn(
@@ -428,9 +432,9 @@ function Stream() {
                     </div>
                     <span
                       title={f.title}
-                      className="mt-2.5 line-clamp-2 min-h-9 break-words text-[13px] leading-[18px] font-medium"
+                      className="mt-2.5 block truncate min-h-9 break-words text-[13px] leading-[18px] font-medium"
                     >
-                      {f.title}
+                      <FilmName filmRef={f.ref} title={f.title} />
                     </span>
                   </Link>
                   <PickOptions film={f} />
@@ -452,7 +456,7 @@ function Stream() {
             className="flex gap-3 border-b py-3 text-sm"
           >
             <span className="font-display text-gold">{i + 1}</span>
-            {f.title}
+            <FilmName filmRef={f.ref} title={f.title} />
           </Link>
         ))}
         {!!rising.data?.length && (
@@ -472,7 +476,9 @@ function Stream() {
                 params={{ ref: f.id }}
                 className="flex justify-between gap-2 border-b py-3 text-sm"
               >
-                <span>{f.title}</span>
+                <span>
+                  <FilmName filmRef={f.id} title={f.title} />
+                </span>
                 <strong className="text-gold">+{f.delta}</strong>
               </Link>
             ))}

@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { LibraryTransfer } from "./library-transfer";
 import { Calendar, Goal } from "./diary";
 import { useMe } from "@/hooks/use-me";
@@ -448,8 +449,10 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                     </label>
                   )}
                   <Link to="/film/$ref" params={{ ref: film.ref }}>
-                    <Poster title={film.title} src={film.posterUrl} />
-                    <span className="mt-2 block truncate text-sm">{film.title}</span>
+                    <Poster filmRef={film.ref} title={film.title} src={film.posterUrl} />
+                    <span className="mt-2 block truncate text-sm">
+                      <FilmName filmRef={film.ref} title={film.title} />
+                    </span>
                     {rating !== null && <Stars value={rating} className="text-xs" />}
                   </Link>
                   {!watchlist && (
@@ -488,8 +491,10 @@ export function Shelf({ title, items }: { title: string; items: FilmLite[] }) {
         {items.map((f) => (
           <li key={f.ref} className="w-28 shrink-0 snap-start sm:w-36">
             <Link to="/film/$ref" params={{ ref: f.ref }}>
-              <Poster title={f.title} src={f.posterUrl} />
-              <span className="mt-2 block truncate text-sm">{f.title}</span>
+              <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
+              <span className="mt-2 block truncate text-sm">
+                <FilmName filmRef={f.ref} title={f.title} />
+              </span>
               <span className="text-xs text-muted-foreground">{f.year}</span>
             </Link>
           </li>

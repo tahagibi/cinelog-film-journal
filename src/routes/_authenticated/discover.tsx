@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
 import { useLibrary } from "@/hooks/use-library";
@@ -233,7 +234,7 @@ function Discover() {
                   to="/film/$ref"
                   params={{ ref: selected.ref }}
                 >
-                  {selected.title} {selected.year}
+                  <FilmName filmRef={selected.ref} title={selected.title} inline /> {selected.year}
                 </Link>
               )}
             </div>
@@ -321,7 +322,7 @@ function FilmGrid({
           <QuickAdd film={f} />
           <Link to="/film/$ref" params={{ ref: f.ref }} className="group block">
             <div className="relative">
-              <Poster src={f.posterUrl} title={f.title} />
+              <Poster filmRef={f.ref} src={f.posterUrl} title={f.title} />
               {f.match != null && (
                 <span className="absolute left-1 top-1 rounded-full bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground">
                   {f.match}% <span className="sr-only">{t("match")}</span>
@@ -329,7 +330,7 @@ function FilmGrid({
               )}
             </div>
             <span className="mt-2 block truncate text-sm font-medium group-hover:underline">
-              {f.title}
+              <FilmName filmRef={f.ref} title={f.title} />
             </span>
             <span className="flex flex-wrap justify-between text-xs text-muted-foreground">
               {f.year}

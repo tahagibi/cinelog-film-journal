@@ -1,6 +1,9 @@
+import { useRef } from "react";
+import { useFilmNames } from "@/hooks/use-film-names";
 import { cn } from "@/lib/utils";
 
 type PosterProps = {
+  filmRef?: string | undefined;
   src: string | null;
   title: string;
   className?: string;
@@ -9,9 +12,21 @@ type PosterProps = {
   glow?: boolean;
 };
 
-export function Poster({ src, title, className, priority = false, glow = true }: PosterProps) {
+export function Poster({
+  filmRef,
+  src,
+  title,
+  className,
+  priority = false,
+  glow = true,
+}: PosterProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const names = useFilmNames(filmRef, ref);
+  src = src ?? names?.posterUrl ?? null;
+  title = names?.primary ?? title;
   return (
     <div
+      ref={ref}
       className={cn(
         "relative aspect-[2/3] overflow-hidden rounded-[10px] bg-secondary",
         glow && "glow",

@@ -46,6 +46,7 @@ export type SharedPost =
       body: string;
       spoiler: boolean;
       photo: boolean;
+      filmRef?: string | null;
       title: string | null;
       poster: string | null;
     };
@@ -87,6 +88,7 @@ export type Room = {
     sender: string;
     body: string;
     photo: boolean;
+    filmRef?: string | null;
     film: string | null;
     created: string;
   };

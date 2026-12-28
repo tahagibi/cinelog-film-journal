@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { SharedMessage } from "./shared-message";
 import { useChatStatus } from "@/hooks/use-chat-status";
 import {
@@ -70,7 +71,9 @@ export function SendFilm({ film }: { film: FilmLite }) {
         <Button variant="outline">{tr ? "Sohbete gönder" : "Send to chat"}</Button>
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>
-        <DialogTitle>{film.title}</DialogTitle>
+        <DialogTitle>
+          <FilmName filmRef={film.ref} title={film.title} />
+        </DialogTitle>
         {rooms.map((r) => (
           <Button
             variant="outline"
@@ -115,6 +118,7 @@ function ChatRow({
           sender: last.author.name,
           body: last.body,
           photo: !!last.photo,
+          filmRef: last.film?.ref,
           film: last.film?.title,
           created: last.created,
         }
@@ -131,7 +135,9 @@ function ChatRow({
   const text =
     preview?.body ||
     (preview?.shared ? (tr ? "Gönderi paylaşıldı" : "Shared a post") : null) ||
-    preview?.film ||
+    (preview?.film ? (
+      <FilmName inline filmRef={preview.filmRef ?? undefined} title={preview.film} />
+    ) : null) ||
     (preview?.photo
       ? tr
         ? "Fotoğraf"
@@ -650,7 +656,9 @@ function Conversation({
     return (
       entry?.body ||
       (entry?.shared ? (tr ? "Paylaşılan gönderi" : "Shared post") : null) ||
-      entry?.film?.title ||
+      (entry?.film ? (
+        <FilmName inline filmRef={entry.film.ref} title={entry.film.title} />
+      ) : null) ||
       (entry?.photo ? (tr ? "Fotoğraf" : "Photo") : tr ? "Mesaj bulunamadı" : "Message unavailable")
     );
   }
@@ -1158,8 +1166,13 @@ function Conversation({
                     to="/film/$ref"
                     params={{ ref: m.film.ref }}
                   >
-                    <Poster className="w-12" src={m.film.posterUrl} title={m.film.title} />
-                    {m.film.title}
+                    <Poster
+                      filmRef={m.film.ref}
+                      className="w-12"
+                      src={m.film.posterUrl}
+                      title={m.film.title}
+                    />
+                    <FilmName filmRef={m.film.ref} title={m.film.title} />
                   </Link>
                 )}
               </div>
@@ -1290,7 +1303,7 @@ function Conversation({
           )}
           {film && (
             <button type="button" onClick={() => setFilm(null)}>
-              {film.title} ×
+              <FilmName filmRef={film.ref} title={film.title} inline /> ×
             </button>
           )}
           {photo && (
@@ -1373,8 +1386,8 @@ function Group({ room: r }: { room: Room }) {
               .map((f) => (
                 <div key={f.ref} className="flex flex-wrap items-center gap-2 py-1">
                   <Link to="/film/$ref" params={{ ref: f.ref }} className="flex items-center gap-2">
-                    <Poster className="w-10" title={f.title} src={f.posterUrl} />
-                    {f.title} · {f.year}
+                    <Poster filmRef={f.ref} className="w-10" title={f.title} src={f.posterUrl} />
+                    <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
                   </Link>
                   <small>@{f.by}</small>
                   <Button
@@ -1412,11 +1425,11 @@ function Group({ room: r }: { room: Room }) {
             {p.end && <small>{new Date(p.end).toLocaleString(tr ? "tr" : "en")}</small>}
             {p.options.map((o) => (
               <div key={o.ref} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-                <Poster className="w-10" title={o.title} src={o.posterUrl} />
+                <Poster filmRef={o.ref} className="w-10" title={o.title} src={o.posterUrl} />
                 <span>
                   {rules.ended && best > 0 && o.votes === best ? "🏆 " : ""}
                   <Link to="/film/$ref" params={{ ref: o.ref }}>
-                    {o.title}
+                    <FilmName filmRef={o.ref} title={o.title} />
                   </Link>
                 </span>
                 {rules.ended &&

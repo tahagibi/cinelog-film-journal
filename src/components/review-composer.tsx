@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { Mentions } from "@/components/mentions";
 import { useLang } from "@/lib/i18n";
@@ -26,6 +27,7 @@ export const REVIEW_MAX = 2000;
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  filmRef?: string;
   filmTitle: string;
   /** Resolves the catalogue id, adding the film to the catalogue first when needed. */
   getFilmId: () => Promise<string>;
@@ -38,6 +40,7 @@ type Props = {
 export function ReviewComposer({
   open,
   onOpenChange,
+  filmRef,
   filmTitle,
   getFilmId,
   initial,
@@ -112,7 +115,10 @@ export function ReviewComposer({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-xl">
-            {initial ? t("Edit your review of") : t("Review")} <em>{filmTitle}</em>
+            {initial ? t("Edit your review of") : t("Review")}{" "}
+            <em>
+              <FilmName filmRef={filmRef} title={filmTitle} />
+            </em>
           </DialogTitle>
           <DialogDescription>
             {t("Posting logs the film as watched with this rating.")}

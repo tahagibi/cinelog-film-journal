@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { Link } from "@tanstack/react-router";
 import { Ban, Clock3, LockKeyhole, Trash2 } from "lucide-react";
 import type { SharedPost } from "@/lib/social";
@@ -15,13 +16,18 @@ export function SharedMessage({ item, tr }: { item: SharedPost; tr: boolean }) {
         <div className="mt-2 flex min-w-0 gap-3">
           {item.poster && (
             <Poster
+              filmRef={item.filmRef ?? undefined}
               className="w-14 shrink-0 self-start"
               src={item.poster}
               title={item.title ?? ""}
             />
           )}
           <div className="min-w-0">
-            {item.title && <h4 className="font-display font-semibold">{item.title}</h4>}
+            {item.title && (
+              <h4 className="font-display font-semibold">
+                <FilmName filmRef={item.filmRef ?? undefined} title={item.title} />
+              </h4>
+            )}
             <p className="line-clamp-4 whitespace-pre-wrap text-sm">
               {item.spoiler
                 ? tr

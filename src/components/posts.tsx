@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Stars } from "./stars";
@@ -162,8 +163,13 @@ export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
                       setOpen(false);
                     }}
                   >
-                    <Poster title={f.title} src={f.posterUrl} className="w-10 shrink-0" />
-                    {f.title} · {f.year}
+                    <Poster
+                      filmRef={f.ref}
+                      title={f.title}
+                      src={f.posterUrl}
+                      className="w-10 shrink-0"
+                    />
+                    <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
                   </button>
                 ))}
       </DialogContent>
@@ -441,6 +447,7 @@ function DraftComposer({
           onOpenChange={(v) => {
             if (!v) setFilm(null);
           }}
+          filmRef={film.ref}
           filmTitle={film.title}
           draft={{ body, containsSpoilers: spoiler }}
           getFilmId={async () => (await ensure({ data: { ref: film.ref } })).id}
@@ -1219,7 +1226,9 @@ function Quote({ id, original }: { id: string; original?: Post }) {
         </div>
         {review && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-2">
-            <strong className="line-clamp-1 font-display">{review.filmTitle}</strong>
+            <strong className="font-display">
+              <FilmName filmRef={review.filmId} title={review.filmTitle} />
+            </strong>
             <Stars value={review.rating} className="text-xs" />
           </div>
         )}
@@ -1242,6 +1251,7 @@ function Quote({ id, original }: { id: string; original?: Post }) {
       </div>
       {review ? (
         <Poster
+          filmRef={review.filmId}
           src={review.filmPosterUrl}
           title={review.filmTitle}
           glow={false}

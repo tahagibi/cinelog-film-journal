@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd } from "./picks";
 import { Posts } from "./posts";
@@ -421,8 +422,10 @@ function Results({
               <div key={f.ref} className="group relative min-w-0">
                 <QuickAdd film={f} />
                 <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
-                  <Poster src={f.posterUrl} title={f.title} />
-                  <span className="mt-2 block truncate">{f.title}</span>
+                  <Poster filmRef={f.ref} src={f.posterUrl} title={f.title} />
+                  <span className="mt-2 block truncate">
+                    <FilmName filmRef={f.ref} title={f.title} />
+                  </span>
                   <small>{f.year}</small>
                 </Link>
               </div>

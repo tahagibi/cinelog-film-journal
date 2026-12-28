@@ -1,3 +1,4 @@
+import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
 import { ReviewComposer } from "./review-composer";
 import {
@@ -87,7 +88,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
             className="block rounded-[10px]"
             aria-label={review.filmTitle + (tr ? ", film sayfası" : ", film page")}
           >
-            <Poster src={review.filmPosterUrl} title={review.filmTitle} />
+            <Poster filmRef={review.filmId} src={review.filmPosterUrl} title={review.filmTitle} />
           </Link>
         </div>
         <div className="min-w-0 flex-1">
@@ -123,7 +124,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
                 params={{ ref: review.filmId }}
                 className="rounded-sm hover:underline"
               >
-                {review.filmTitle}
+                <FilmName filmRef={review.filmId} title={review.filmTitle} />
               </Link>
             </h3>
             {review.filmYear ? (
@@ -283,6 +284,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           onOpenChange={(open) => {
             if (!open) setAction(null);
           }}
+          filmRef={review.filmId}
           filmTitle={review.filmTitle}
           initial={review}
           getFilmId={async () => review.filmId}
@@ -339,7 +341,8 @@ function DeleteReviewDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">
-            {t("Delete review")} · {review.filmTitle}
+            {t("Delete review")} ·{" "}
+            <FilmName filmRef={review.filmId} title={review.filmTitle} inline />
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t("Delete this review and all its comments?")}{" "}
