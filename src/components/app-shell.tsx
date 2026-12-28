@@ -3,7 +3,7 @@ import { useChat } from "@/hooks/use-chat";
 import { Brand } from "@/components/brand";
 import { useActivity } from "@/hooks/use-activity";
 import { useNavigate } from "@tanstack/react-router";
-import { SearchButton } from "./search";
+import { MobileActions } from "./mobile-actions";
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
 import { useEffect } from "react";
@@ -181,44 +181,9 @@ export function AppShell() {
       </aside>
 
       {/* Phone and tablet top bar */}
-      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background/90 px-2 sm:px-4 backdrop-blur-sm lg:hidden max-[460px]:[&_.font-display]:sr-only">
+      <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-1 border-b border-border bg-background/90 px-2 sm:px-4 backdrop-blur-sm lg:hidden max-[520px]:[&_.font-display]:sr-only">
         <Wordmark />
-        <div className="flex items-center gap-1">
-          <SearchButton compact />
-          {extras.map((x) => (
-            <Link
-              key={x.tab}
-              to="/feed"
-              search={{ tab: x.tab }}
-              aria-label={x.label}
-              className={
-                x.tab === "messages"
-                  ? "relative inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
-                  : "relative inline-flex size-9 items-center justify-center rounded-full hover:bg-accent"
-              }
-            >
-              <x.icon size={x.tab === "messages" ? 21 : 18} />
-              {x.tab === "messages" && (
-                <>
-                  <span className="max-[370px]:hidden">{x.label}</span>
-                  <span className="min-[370px]:hidden">DM</span>
-                </>
-              )}
-              {!!x.count && (
-                <span className="absolute -right-1 -top-1 rounded-full border-2 border-background bg-foreground px-1 text-[11px] font-bold text-background">
-                  {x.count}
-                </span>
-              )}
-            </Link>
-          ))}
-          <Link
-            to="/settings"
-            aria-label={t("Settings")}
-            className="inline-flex size-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <Settings className="size-5" />
-          </Link>
-        </div>
+        <MobileActions alerts={alerts} unread={unread} />
       </header>
 
       <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">

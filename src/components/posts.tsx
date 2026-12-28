@@ -1,3 +1,11 @@
+import { Globe2, Users, MessageCircleOff, ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "./ui/dropdown-menu";
 import { Report } from "@/components/report";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { RepostButton } from "./reposts";
@@ -926,19 +934,63 @@ function Audience({
   change: (v: AudienceValue) => void;
   tr: boolean;
 }) {
+  const options = {
+    everyone: { icon: Globe2, label: tr ? "Herkes yanıtlayabilir" : "Everyone can reply" },
+    following: {
+      icon: Users,
+      label: tr ? "Takip ettiklerim yanıtlayabilir" : "People I follow can reply",
+    },
+    closed: { icon: MessageCircleOff, label: tr ? "Yanıtlar kapalı" : "Replies off" },
+  };
+  const { icon: Icon, label } = options[value];
+  const question = tr ? "Kim yanıtlayabilir?" : "Who can reply?";
   return (
-    <select
-      className="max-w-full text-xs bg-card rounded border px-2 py-1"
-      aria-label={tr ? "Kim yanıtlayabilir?" : "Who can reply?"}
-      value={value}
-      onChange={(e) => change(e.target.value as AudienceValue)}
-    >
-      <option value="everyone">{tr ? "Herkes yanıtlayabilir" : "Everyone can reply"}</option>
-      <option value="following">
-        {tr ? "Takip ettiklerim yanıtlayabilir" : "People I follow can reply"}
-      </option>
-      <option value="closed">{tr ? "Yanıtlar kapalı" : "Replies off"}</option>
-    </select>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={question + " " + label}
+          className="group inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-medium text-foreground transition-colors hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-primary"
+        >
+          <Icon className="size-4 shrink-0 text-primary" />
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        collisionPadding={10}
+        aria-label={question}
+        className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border-border bg-card p-1.5 shadow-xl"
+      >
+        <DropdownMenuRadioGroup
+          value={value}
+          onValueChange={(next) => change(next as AudienceValue)}
+        >
+          {(Object.keys(options) as AudienceValue[]).map((key) => {
+            const { icon: Choice, label: text } = options[key];
+            return (
+              <DropdownMenuRadioItem
+                key={key}
+                value={key}
+                className="min-h-11 cursor-pointer gap-2 rounded-lg text-[13px] data-[state=checked]:bg-primary/15 data-[state=checked]:font-semibold [&>span]:text-primary"
+              >
+                <Choice
+                  className={
+                    key === value
+                      ? "size-4 shrink-0 text-primary"
+                      : "size-4 shrink-0 text-muted-foreground"
+                  }
+                />
+                {text}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 function Gallery({ id }: { id: string }) {

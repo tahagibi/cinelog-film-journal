@@ -176,3 +176,36 @@ it("allows photo-only uploads and supports selecting multiple images", async () 
 });
 vi.mock("@/lib/device.functions", () => ({ getExclusions: async () => [], submitReport: vi.fn() }));
 vi.mock("@/lib/chat.functions", () => ({ inboxChat: vi.fn(), changeChat: vi.fn() }));
+it("selects a reply audience in place and keeps the draft", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  sessionStorage.setItem("cinelog-compose:a:home", JSON.stringify({ body: "Film harika" }));
+  const view = show();
+  try {
+    const trigger = view.container.querySelector<HTMLButtonElement>(
+      '[aria-label^="Kim yanıtlayabilir"]',
+    )!;
+    expect(trigger.textContent).toBe("Herkes yanıtlayabilir");
+    await act(async () => {
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+    });
+    const options = document.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
+    expect(options).toHaveLength(3);
+    expect(options[0]?.getAttribute("aria-checked")).toBe("true");
+    await act(async () => options[1]!.click());
+    expect(trigger.textContent).toBe("Takip ettiklerim yanıtlayabilir");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(view.field.value).toBe("Film harika");
+  } finally {
+    view.unmount();
+  }
+});

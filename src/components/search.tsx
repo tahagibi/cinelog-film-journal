@@ -25,11 +25,18 @@ import { More, Shelf } from "./journal";
 import { Poster } from "./poster";
 import { ErrorNote } from "./states";
 
-export function SearchButton({ compact = false }: { compact?: boolean }) {
+export function SearchButton({
+  compact = false,
+  onToggle,
+}: {
+  compact?: boolean;
+  onToggle?: (open: boolean) => void;
+}) {
   const tr = useLang().lang === "tr";
   const [open, setOpen] = useState(false);
   const href = useRouterState({ select: (s) => s.location.href });
   useEffect(() => setOpen(false), [href]);
+  useEffect(() => onToggle?.(open), [open, onToggle]);
   const title = tr ? "CineLog’da ara" : "Search CineLog";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -38,15 +45,27 @@ export function SearchButton({ compact = false }: { compact?: boolean }) {
           data-cinelog-search=""
           aria-label={title}
           variant={compact ? "ghost" : "outline"}
-          className={compact ? "size-9" : "w-full justify-start bg-card text-muted-foreground"}
+          className={
+            compact
+              ? open
+                ? "h-11 shrink-0 rounded-full bg-primary px-2 text-primary-foreground hover:bg-primary hover:text-primary-foreground"
+                : "h-11 w-[36px] shrink-0 rounded-full p-0 min-[380px]:w-11"
+              : "w-full justify-start bg-card text-muted-foreground"
+          }
         >
-          <Search className="size-4" />
+          <Search className={compact ? "size-5" : "size-4"} />
+          {compact && open && (tr ? "Ara" : "Search")}
           {!compact && title}
         </Button>
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
-        className="max-sm:h-dvh max-sm:max-w-full max-sm:rounded-none max-h-dvh overflow-y-auto content-start sm:max-h-[85dvh] sm:max-w-3xl"
+        overlayClassName={compact ? "top-14" : ""}
+        className={
+          compact
+            ? "top-14 translate-y-0 max-h-[calc(100dvh-3.5rem)] h-[calc(100dvh-3.5rem)] overflow-y-auto content-start max-w-3xl rounded-none sm:rounded-b-xl"
+            : "max-sm:h-dvh max-sm:max-w-full max-sm:rounded-none max-h-dvh overflow-y-auto content-start sm:max-h-[85dvh] sm:max-w-3xl"
+        }
       >
         <DialogTitle>{title}</DialogTitle>
         <SearchBox close={() => setOpen(false)} />
