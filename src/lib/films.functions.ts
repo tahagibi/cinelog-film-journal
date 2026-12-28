@@ -353,31 +353,58 @@ export const getExtras = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     const { extraDetails } = await import("./tmdb.server");
     let id = TMDB_REF.exec(data.ref)?.[1];
-    let related: FilmLite[] = [];
     if (UUID.test(data.ref)) {
       const { data: film } = await context.supabase
         .from("films")
-        .select("source,source_id,genres")
+        .select("source_id")
         .eq("source", "tmdb")
         .eq("id", data.ref)
         .maybeSingle();
-      if (film?.source === "tmdb") id = film.source_id;
-      if (film?.genres.length) {
-        const { data: rows } = await context.supabase
-          .from("films")
-          .select("*")
-          .eq("source", "tmdb")
-          .neq("id", data.ref)
-          .overlaps("genres", film.genres)
-          .limit(12);
-        related = (rows ?? []).map((r) => lite(rowToFilm(r)));
-      }
+      if (film) id = film.source_id;
     }
     const details =
       id && /^\d+$/.test(id) && tmdbConfigured()
         ? await extraDetails(Number(id), data.language)
         : null;
-    return { details, related };
+    return { details };
+  });
+
+export const getSimilarFilms = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => refSchema.parse(d))
+  .handler(async ({ context, data }) => {
+    const { similarFilms } = await import("./tmdb.server");
+    const direct = TMDB_REF.exec(data.ref)?.[1];
+    if (!direct && !UUID.test(data.ref)) return [];
+    const lookup = () =>
+      context.supabase
+        .from("films")
+        .select("id,source_id,genres")
+        .eq("source", "tmdb")
+        .eq(direct ? "source_id" : "id", direct ?? data.ref)
+        .maybeSingle();
+    const stored = direct ? null : await lookup();
+    const id = direct ?? stored?.data?.source_id;
+    if (id && /^\d+$/.test(id) && tmdbConfigured()) {
+      const matches = await similarFilms(Number(id));
+      if (matches.length) return matches;
+    }
+    const { data: film, error: lookupError } = stored ?? (await lookup());
+    if (lookupError) throw Error("Could not load similar films.");
+    if (!film?.genres.length) return [];
+    const { data: rows, error } = await context.supabase
+      .from("films")
+      .select("*")
+      .eq("source", "tmdb")
+      .neq("id", film.id)
+      .overlaps("genres", film.genres)
+      .order("id")
+      .limit(12);
+    if (error) throw Error("Could not load similar films.");
+    return rows.map((row) => {
+      const item = lite(rowToFilm(row));
+      return { ...item, trTitle: item.title, trPoster: item.posterUrl };
+    });
   });
 export const searchArtists = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

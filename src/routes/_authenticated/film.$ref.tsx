@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useMe } from "@/hooks/use-me";
 import { getNote, getUserFilm, reviewPage, saveNote, saveUserFilm } from "@/lib/api";
-import { ensureFilm, getFilm, getExtras } from "@/lib/films.functions";
+import { ensureFilm, getFilm, getExtras, getSimilarFilms } from "@/lib/films.functions";
 import { pageHead } from "@/lib/head";
 import { useLang } from "@/lib/i18n";
 
@@ -50,6 +50,13 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     queryKey: ["extras", filmRef, lang],
     queryFn: () => extraFn({ data: { ref: filmRef, language: tr ? "tr-TR" : "en-US" } }),
     staleTime: 300000,
+  });
+  const loadSimilar = useServerFn(getSimilarFilms);
+  const related = useQuery({
+    queryKey: ["similar-films", filmRef],
+    queryFn: () => loadSimilar({ data: { ref: filmRef } }),
+    staleTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
   const info = extra.data?.details ?? null;
   const qc = useQueryClient();
@@ -207,7 +214,10 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   }
   const mine = own.data?.items[0];
   const title = info?.title || f.title;
-  const similar = info?.similar.length ? info.similar : (extra.data?.related ?? []);
+  const similar =
+    related.data?.map((item) =>
+      tr ? { ...item, title: item.trTitle, posterUrl: item.trPoster } : item,
+    ) ?? [];
 
   return (
     <Page title={title}>
@@ -431,6 +441,12 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       )}
       <Audience id={id} info={info} />
       {info && <Credits info={info} />}
+      {related.isError && (
+        <ErrorNote
+          message={tr ? "Benzer filmler yüklenemedi." : "Could not load similar films."}
+          onRetry={() => void related.refetch()}
+        />
+      )}
       <Shelf title={tr ? "Benzer filmler" : "Similar films"} items={similar} />
       <div className="mt-8 mb-4 flex flex-wrap items-center gap-3">
         <h2 className="mr-auto font-display text-xl font-semibold">{t("Reviews")}</h2>

@@ -191,7 +191,6 @@ type Extended = TmdbListItem & {
   credits?: { cast: Person[]; crew: Person[] };
   belongs_to_collection?: { id: number; name?: string };
   production_countries?: { iso_3166_1: string; name: string }[];
-  similar?: TmdbList;
   videos?: { results: Video[] };
   "watch/providers"?: { results: { TR?: Offers } };
 };
@@ -217,10 +216,29 @@ function trailer(videos: Video[]) {
   );
   return (valid.find((v) => v.official) ?? valid[0])?.key ?? null;
 }
+// TMDB can return different neighbours per locale. Use one ranking and
+// match translations by movie ID, never by position or translated title.
+export async function similarFilms(id: number) {
+  const fetchList = (language: string) =>
+    tmdb<TmdbList>("/movie/" + id + "/similar", { language, page: "1" })
+      .then((data) => data.results.filter((f) => !f.adult && f.id !== id))
+      .catch(() => []);
+  const [english, turkish] = await Promise.all([fetchList("en-US"), fetchList("tr-TR")]);
+  const localized = new Map(turkish.map((f) => [f.id, f]));
+  const ranked = new Map((english.length ? english : turkish).map((f) => [f.id, f]));
+  return Array.from(ranked.values(), (film) => {
+    const translation = localized.get(film.id);
+    return {
+      ...card(film),
+      trTitle: translation?.title?.trim() || film.title,
+      trPoster: poster(translation?.poster_path) ?? poster(film.poster_path),
+    };
+  });
+}
 export async function extraDetails(id: number, language: string) {
   const m = await tmdb<Extended>("/movie/" + id, {
     language,
-    append_to_response: "videos,similar,credits,watch/providers,release_dates",
+    append_to_response: "videos,credits,watch/providers,release_dates",
   });
   const group = m.belongs_to_collection?.id;
   const [parts, clip] = await Promise.all([
@@ -266,7 +284,6 @@ export async function extraDetails(id: number, language: string) {
     ]
       .filter((p) => !p.adult)
       .map(portrait),
-    similar: (m.similar?.results ?? []).filter((f) => !f.adult && f.id !== id).map(card),
     parts: parts
       .filter((f) => !f.adult && f.id !== id)
       .sort((a, b) => (a.release_date ?? "").localeCompare(b.release_date ?? ""))

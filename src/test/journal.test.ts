@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { pageNumbers, distribution, closeMatch, together, wrapped } from "@/lib/journal";
-import { extraDetails, artistDetails } from "@/lib/tmdb.server";
+import { extraDetails, artistDetails, similarFilms } from "@/lib/tmdb.server";
 import { pollRules, type Poll } from "@/lib/social";
 import type { VaultEntry } from "@/lib/api";
 
@@ -90,6 +90,47 @@ describe("TMDB details with fixtures", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+  it("uses one film order across languages even if TMDB changes the Turkish results", async () => {
+    vi.stubEnv("TMDB_API_KEY", "test");
+    vi.stubGlobal("fetch", async (url: URL) => ({
+      ok: true,
+      json: async () => ({
+        results:
+          url.searchParams.get("language") === "tr-TR"
+            ? [
+                { id: 30, title: "Başka film" },
+                { id: 20, title: "İkinci", poster_path: "/tr.jpg" },
+                { id: 10, title: "Birinci" },
+              ]
+            : [
+                { id: 27205, title: "Inception" },
+                { id: 10, title: "First", poster_path: "/en.jpg" },
+                { id: 20, title: "Second" },
+                { id: 40, title: "Fourth" },
+                { id: 50, title: "Excluded", adult: true },
+                { id: 40, title: "Fourth" },
+              ],
+      }),
+    }));
+    const hits = await similarFilms(27205);
+    expect(hits.map((f) => [f.ref, f.title, f.trTitle])).toEqual([
+      ["tmdb-10", "First", "Birinci"],
+      ["tmdb-20", "Second", "İkinci"],
+      ["tmdb-40", "Fourth", "Fourth"],
+    ]);
+    expect(hits[0]?.trPoster).toBe(hits[0]?.posterUrl);
+    expect(hits[1]?.trPoster).toContain("/tr.jpg");
+  });
+  it("uses the same available ranking for both languages if one request fails", async () => {
+    vi.stubEnv("TMDB_API_KEY", "test");
+    vi.stubGlobal("fetch", async (url: URL) => {
+      if (url.searchParams.get("language") === "en-US") throw Error("offline");
+      return { ok: true, json: async () => ({ results: [{ id: 3, title: "Örnek" }] }) };
+    });
+    expect(await similarFilms(27205)).toMatchObject([
+      { ref: "tmdb-3", title: "Örnek", trTitle: "Örnek" },
+    ]);
   });
   it("uses Turkish providers, a safe trailer, and excludes the current film", async () => {
     vi.stubEnv("TMDB_API_KEY", "test");
