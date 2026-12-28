@@ -76,18 +76,18 @@ export async function updateProfile(
   fail(error, "Could not save your profile.");
 }
 
-export async function searchProfiles(q: string, page = 0) {
+export async function searchProfiles(q: string, page = 0, browse = false) {
   const term = q
     .trim()
     .replace(/^@/, "")
     .replace(/[%*\\,()"\s]+/g, " ")
     .trim()
     .replaceAll("_", "\\_");
-  if (!term) return [];
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .or(`display_name.ilike.%${term}%,username.ilike.%${term}%`)
+  if (!term && !browse) return [];
+  const profiles = supabase.from("profiles").select("*");
+  const { data, error } = await (
+    term ? profiles.or(`display_name.ilike.%${term}%,username.ilike.%${term}%`) : profiles
+  )
     .order("display_name")
     .order("user_id")
     .range(page * 20, page * 20 + 19);
@@ -208,7 +208,8 @@ export type VaultEntry = {
 export async function listWatched(userId: string, limit = 500): Promise<VaultEntry[]> {
   const { data, error } = await supabase
     .from("user_films")
-    .select("watched_on, rating, created_at, film:films(*)")
+    .select("watched_on, rating, created_at, film:films!inner(*)")
+    .eq("film.source", "tmdb")
     .eq("user_id", userId)
     .eq("watched", true)
     .order("watched_on", { ascending: false, nullsFirst: false })
@@ -243,7 +244,8 @@ export async function listMyVault(me: string): Promise<VaultEntry[]> {
 export async function listWatchlist(me: string): Promise<Film[]> {
   const { data, error } = await supabase
     .from("user_films")
-    .select("updated_at, film:films(*)")
+    .select("updated_at, film:films!inner(*)")
+    .eq("film.source", "tmdb")
     .eq("user_id", me)
     .eq("on_watchlist", true)
     .order("updated_at", { ascending: false })
@@ -417,7 +419,8 @@ export async function libraryPage(user: string, watchlist: boolean, page: number
   const start = (page - 1) * 30;
   const { data, count, error } = await supabase
     .from("user_films")
-    .select("rating,film:films(*)", { count: "exact" })
+    .select("rating,film:films!inner(*)", { count: "exact" })
+    .eq("film.source", "tmdb")
     .eq("user_id", user)
     .eq(watchlist ? "on_watchlist" : "watched", true)
     .order(watchlist ? "updated_at" : "watched_on", { ascending: false, nullsFirst: false })
@@ -494,7 +497,8 @@ export async function watchedHistory(id: string, watchlist = false) {
   for (let start = 0; ; start += 500) {
     const { data, error } = await supabase
       .from("user_films")
-      .select("watched_on,created_at,updated_at,rating,film:films(*)")
+      .select("watched_on,created_at,updated_at,rating,film:films!inner(*)")
+      .eq("film.source", "tmdb")
       .eq(watchlist ? "on_watchlist" : "watched", true)
       .eq("user_id", id)
       .order("film_id")

@@ -825,7 +825,13 @@ export function PostCard({
     </InteractiveCard>
   );
 }
-export function Posts({ filter }: { filter: Record<string, string> }) {
+export function Posts({
+  filter,
+  preview = false,
+}: {
+  filter: Record<string, string>;
+  preview?: boolean;
+}) {
   const { userId, state, tr } = useSocial();
   const { prefs } = useLibrary();
   const q = useInfiniteQuery({
@@ -881,13 +887,15 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
         <small>{tr ? "Gönderi kullanılamıyor" : "Post unavailable"}</small>
       )}
       {plain &&
-        rows.map((p) => (
-          <PostCard
-            key={p.id}
-            expanded={filter["open"] === "yes" || filter["type"] === "replies"}
-            post={p}
-          />
-        ))}
+        rows
+          .slice(0, preview ? 3 : undefined)
+          .map((p) => (
+            <PostCard
+              key={p.id}
+              expanded={filter["open"] === "yes" || filter["type"] === "replies"}
+              post={p}
+            />
+          ))}
       {plain && text.isError && (
         <button
           className="text-sm text-muted-foreground underline"
@@ -896,7 +904,7 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
           {tr ? "Metin gönderileri yüklenemedi · Tekrar dene" : "Could not load posts · Retry"}
         </button>
       )}
-      {plain && text.hasNextPage && (
+      {!preview && plain && text.hasNextPage && (
         <More
           busy={text.isFetching}
           failed={text.isFetchNextPageError}
@@ -911,9 +919,10 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
         q.data?.pages
           .flat()
           .filter((p) => !prefs.muted.includes(p.author.id))
+          .slice(0, preview ? 3 : undefined)
           .map((p) => <PostCard key={p.id} post={p} />)
       )}
-      {q.hasNextPage && (
+      {!preview && q.hasNextPage && (
         <More
           busy={q.isFetching}
           failed={q.isFetchNextPageError}

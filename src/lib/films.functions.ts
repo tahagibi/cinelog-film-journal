@@ -108,6 +108,7 @@ export const getFilm = createServerFn({ method: "GET" })
       const { data: row } = await context.supabase
         .from("films")
         .select("*")
+        .eq("source", "tmdb")
         .eq("id", data.ref)
         .maybeSingle();
       return row ? rowToFilm(row) : null;
@@ -146,6 +147,7 @@ export const ensureFilm = createServerFn({ method: "POST" })
       const { data: row } = await context.supabase
         .from("films")
         .select("id")
+        .eq("source", "tmdb")
         .eq("id", data.ref)
         .maybeSingle();
       if (!row) throw new Error("That film is not in the catalogue.");
@@ -346,6 +348,7 @@ export const getExtras = createServerFn({ method: "GET" })
       const { data: film } = await context.supabase
         .from("films")
         .select("source,source_id,genres")
+        .eq("source", "tmdb")
         .eq("id", data.ref)
         .maybeSingle();
       if (film?.source === "tmdb") id = film.source_id;
@@ -371,7 +374,7 @@ export const searchArtists = createServerFn({ method: "GET" })
   .validator((d) =>
     z
       .object({
-        query: z.string().trim().min(1).max(100),
+        query: z.string().trim().max(100),
         page: z.number().int().min(1).max(500),
         language: locale,
       })

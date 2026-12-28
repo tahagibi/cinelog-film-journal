@@ -712,6 +712,7 @@ export async function readShowcase(ctx: Context, id: string) {
     const { data, error } = await ctx.supabase
       .from("films")
       .select("id,title,year,poster_url")
+      .eq("source", "tmdb")
       .in("id", ids.slice(i, i + 80));
     if (error) throw Error("Films unavailable");
     for (const f of data)

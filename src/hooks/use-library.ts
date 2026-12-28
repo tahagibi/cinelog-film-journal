@@ -1,4 +1,5 @@
-import { useSyncExternalStore, useMemo } from "react";
+import { cleanLibrary } from "@/lib/retired-films";
+import { useEffect, useSyncExternalStore, useMemo } from "react";
 import { toast } from "sonner";
 import { useMe } from "./use-me";
 import { useLang } from "@/lib/i18n";
@@ -68,17 +69,33 @@ export function useLibrary() {
   const raw = useSyncExternalStore(subscribe, snapshot, () => null);
   const prefs = useMemo<Preferences>(() => {
     try {
-      return { ...initial, ...JSON.parse(raw ?? "{}") };
+      return cleanLibrary({ ...initial, ...JSON.parse(raw ?? "{}") });
     } catch {
       return initial;
     }
   }, [raw]);
+  useEffect(() => {
+    if (!raw?.includes("f0000000-0000-4000-8000-")) return;
+    try {
+      const stored = JSON.parse(raw);
+      const cleaned = cleanLibrary({ ...initial, ...stored });
+      if (
+        JSON.stringify({ ...initial, ...stored }) !== JSON.stringify(cleaned) &&
+        localStorage.getItem(key) === raw
+      ) {
+        localStorage.setItem(key, JSON.stringify(cleaned));
+        window.dispatchEvent(new Event("journal"));
+      }
+    } catch {
+      /* Read-only storage still uses the filtered view. */
+    }
+  }, [key, raw]);
   function update(patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) {
     if (!userId) return false;
     try {
-      const current: Preferences = { ...initial, ...JSON.parse(snapshot() ?? "{}") };
+      const current = cleanLibrary({ ...initial, ...JSON.parse(snapshot() ?? "{}") });
       const changes = typeof patch === "function" ? patch(current) : patch;
-      localStorage.setItem(key, JSON.stringify({ ...current, ...changes }));
+      localStorage.setItem(key, JSON.stringify(cleanLibrary({ ...current, ...changes })));
       window.dispatchEvent(new Event("journal"));
       return true;
     } catch {

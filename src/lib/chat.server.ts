@@ -1,3 +1,4 @@
+import { retiredFilm } from "./retired-films";
 import { excluded } from "./blocks.server";
 import { wake } from "./live.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -84,6 +85,7 @@ async function film(ctx: Context, ref: string): Promise<FilmLite> {
   const { data } = await ctx.supabase
     .from("films")
     .select("title,year,poster_url")
+    .eq("source", "tmdb")
     .eq("id", ref)
     .maybeSingle();
   requireAccess(data);
@@ -111,7 +113,11 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   const active = status === "active";
   const member = (id: string): Member =>
     people.get(id) ?? { id, username: "?", name: "—", photo: null };
-  const entries = c.messages.filter((m) => visible(c, me, m));
+  const entries = c.messages
+    .filter((m) => visible(c, me, m))
+    .map((m) => (m.film && retiredFilm(m.film.ref) ? { ...m, film: null } : m))
+    .filter((m) => m.body || m.photo || m.film);
+  const options = c.poll?.options.filter((o) => !retiredFilm(o.ref)) ?? [];
   // Only summarize entries visible to this member. Never return the photo payload.
   const latest = !limit ? entries.at(-1) : undefined;
   const partner = c.group ? undefined : c.people[other(c, me)];
@@ -161,8 +167,11 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
         ? 1
         : entries.filter((m) => m.by !== me && m.seq > p.read).length,
     messages,
-    films: active && limit ? c.films : [],
-    poll: active && limit && c.poll ? { ...c.poll, choice: c.votes[me] ?? null } : null,
+    films: active && limit ? c.films.filter((f) => !retiredFilm(f.ref)) : [],
+    poll:
+      active && limit && c.poll && (options.length || !c.poll.options.length)
+        ? { ...c.poll, options, choice: options.find((o) => o.ref === c.votes[me])?.ref ?? null }
+        : null,
     total: entries.length,
     changed: c.changed,
   };

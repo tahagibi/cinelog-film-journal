@@ -264,7 +264,12 @@ export async function findArtists(query: string, page: number, language: string)
   const data = await tmdb<{
     results: (Person & { known_for_department: string })[];
     total_pages: number;
-  }>("/search/person", { query, page: String(page), language, include_adult: "false" });
+  }>(query ? "/search/person" : "/trending/person/week", {
+    ...(query ? { query } : {}),
+    page: String(page),
+    language,
+    include_adult: "false",
+  });
   return {
     items: data.results
       .filter((p) => !p.adult)

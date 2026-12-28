@@ -1,0 +1,117 @@
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { it, expect, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SearchBox } from "@/components/search";
+import { cleanLibrary, retiredFilm } from "@/lib/retired-films";
+import type { Preferences } from "@/hooks/use-library";
+vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "member" }) }));
+vi.mock("@/hooks/use-library", () => ({
+  useLibrary: () => ({ prefs: { history: [], lists: [] } }),
+}));
+vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr", t: (s: string) => s }) }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+}));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/components/picks", () => ({ QuickAdd: () => null, HideWatched: () => null }));
+vi.mock("@/components/people", () => ({ People: () => null }));
+vi.mock("@/components/posts", () => ({ Posts: () => null }));
+vi.mock("@/components/review-card", () => ({ ReviewCard: () => null }));
+vi.mock("@/components/journal", () => ({ More: () => null, Shelf: () => null }));
+vi.mock("@/components/poster", () => ({ Poster: () => null }));
+vi.mock("@/components/cinema", () => ({
+  Artist: ({ name }: { name: string }) => <span>{name}</span>,
+}));
+vi.mock("@/lib/api", () => ({
+  sharedCatalogue: async () => [],
+  reviewPage: async () => ({ items: [], more: false }),
+}));
+vi.mock("@/lib/films.functions", () => ({
+  searchFilms: async () => ({ results: [], more: false }),
+  searchArtists: async () => ({ items: [], more: false }),
+}));
+it("opens on 20 films and expands only the selected category", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(["discovery", "member", "", "Trending", "tr"], {
+    pages: [
+      {
+        results: Array.from({ length: 20 }, (_, i) => ({ ref: "tmdb-" + i, title: "Film " + i })),
+        more: false,
+      },
+    ],
+    pageParams: [1],
+  });
+  client.setQueryData(["artists", "", "tr"], {
+    pages: [
+      {
+        items: [
+          { id: 1, name: "Actor A", department: "Acting" },
+          ...Array.from({ length: 10 }, (_, i) => ({
+            id: i + 2,
+            name: "Director " + i,
+            department: "Directing",
+          })),
+        ],
+        more: false,
+      },
+    ],
+    pageParams: [1],
+  });
+  const click = (label: string) =>
+    act(() => {
+      Array.from(el.querySelectorAll("button"))
+        .find((b) => b.textContent === label)!
+        .click();
+    });
+  try {
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <SearchBox />
+        </QueryClientProvider>,
+      ),
+    );
+    expect(el.querySelectorAll("a")).toHaveLength(20);
+    expect(el.querySelector(".snap-x")).not.toBeNull();
+    click("Hepsini göster");
+    expect(el.querySelector(".snap-x")).toBeNull();
+    click("Yönetmenler");
+    expect(el.textContent).not.toContain("Actor A");
+    expect(el.textContent).toContain("Director 0");
+    expect(el.textContent).not.toContain("Director 9");
+    click("Hepsini göster");
+    expect(el.textContent).toContain("Director 9");
+    click("Oyuncular");
+    expect(el.textContent).toContain("Actor A");
+    expect(el.textContent).not.toContain("Director 0");
+  } finally {
+    act(() => root.unmount());
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+it("removes only the ten old references, even for real films with the same name", () => {
+  const old = Array.from({ length: 10 }, (_, i) => ({
+    ref: "f0000000-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+    title: "Same",
+  }));
+  const real = { ref: "tmdb-123", title: "Same" };
+  const films = [...old, real];
+  const data = cleanLibrary({
+    favorites: films,
+    recent: films,
+    lists: [{ name: "x", films }],
+    dismissed: films.map((f) => f.ref),
+    rewatches: Object.fromEntries(films.map((f) => [f.ref, ["2026-01-01"]])),
+  } as Preferences);
+  expect(data.favorites).toEqual([real]);
+  expect(data.recent).toEqual([real]);
+  expect(data.lists[0]?.films).toEqual([real]);
+  expect(data.dismissed).toEqual([real.ref]);
+  expect(Object.keys(data.rewatches)).toEqual([real.ref]);
+  expect(retiredFilm("f0000000-0000-4000-8000-000000000011")).toBe(false);
+});

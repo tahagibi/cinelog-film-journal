@@ -5,9 +5,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { SignInControls } from "@/components/auth-controls";
 import { Poster } from "@/components/poster";
-import longShadow from "@/assets/sample/long-shadow.jpg.asset.json";
-import redSilence from "@/assets/sample/red-silence.jpg.asset.json";
-import velvetHour from "@/assets/sample/velvet-hour.jpg.asset.json";
 import { pageHead } from "@/lib/head";
 
 export const Route = createFileRoute("/")({
@@ -109,19 +106,19 @@ function Landing() {
         </div>
         <div className="relative mx-auto h-[340px] w-full max-w-md sm:h-[440px]" aria-hidden>
           <Poster
-            src={velvetHour.url}
+            src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg"
             title=""
             priority
             className="absolute left-0 top-10 w-[42%] -rotate-6"
           />
           <Poster
-            src={redSilence.url}
+            src="https://image.tmdb.org/t/p/w500/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg"
             title=""
             priority
             className="absolute right-0 top-10 w-[42%] rotate-6"
           />
           <Poster
-            src={longShadow.url}
+            src="https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"
             title=""
             priority
             className="absolute left-1/2 top-0 w-[48%] -translate-x-1/2"

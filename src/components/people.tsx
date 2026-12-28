@@ -15,9 +15,11 @@ import { useLang } from "@/lib/i18n";
 
 export function People({
   searchable = false,
+  expanded,
   query = "",
 }: {
   searchable?: boolean;
+  expanded?: boolean;
   query?: string;
 }) {
   const { t } = useLang();
@@ -27,10 +29,14 @@ export function People({
   const term = query || debounced;
   const people = useInfiniteQuery({
     initialPageParam: 0,
-    queryKey: term ? ["people", "paged", term, userId] : ["suggested", "paged", 6, userId],
+    queryKey:
+      term || expanded ? ["people", "paged", term, userId] : ["suggested", "paged", 6, userId],
     queryFn: async ({ pageParam }) =>
-      term ? await searchProfiles(term, pageParam) : await suggestedProfiles(6),
-    getNextPageParam: (p, pages) => (term && p.length === 20 ? pages.length : undefined),
+      term || expanded
+        ? await searchProfiles(term, pageParam, !!expanded)
+        : await suggestedProfiles(6),
+    getNextPageParam: (p, pages) =>
+      (term || expanded) && p.length === 20 ? pages.length : undefined,
     enabled: !!userId,
   });
   const blocked = useExclusions(userId);
@@ -38,7 +44,7 @@ export function People({
   return (
     <section className="w-full min-w-0 space-y-4 text-left">
       <h2 className="font-display text-xl font-semibold">
-        {t(term ? "People" : "People to follow")}
+        {t(term || expanded ? "People" : "People to follow")}
       </h2>
       {searchable && (
         <Input
@@ -60,7 +66,7 @@ export function People({
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {visible.map((p) => (
+          {visible.slice(0, expanded === false ? 5 : undefined).map((p) => (
             <li key={p.user_id} className="flex items-center justify-between gap-2 py-3">
               <Link
                 to="/u/$username"
@@ -81,7 +87,7 @@ export function People({
           ))}
         </ul>
       )}
-      {people.hasNextPage && (
+      {expanded !== false && people.hasNextPage && (
         <More
           busy={people.isFetching}
           failed={people.isFetchNextPageError}

@@ -1,16 +1,16 @@
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd } from "./picks";
 import { Posts } from "./posts";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Search } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useSearchTerm } from "@/hooks/use-search-term";
 import { searchArtists, searchFilms } from "@/lib/films.functions";
-import { popularFilms, reviewPage, sharedCatalogue } from "@/lib/api";
+import { reviewPage, sharedCatalogue } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { closeMatch } from "@/lib/journal";
 import { filterFilms } from "@/lib/discovery";
@@ -93,11 +93,13 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         "Yönetmenler",
       ]
     : ["All", "Films", "People", "Posts", "Tags", "Lists", "Actors", "Directors"];
-  const popular = useQuery({
-    queryKey: ["reviews", "popularFilms", userId],
-    queryFn: popularFilms,
-    enabled: !!userId && !q,
-  });
+  const active = !value.trim() && !tab ? 1 : tab;
+  const [expanded, setExpanded] = useState(false);
+  function choose(index: number) {
+    setTab(index);
+    setExpanded(false);
+    remember(value);
+  }
   function remember(term: string) {
     if (term.trim())
       update({
@@ -106,6 +108,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
   }
   function select(term: string) {
     setTab(term.startsWith("#") ? 4 : term.startsWith("@") ? 2 : 0);
+    setExpanded(false);
     setValue(term);
     remember(term);
   }
@@ -125,6 +128,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           maxLength={100}
           value={value}
           onChange={(e) => {
+            setExpanded(false);
             setValue(e.target.value);
             if (!e.target.value) setTab(0);
             else if (e.target.value.startsWith("@")) setTab(2);
@@ -141,7 +145,69 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           <Search />
         </Button>
       </form>
-      {!value.trim() ? (
+      <div
+        className="flex flex-wrap gap-1.5"
+        role="group"
+        aria-label={tr ? "Kategoriler" : "Categories"}
+      >
+        {(value.trim() ? [0, 1, 6, 7, 2, 3, 4, 5] : [1, 6, 7, 2, 3, 4, 5]).map((i) => (
+          <Button
+            type="button"
+            size="sm"
+            key={i}
+            aria-pressed={active === i}
+            variant={active === i ? "default" : "outline"}
+            className="cursor-pointer rounded-full px-3"
+            onClick={() => choose(i)}
+          >
+            {labels[i]}
+          </Button>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-semibold">
+          {!value.trim() && active === 1
+            ? tr
+              ? "Trend filmler"
+              : "Trending films"
+            : labels[active]}
+        </h3>
+        {active !== 0 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            className="shrink-0 cursor-pointer rounded-full border bg-card px-3 py-2 text-xs font-medium transition-colors hover:border-primary hover:bg-primary/10"
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? (tr ? "Daha az göster" : "Show less") : tr ? "Hepsini göster" : "Show all"}
+          </button>
+        )}
+      </div>
+      {q === value.trim() ? (
+        <div
+          className="min-w-0"
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) {
+              remember(q);
+              close?.();
+            }
+          }}
+        >
+          <Results
+            key={q + ":" + active}
+            term={q}
+            tab={active}
+            expanded={expanded}
+            choose={(i) => {
+              choose(i);
+              setExpanded(true);
+            }}
+          />
+        </div>
+      ) : (
+        <p role="status">…</p>
+      )}
+      {!value.trim() && !expanded && (
         <>
           {!!prefs.history.length && (
             <div className="flex flex-wrap items-center gap-2">
@@ -165,53 +231,6 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
               </Button>
             </div>
           )}
-          {!!popular.data?.length && (
-            <div className="flex flex-wrap items-center gap-2">
-              <small>{tr ? "Çok konuşulanlar" : "Most discussed"}</small>
-              {popular.data.map((s) => (
-                <button
-                  className="max-w-full cursor-pointer truncate rounded-full border px-3 py-1 text-xs hover:bg-accent"
-                  key={s}
-                  onClick={() => select(s)}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-1">
-            {labels.map((l, i) => (
-              <Button
-                size="sm"
-                key={l}
-                aria-pressed={tab === i}
-                variant={tab === i ? "default" : "ghost"}
-                onClick={() => {
-                  setTab(i);
-                  remember(value);
-                }}
-              >
-                {l}
-              </Button>
-            ))}
-          </div>
-          {q === value.trim() ? (
-            <div
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest("a")) {
-                  remember(q);
-                  close?.();
-                }
-              }}
-            >
-              <Results key={q + ":" + tab} term={q} tab={tab} choose={setTab} />
-            </div>
-          ) : (
-            <p>…</p>
-          )}
         </>
       )}
     </div>
@@ -221,13 +240,17 @@ function Results({
   term,
   tab,
   choose,
+  expanded,
 }: {
   term: string;
+  expanded: boolean;
   tab: number;
   choose: (tab: number) => void;
 }) {
   const { prefs } = useLibrary();
   const { t, lang } = useLang();
+  const rail = useRef<HTMLDivElement>(null);
+  const carousel = tab === 1 && !expanded;
   const tr = lang === "tr";
   const { userId } = useMe();
   const movies = useServerFn(searchFilms),
@@ -276,20 +299,22 @@ function Results({
   const catalogue = useQuery({
     queryKey: ["search", "catalogue", userId],
     queryFn: sharedCatalogue,
-    enabled: (!tab || tab >= 6) && (persons.isError || persons.data?.pages[0] === null),
+    enabled: (!tab || tab >= 6) && (!term || persons.isError || persons.data?.pages[0] === null),
     staleTime: 300000,
   });
   const localPeople = new Map<string, NonNullable<typeof catalogue.data>>();
-  if (persons.isError || persons.data?.pages[0] === null)
+  if (!term || persons.isError || persons.data?.pages[0] === null)
     for (const film of catalogue.data ?? []) {
       const names = [...(tab === 7 ? [] : film.cast), ...(tab === 6 ? [] : film.directors)];
       for (const name of new Set(names))
-        if (closeMatch(name, term)) localPeople.set(name, [...(localPeople.get(name) ?? []), film]);
+        if (!term || closeMatch(name, term))
+          localPeople.set(name, [...(localPeople.get(name) ?? []), film]);
     }
   const people =
     persons.data?.pages
       .flatMap((p) => p?.items ?? [])
       .filter((p) => !tab || p.department === (tab === 6 ? "Acting" : "Directing")) ?? [];
+  for (const p of people) localPeople.delete(p.name);
   const reviews = posts.data?.pages.flatMap((p) => p.items) ?? [];
   const tags = [
     ...new Set(
@@ -297,14 +322,14 @@ function Results({
         .filter((r) => !r.containsSpoilers)
         .flatMap((r) => r.body.match(/#[\p{L}\p{N}_]+/gu) ?? []),
     ),
-  ].filter((s) => closeMatch(s, term));
-  const lists = prefs.lists.filter((l) => closeMatch(l.name, term));
+  ].filter((s) => !term || closeMatch(s, term));
+  const lists = prefs.lists.filter((l) => !term || closeMatch(l.name, term));
   const more = (q: typeof films | typeof persons | typeof posts) =>
     q.isError ? (
       <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
     ) : q.isPending ? (
       <p>{t("Loading")}…</p>
-    ) : q.hasNextPage && !!tab ? (
+    ) : q.hasNextPage && !!tab && expanded ? (
       <More
         load={() => void q.fetchNextPage()}
         busy={q.isFetching}
@@ -316,7 +341,7 @@ function Results({
   );
   return (
     <div className="min-w-0 space-y-5">
-      {tab === 1 && (
+      {tab === 1 && expanded && (
         <div className="flex flex-wrap gap-2 text-sm">
           <HideWatched />
           <select
@@ -357,17 +382,59 @@ function Results({
       )}
       {tab < 2 && (
         <>
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-            {hits.slice(0, tab ? undefined : 5).map((f) => (
-              <div key={f.ref} className="group relative min-w-0">
-                <QuickAdd film={f} />
-                <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
-                  <Poster src={f.posterUrl} title={f.title} />
-                  <span className="mt-2 block truncate">{f.title}</span>
-                  <small>{f.year}</small>
-                </Link>
-              </div>
-            ))}
+          <div className="relative min-w-0">
+            {carousel &&
+              hits.length > 3 &&
+              [-1, 1].map((dir) => (
+                <button
+                  key={dir}
+                  type="button"
+                  aria-label={
+                    dir === 1
+                      ? tr
+                        ? "Sonraki filmler"
+                        : "Next films"
+                      : tr
+                        ? "Önceki filmler"
+                        : "Previous films"
+                  }
+                  className={
+                    "absolute top-1/3 z-10 hidden size-9 cursor-pointer place-items-center rounded-full border bg-background/90 shadow-lg hover:bg-primary sm:grid " +
+                    (dir === 1 ? "right-0" : "left-0")
+                  }
+                  onClick={() => {
+                    const el = rail.current;
+                    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8 });
+                  }}
+                >
+                  {dir === 1 ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                </button>
+              ))}
+            <div
+              ref={rail}
+              className={
+                carousel
+                  ? "flex w-full snap-x gap-3 overflow-x-auto pb-3 motion-safe:scroll-smooth"
+                  : "grid grid-cols-3 gap-3 sm:grid-cols-5"
+              }
+            >
+              {hits.slice(0, expanded ? undefined : carousel ? 20 : 5).map((f) => (
+                <div
+                  key={f.ref}
+                  className={
+                    "group relative min-w-0 " +
+                    (carousel ? "w-[105px] shrink-0 snap-start sm:w-[125px]" : "")
+                  }
+                >
+                  <QuickAdd film={f} />
+                  <Link to="/film/$ref" params={{ ref: f.ref }} className="min-w-0 text-sm">
+                    <Poster src={f.posterUrl} title={f.title} />
+                    <span className="mt-2 block truncate">{f.title}</span>
+                    <small>{f.year}</small>
+                  </Link>
+                </div>
+              ))}
+            </div>
           </div>
           {!hits.length && films.isSuccess && none}
           {more(films)}
@@ -378,11 +445,11 @@ function Results({
           )}
         </>
       )}
-      {(!tab || tab === 2) && <People query={term.replace(/^@/, "")} />}
+      {(!tab || tab === 2) && <People expanded={expanded} query={term.replace(/^@/, "")} />}
       {(!tab || tab >= 6) && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            {people.slice(0, tab ? undefined : 4).map((p) => (
+            {people.slice(0, expanded ? undefined : tab ? 8 : 4).map((p) => (
               <Artist
                 key={p.id}
                 {...p}
@@ -396,21 +463,23 @@ function Results({
               />
             ))}
           </div>
-          {[...localPeople].slice(0, tab ? undefined : 4).map(([name, items]) => (
-            <Shelf title={name} key={name} items={items} />
-          ))}
+          {[...localPeople]
+            .slice(0, expanded ? undefined : Math.max(0, 4 - people.length))
+            .map(([name, items]) => (
+              <Shelf title={name} key={name} items={items} />
+            ))}
           {tab > 0 &&
             !localPeople.size &&
             !catalogue.isFetching &&
             !people.length &&
             persons.isSuccess &&
             none}
-          {!localPeople.size && more(persons)}
+          {(!localPeople.size || !persons.isError) && more(persons)}
         </>
       )}
       {(!tab || tab === 5) && (
         <>
-          {lists.map((l) => (
+          {lists.slice(0, expanded ? undefined : 3).map((l) => (
             <Shelf key={l.name} title={l.name} items={l.films} />
           ))}
           {tab === 5 && !lists.length && none}
@@ -418,7 +487,7 @@ function Results({
       )}
       {(!tab || tab === 4) && !!tags.length && (
         <div className="flex flex-wrap gap-2">
-          {tags.map((tag) => (
+          {tags.slice(0, expanded ? undefined : 12).map((tag) => (
             <span key={tag} className="rounded-full bg-accent px-3 py-1 text-sm">
               {tag}
             </span>
@@ -427,8 +496,11 @@ function Results({
       )}
       {(!tab || tab === 3 || tab === 4) && (
         <>
-          <Posts filter={{ term: tab === 4 ? "#" + term.replace(/^#/, "") : term }} />
-          {reviews.slice(0, tab ? undefined : 3).map((r) => (
+          <Posts
+            preview={!expanded}
+            filter={{ term: tab === 4 ? "#" + term.replace(/^#/, "") : term }}
+          />
+          {reviews.slice(0, expanded ? undefined : 3).map((r) => (
             <ReviewCard review={r} key={r.id} />
           ))}
           {tab > 0 && !reviews.length && posts.isSuccess && (
