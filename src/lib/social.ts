@@ -34,7 +34,23 @@ export type Post = {
     edited?: boolean;
   }[];
 };
+export type SharedPost =
+  | { state: "deleted" | "unavailable" }
+  | { state: "pending" | "private"; username: string }
+  | {
+      state: "open";
+      target: string;
+      name: string;
+      username: string;
+      avatar: string | null;
+      body: string;
+      spoiler: boolean;
+      photo: boolean;
+      title: string | null;
+      poster: string | null;
+    };
 export type Message = {
+  shared?: SharedPost;
   delivered?: boolean;
   seen?: boolean;
   id: string;
@@ -66,6 +82,7 @@ export type Room = {
   portraits?: Record<string, string | null>;
   peer?: Member;
   preview?: {
+    shared?: boolean;
     mine: boolean;
     sender: string;
     body: string;

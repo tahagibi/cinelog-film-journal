@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 const uuid = z.string().uuid();
 const room = z.union([uuid, z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i)]);
 const ref = z.union([uuid, z.string().regex(/^tmdb-\d{1,10}$/)]);
+const target = z.union([uuid, z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i)]);
 const operation = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("createRoom"),
@@ -25,6 +26,7 @@ const operation = z.discriminatedUnion("action", [
   z.object({ action: z.literal("muteRoom"), room, muted: z.boolean() }),
   z.object({
     action: z.literal("message"),
+    target: target.optional(),
     room,
     body: z.string().trim().max(2000).default(""),
     photo: z
@@ -126,4 +128,13 @@ export const signalStatus = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { relayStatus } = await import("./chat.server");
     await relayStatus(context, data);
+  });
+export const checkShare = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z.object({ target, rooms: z.array(room).max(20), users: z.array(uuid).max(20) }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { shareWarning } = await import("./chat.server");
+    return shareWarning(context, data);
   });

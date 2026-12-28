@@ -1,3 +1,4 @@
+import { SendPost } from "./send-post";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Stars } from "./stars";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -771,6 +772,7 @@ export function PostCard({
               <Bookmark className={prefs.saved.includes(saved) ? "fill-current" : ""} />
               {prefs.saved.includes(saved) ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
             </Button>
+            {plain && <SendPost target={post.id} />}
             {plain && (
               <Button
                 size="sm"

@@ -1,3 +1,4 @@
+import { SendPost } from "./send-post";
 import { ReviewComposer } from "./review-composer";
 import {
   AlertDialog,
@@ -231,6 +232,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
             <Repost target={{ review: review.id }} />
+            <SendPost target={review.id} />
             <Button
               size="sm"
               variant="ghost"

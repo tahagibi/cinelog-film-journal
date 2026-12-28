@@ -22,7 +22,7 @@ const { objects, storage } = vi.hoisted(() => {
           .filter((k) => k.startsWith(folder + "/"))
           .sort()
           .reverse()
-          .slice(opt.offset, opt.offset + opt.limit)
+          .slice(opt.offset ?? 0, (opt.offset ?? 0) + opt.limit)
           .map((k) => ({ name: k.slice(folder.length + 1) })),
       }),
       download: async (path: string) => {
@@ -42,7 +42,7 @@ const a = "a",
   b = "b",
   c = "c",
   d = "d";
-function ctx(userId: string, follow = false) {
+function ctx(userId: string, follow = false, privacy?: "pending" | "accepted" | "private") {
   return {
     userId,
     supabase: {
@@ -51,12 +51,16 @@ function ctx(userId: string, follow = false) {
           select: () => q,
           eq: () => q,
           in: (_k: string, ids: string[]) => ({
-            data: ids.map((id) => ({
-              user_id: id,
-              username: id,
-              display_name: id,
-              avatar_url: "/" + id + ".jpg",
-            })),
+            data:
+              table === "follows"
+                ? ids.map((id) => ({ following_id: id, status: privacy }))
+                : ids.map((id) => ({
+                    is_private: !!privacy,
+                    user_id: id,
+                    username: id,
+                    display_name: id,
+                    avatar_url: "/" + id + ".jpg",
+                  })),
           }),
           maybeSingle: () => ({
             data:
@@ -419,4 +423,45 @@ it("waits for every joined group recipient and omits blocked presence", async ()
   expect((await msg()).delivered).toBe(true);
   await mutateChat(ctx(c), { action: "block", user: a, enabled: true });
   expect(await statusRecipients(ctx(a), room)).toEqual([b]);
+});
+
+it("resolves a group share separately for every reader without storing post contents", async () => {
+  const author = "00000000-0000-4000-8000-000000000003";
+  const target = author + "_" + crypto.randomUUID();
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await accept(b, room);
+  await accept(c, room);
+  objects.set("posts/" + target, JSON.stringify({ body: "SECRET", photoCount: 1, spoiler: false }));
+  const msg = { action: "message", room, body: "Watch this", target } as const;
+  await expect(mutateChat(ctx(a, false, "private"), msg)).rejects.toThrow();
+  await mutateChat(ctx(a, false, "accepted"), msg);
+  const card = async (viewer: ReturnType<typeof ctx>) =>
+    (await thread(viewer, room, 30)).messages[0]?.shared;
+  expect(await card(ctx(b))).toMatchObject({ state: "open", body: "SECRET", photo: true });
+  expect(await card(ctx(c, false, "private"))).toEqual({ state: "private", username: author });
+  expect(await card(ctx(c, false, "pending"))).toEqual({ state: "pending", username: author });
+  expect(await card(ctx(c, false, "accepted"))).toMatchObject({ state: "open", body: "SECRET" });
+  expect(await card(ctx(b, false, "private"))).toEqual({ state: "private", username: author });
+  expect((await inbox(ctx(c), 0)).rooms[0]?.preview).toMatchObject({
+    body: "Watch this",
+    shared: true,
+  });
+  for (const [path, value] of objects)
+    if (path.startsWith("rooms/")) expect(value).not.toContain("SECRET");
+  await mutateChat(ctx(c), { action: "block", user: author, enabled: true });
+  expect(await card(ctx(c))).toEqual({ state: "unavailable" });
+  objects.delete("posts/" + target);
+  expect(await card(ctx(b))).toEqual({ state: "deleted" });
+});
+it("never attaches a post to an unaccepted message request", async () => {
+  const room = await start();
+  await expect(
+    mutateChat(ctx(a), { action: "message", room, body: "hi", target: crypto.randomUUID() }),
+  ).rejects.toThrow();
+  expect((await thread(ctx(a), room, 30)).messages).toEqual([]);
 });

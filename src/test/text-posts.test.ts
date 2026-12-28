@@ -324,3 +324,29 @@ it("merges automatic profile edits, keeps private accounts gated and unpublishes
   await updateSharedProfile(me, { cover: "" });
   expect((await readShowcase(follower, author))?.cover).toBe("");
 });
+
+it("defaults likes to private, limits visibility changes to the owner and respects private authors", async () => {
+  const { likeAudience } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    viewer = session(reader, true);
+  expect(await likeAudience(me, author)).toBe("private");
+  expect(await likeAudience(viewer, author)).toBeNull();
+  await expect(likeAudience(viewer, author, "public")).rejects.toThrow();
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(viewer, { action: "like", post, liked: true });
+  const filter = { offset: 0, personal: "likes", likesOwner: reader } as const;
+  await expect(read(me, filter)).rejects.toThrow();
+  await likeAudience(viewer, reader, "followers");
+  expect(await likeAudience(me, reader)).toBeNull();
+  await likeAudience(viewer, reader, "public");
+  expect((await read(me, filter)).items[0]).toMatchObject({ id: post, liked: false });
+  expect((await read(session("stranger"), filter)).items).toHaveLength(0);
+  await likeAudience(me, author, "public");
+  expect(await likeAudience(session(reader), author)).toBeNull();
+  expect(await likeAudience(viewer, author)).toBe("public");
+  await likeAudience(me, author, "followers");
+  expect(await likeAudience(viewer, author)).toBe("followers");
+  await likeAudience(me, author, "private");
+  expect(await likeAudience(viewer, author)).toBeNull();
+});

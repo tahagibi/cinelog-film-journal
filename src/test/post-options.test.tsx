@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", () => ({
   }) => <a href={to + (search?.post ?? "")}>{children}</a>,
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/chat.functions", () => ({ changeChat: vi.fn(), checkShare: vi.fn() }));
 vi.mock("@/lib/text-posts.functions", () => ({ readText: vi.fn(), writeText: vi.fn() }));
 vi.mock("@/components/reposts", () => ({ RepostButton: () => null }));
 vi.mock("@/components/report", () => ({ Report: () => null }));

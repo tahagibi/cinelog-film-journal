@@ -21,7 +21,8 @@ type Access = {
   read: number;
   muted: boolean;
 };
-type Entry = Omit<Message, "author" | "reactions" | "photo"> & {
+type Entry = Omit<Message, "author" | "reactions" | "photo" | "shared"> & {
+  reference?: import("./shared-post.server").Reference;
   seq: number;
   by: string;
   reactions: Record<string, string>;
@@ -117,7 +118,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   const entries = c.messages
     .filter((m) => visible(c, me, m))
     .map((m) => (m.film && retiredFilm(m.film.ref) ? { ...m, film: null } : m))
-    .filter((m) => m.body || m.photo || m.film);
+    .filter((m) => m.body || m.photo || m.film || m.reference);
   const options = c.poll?.options.filter((o) => !retiredFilm(o.ref)) ?? [];
   // Only summarize entries visible to this member. Never return the photo payload.
   const latest = !limit ? entries.at(-1) : undefined;
@@ -157,6 +158,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
     ...(latest
       ? {
           preview: {
+            shared: !!latest.reference,
             mine: latest.by === me,
             sender: member(latest.by).name,
             body: Array.from(latest.body.replace(/\s+/g, " ").trim()).slice(0, 120).join(""),
@@ -258,6 +260,24 @@ export async function thread(ctx: Context, id: string, limit: number) {
     ids.push(...c.messages.slice(-limit).map((m) => m.by));
   const people = await profiles(ctx, ids, true);
   const view = project(c, ctx.userId, people, limit);
+  if (view.state === "active") {
+    const refs = new Map(
+      c.messages
+        .filter((m) => m.reference && visible(c, ctx.userId, m))
+        .map((m) => [m.id, m.reference!]),
+    );
+    if (refs.size) {
+      const { resolveShares } = await import("./shared-post.server");
+      const cards = await resolveShares(
+        ctx,
+        view.messages.flatMap((m) => refs.get(m.id) ?? []),
+      ).catch(() => null);
+      for (const m of view.messages) {
+        const ref = refs.get(m.id);
+        if (ref) m.shared = cards?.get(ref.target) ?? { state: "unavailable" };
+      }
+    }
+  }
   return { ...view, portraits: Object.fromEntries([...people].map(([id, m]) => [id, m.photo])) };
 }
 export async function photo(ctx: Context, id: string, message: string) {
@@ -488,14 +508,24 @@ async function updateChat(ctx: Context, a: ChatAction) {
   } else if (a.action === "message") {
     requireAccess(
       status === "active" ||
-        (status === "waiting" && !c.sent && !!a.body && !a.film && !a.photo && !a.reply),
+        (status === "waiting" &&
+          !a.target &&
+          !c.sent &&
+          !!a.body &&
+          !a.film &&
+          !a.photo &&
+          !a.reply),
     );
     requireAccess(
-      (a.body || a.film || a.photo) &&
+      (a.body || a.film || a.photo || a.target) &&
         (!a.reply || c.messages.some((m) => m.id === a.reply && visible(c, me, m))),
     );
     if (status === "waiting") requireAccess((await settings(other(c, me))).value?.requests ?? true);
     const id = crypto.randomUUID();
+    if (a.target) requireAccess(!a.film && !a.photo && !p.restricted);
+    const shared = a.target
+      ? await (await import("./shared-post.server")).reference(ctx, a.target)
+      : null;
     const filmInfo = a.film ? await film(ctx, a.film) : null;
     if (a.photo) {
       upload = asset(c.id, id);
@@ -503,6 +533,7 @@ async function updateChat(ctx: Context, a: ChatAction) {
     }
     c.sent = true;
     c.messages.push({
+      ...(shared ? { reference: shared } : {}),
       id,
       seq: ++c.seq,
       by: me,
@@ -616,4 +647,33 @@ export async function relayStatus(
         }
       }),
   );
+}
+export async function shareWarning(
+  ctx: Context,
+  data: { target: string; rooms: string[]; users: string[] },
+) {
+  requireAccess(await ready());
+  const { reference, mayMiss } = await import("./shared-post.server");
+  const ref = await reference(ctx, data.target);
+  const me = ctx.userId;
+  const recipients = await Promise.all(
+    data.rooms.map(async (room) => {
+      const { c } = await authorized(ctx, room);
+      requireAccess(state(c, me) === "active" && !c.people[me]?.restricted);
+      return Object.keys(c.people).filter((id) => id !== me && c.people[id]?.joined !== null);
+    }),
+  );
+  if (data.users.length) {
+    const followers = await ctx.supabase
+      .from("follows")
+      .select("follower_id")
+      .eq("following_id", me)
+      .eq("status", "accepted")
+      .in("follower_id", data.users);
+    requireAccess(
+      !followers.error &&
+        data.users.every((id) => followers.data.some((l) => l.follower_id === id)),
+    );
+  }
+  return mayMiss(ref.author, [...data.users, ...recipients.flat()]);
 }

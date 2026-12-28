@@ -1,3 +1,4 @@
+import { SharedMessage } from "./shared-message";
 import { useChatStatus } from "@/hooks/use-chat-status";
 import {
   AlertDialog,
@@ -109,6 +110,7 @@ function ChatRow({
     r.preview ??
     (last
       ? {
+          shared: !!last.shared,
           mine: last.author.id === me,
           sender: last.author.name,
           body: last.body,
@@ -128,6 +130,7 @@ function ChatRow({
       : "";
   const text =
     preview?.body ||
+    (preview?.shared ? (tr ? "Gönderi paylaşıldı" : "Shared a post") : null) ||
     preview?.film ||
     (preview?.photo
       ? tr
@@ -646,6 +649,7 @@ function Conversation({
     const entry = r.messages.find((m) => m.id === id);
     return (
       entry?.body ||
+      (entry?.shared ? (tr ? "Paylaşılan gönderi" : "Shared post") : null) ||
       entry?.film?.title ||
       (entry?.photo ? (tr ? "Fotoğraf" : "Photo") : tr ? "Mesaj bulunamadı" : "Message unavailable")
     );
@@ -1112,9 +1116,11 @@ function Conversation({
               <div
                 className={
                   "max-w-full rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere] " +
-                  (m.author.id === userId
-                    ? "rounded-br-sm bg-primary text-primary-foreground"
-                    : "rounded-bl-sm bg-muted")
+                  (m.shared
+                    ? "bg-transparent p-0"
+                    : m.author.id === userId
+                      ? "rounded-br-sm bg-primary text-primary-foreground"
+                      : "rounded-bl-sm bg-muted")
                 }
               >
                 {m.reply && (
@@ -1131,7 +1137,10 @@ function Conversation({
                     </button>
                   </blockquote>
                 )}
-                <p className="whitespace-pre-wrap">{m.body}</p>
+                {m.shared && <SharedMessage item={m.shared} tr={tr} />}
+                {m.body && (
+                  <p className={"whitespace-pre-wrap " + (m.shared ? "mt-2" : "")}>{m.body}</p>
+                )}
                 {m.photo &&
                   r.state === "active" &&
                   (local ? (

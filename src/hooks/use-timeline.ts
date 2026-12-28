@@ -2,7 +2,7 @@ import { useExclusions } from "@/hooks/use-exclusions";
 import { useSocial } from "@/hooks/use-social";
 import { mergeTimeline, type Entry } from "@/lib/timeline";
 import { community, type Post } from "@/lib/social";
-import { readText, listReposts } from "@/lib/text-posts.functions";
+import { readText, listReposts, likedReviews } from "@/lib/text-posts.functions";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { reviewPage } from "@/lib/api";
@@ -12,6 +12,7 @@ export function useTimeline({
   ids = [],
   ready = true,
   likes = false,
+  likesOwner,
   author,
   pins = [],
 }: {
@@ -19,6 +20,7 @@ export function useTimeline({
   ids?: string[];
   ready?: boolean;
   likes?: boolean;
+  likesOwner?: string | undefined;
   author?: string;
   pins?: string[];
 }) {
@@ -26,19 +28,24 @@ export function useTimeline({
   const blocked = useExclusions(userId);
   const explore = stream === "explore";
   const { prefs } = useLibrary();
+  const visit = useServerFn(likedReviews);
+  const visitor = likes && likesOwner && likesOwner !== userId ? likesOwner : null;
   const list = useInfiniteQuery({
+    ...(visitor ? { gcTime: 0, refetchInterval: 20000, retry: false } : {}),
     refetchOnWindowFocus: false,
     queryKey: likes
-      ? ["reviews", "likes", userId]
+      ? ["reviews", "likes", userId, visitor]
       : author
         ? ["reviews", "profile", userId, author]
         : ["reviews", "stream", userId, explore, explore ? "" : ids.join(",")],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
-      reviewPage(
-        likes ? { liked: true } : author ? { author } : explore ? {} : { circle: ids },
-        pageParam,
-      ),
+      visitor
+        ? visit({ data: { owner: visitor, page: pageParam } })
+        : reviewPage(
+            likes ? { liked: true } : author ? { author } : explore ? {} : { circle: ids },
+            pageParam,
+          ),
     getNextPageParam: (last, pages) => (last.more ? pages.length : undefined),
     enabled: !!userId && ready,
   });
@@ -46,13 +53,15 @@ export function useTimeline({
   const load = useServerFn(readText),
     shares = useServerFn(listReposts);
   const text = useInfiniteQuery({
-    queryKey: ["text-posts", userId, likes ? "likes" : "stream", stream, author],
+    queryKey: ["text-posts", userId, likes ? "likes" : "stream", stream, author, visitor],
+    ...(visitor ? { gcTime: 0, refetchInterval: 20000 } : {}),
     queryFn: ({ pageParam }) =>
       load({
         data: {
           author,
           stream,
           offset: pageParam,
+          ...(visitor ? { likesOwner: visitor } : {}),
           ...(likes ? { personal: "likes" as const } : {}),
         },
       }),
@@ -75,9 +84,14 @@ export function useTimeline({
     queryFn: ({ pageParam }) => community<Post[]>("posts", { ...filter, page: pageParam }),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
-    enabled: !!state.data,
+    enabled: !!state.data && !visitor,
   });
-  const sources = [list, text, ...(likes ? [] : [reposts]), ...(state.data ? [rpc] : [])];
+  const sources = [
+    list,
+    text,
+    ...(likes ? [] : [reposts]),
+    ...(state.data && !visitor ? [rpc] : []),
+  ];
   const waiting = state.isPending || sources.some((q) => q.isPending);
   const asEntry = (post: Post): Entry => ({
     target: post.id,
@@ -103,7 +117,7 @@ export function useTimeline({
       ...(likes
         ? []
         : [{ rows: reposts.data?.pages.flatMap((p) => p.items) ?? [], more: reposts.hasNextPage }]),
-      ...(state.data
+      ...(state.data && !visitor
         ? [{ rows: rpc.data?.pages.flat().map(asEntry) ?? [], more: rpc.hasNextPage }]
         : []),
     ],
@@ -113,5 +127,16 @@ export function useTimeline({
       : prefs.hiddenReviews,
   );
   const more = sources[next];
-  return { entries, tr, list, text, reposts, sources, waiting, load, shares, more };
+  return {
+    entries: visitor && sources.some((q) => q.isError) ? [] : entries,
+    tr,
+    list,
+    text,
+    reposts,
+    sources,
+    waiting,
+    load,
+    shares,
+    more,
+  };
 }

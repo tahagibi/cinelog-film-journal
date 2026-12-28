@@ -19,7 +19,14 @@ import { wrapped, together } from "@/lib/journal";
 import { reviewPage, personalReplies, watchedHistory, sharedCatalogue } from "@/lib/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { LockKeyhole } from "lucide-react";
+import { likesAccess, type LikesMode } from "@/lib/text-posts.functions";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { Globe2, Users, Check, ChevronDown, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 import { usePendingRequests } from "@/hooks/use-me";
 import { FollowButton } from "@/components/follow-button";
@@ -398,6 +405,32 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
   const { prefs } = useLibrary();
 
   const [tab, setTab] = useState("posts");
+  const access = useServerFn(likesAccess);
+  const qc = useQueryClient();
+  const accessKey = ["profile", "likes-access", me, id];
+  const audience = useQuery({
+    queryKey: accessKey,
+    queryFn: () => access({ data: { owner: id } }),
+    gcTime: 0,
+    refetchInterval: 20000,
+    retry: false,
+  });
+  const changeAudience = useMutation({
+    mutationFn: (mode: LikesMode) => access({ data: { owner: id, mode } }),
+    onSuccess: (mode) => {
+      qc.setQueryData(accessKey, mode);
+      toast.success(tr ? "Beğeni görünürlüğü güncellendi" : "Likes visibility updated");
+    },
+    onError: () => toast.error(tr ? "Görünürlük güncellenemedi" : "Could not update visibility"),
+  });
+  const showLikes = mine || !!(audience.isSuccess && audience.data);
+  const modes = {
+    private: { icon: LockKeyhole, label: tr ? "Gizli" : "Private" },
+    followers: { icon: Users, label: tr ? "Takipçiler" : "Followers" },
+    public: { icon: Globe2, label: tr ? "Herkese açık" : "Public" },
+  };
+  const current = modes[audience.data ?? "private"];
+
   const visiblePins = mine && prefs.pins.length ? prefs.pins : pins;
   const tabs: Record<string, string> = {
     posts: tr ? "Gönderiler" : "Posts",
@@ -409,9 +442,9 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           replies: tr ? "Yanıtlar" : "Replies",
           lists: tr ? "Listeler" : "Lists",
           stats: tr ? "İstatistikler" : "Statistics",
-          likes: tr ? "Beğeniler" : "Likes",
         }
       : {}),
+    ...(showLikes ? { likes: tr ? "Beğeniler" : "Likes" } : {}),
     media: tr ? "Medya" : "Media",
   };
   const reviews = useInfiniteQuery({
@@ -579,7 +612,60 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           </section>
         </>
       )}
-      {mine && tab === "likes" && <LikedTimeline />}
+      {tab === "likes" &&
+        (showLikes ? (
+          <div className="space-y-4">
+            {mine && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-muted-foreground">
+                  {tr
+                    ? "Tüm beğenilerin için geçerli. Gizli hesaplarda yalnızca onaylı takipçiler görebilir."
+                    : "Applies to all likes. Private accounts limit access to approved followers."}
+                </span>
+                {audience.isError ? (
+                  <Button variant="outline" onClick={() => void audience.refetch()}>
+                    {tr ? "Tekrar dene" : "Retry"}
+                  </Button>
+                ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        disabled={!audience.data || changeAudience.isPending}
+                        className="rounded-full"
+                      >
+                        <current.icon />
+                        {current.label}
+                        <ChevronDown />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="rounded-xl p-1.5">
+                      {(Object.keys(modes) as LikesMode[]).map((k) => {
+                        const Icon = modes[k].icon;
+                        return (
+                          <DropdownMenuItem
+                            key={k}
+                            className="cursor-pointer gap-2 rounded-lg py-2"
+                            onSelect={() => changeAudience.mutate(k)}
+                          >
+                            <Icon className="size-4" />
+                            {modes[k].label}
+                            {audience.data === k && (
+                              <Check className="ml-auto size-4 text-primary" />
+                            )}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            )}
+            <LikedTimeline owner={id} />
+          </div>
+        ) : (
+          <p>{tr ? "Bu beğenilere erişilemiyor." : "Likes unavailable."}</p>
+        ))}
       {mine && tab === "replies" && (
         <div className="space-y-3">
           <Posts key={tab} filter={{ type: tab }} />

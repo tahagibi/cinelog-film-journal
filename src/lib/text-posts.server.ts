@@ -300,6 +300,9 @@ export async function read(
   f: TextFilter,
   withReplies = true,
 ): Promise<{ items: Post[]; next: number | null }> {
+  const likedBy = f.likesOwner ?? ctx.userId;
+  if (f.likesOwner && (f.personal !== "likes" || !(await likeAudience(ctx, likedBy))))
+    throw Error("Private likes");
   const items: Post[] = [];
   if (!(await available(false))) return { items, next: null };
   const { data, error } = await files().list("posts", {
@@ -335,7 +338,7 @@ export async function read(
     const { r, doc, list } = record;
     const likes = list.filter((a) => a.name.startsWith("like_"));
     const comments = list.filter((a) => valid.test(a.name));
-    if (f.personal === "likes" && !likes.some((a) => a.name === "like_" + ctx.userId)) continue;
+    if (f.personal === "likes" && !likes.some((a) => a.name === "like_" + likedBy)) continue;
     if (f.personal === "replies" && !comments.some((a) => owner(a.name) === ctx.userId)) continue;
     const replies: Post["replies"] = [];
     if (f.id && withReplies) {
@@ -817,4 +820,64 @@ export async function removeAccountCopies(me: string) {
     .from(mediaBucket)
     .remove(["profile/" + me, "private-backups/" + me]);
   if (error) throw Error("Cleanup failed");
+}
+
+type LikesMode = import("./text-posts.functions").LikesMode;
+export async function likeAudience(ctx: Context, id: string, mode?: LikesMode) {
+  const mine = id === ctx.userId;
+  if (mode && !mine) throw Error("Forbidden");
+  const { ready, snapshot } = await import("./chat-storage.server");
+  if (!(await ready(!!mode))) return mine ? ("private" as const) : null;
+  const doc = await snapshot<LikesMode>("likes-access/" + id);
+  if (mode) {
+    await doc.commit(mode);
+    return mode;
+  }
+  const saved = doc.value ?? "private";
+  if (mine) return saved;
+  if (saved === "private" || !(await members(ctx, [id], saved === "followers")).has(id))
+    return null;
+  return saved;
+}
+export async function sharedReviews(ctx: Context, id: string, page: number) {
+  if (!(await likeAudience(ctx, id))) throw Error("Private likes");
+  // Only the like relation uses the privileged client. Read content as the visitor.
+  const likes = await supabaseAdmin
+    .from("review_likes")
+    .select("review_id")
+    .eq("user_id", id)
+    .order("created_at", { ascending: false })
+    .order("review_id")
+    .range(page * 30, page * 30 + 30);
+  if (likes.error) throw Error("Likes unavailable");
+  const ids = likes.data.slice(0, 30).map((r) => r.review_id);
+  if (!ids.length) return { items: [], more: false };
+  const rows = await ctx.supabase.from("review_feed").select("*").in("id", ids);
+  if (rows.error) throw Error("Reviews unavailable");
+  const visible = await members(
+    ctx,
+    rows.data.flatMap((r) => (r.user_id ? [r.user_id] : [])),
+  );
+  return {
+    items: rows.data
+      .filter((r) => r.user_id && visible.has(r.user_id))
+      .map(toReviewItem)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    more: likes.data.length > 30,
+  };
+}
+
+export async function textExists(id: string) {
+  if (!valid.test(id) || !(await available(false))) return false;
+  const result = await files().list("posts", { search: id, limit: 1 });
+  if (result.error) throw Error("Unavailable");
+  return result.data.some((r) => r.name === id);
+}
+export async function sharedText(id: string) {
+  const doc = await get("posts/" + id);
+  return {
+    body: doc.spoiler ? "" : doc.body.slice(0, 220),
+    spoiler: doc.spoiler,
+    photo: !!doc.photoCount,
+  };
 }

@@ -62,6 +62,7 @@ export type TextAction = z.infer<typeof input>;
 const filters = z.object({
   id: id.optional(),
   author: z.string().uuid().optional(),
+  likesOwner: z.string().uuid().optional(),
   personal: z.enum(["likes", "replies"]).optional(),
   media: z.boolean().optional(),
   replyOffset: z.number().int().nonnegative().optional(),
@@ -187,4 +188,23 @@ export const accountBackup = createServerFn({ method: "POST" })
       context,
       data.action === "write" ? data.value : data.action === "remove" ? null : undefined,
     );
+  });
+
+const likesMode = z.enum(["private", "followers", "public"]);
+export type LikesMode = z.infer<typeof likesMode>;
+export const likesAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ owner: z.string().uuid(), mode: likesMode.optional() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { likeAudience } = await import("./text-posts.server");
+    return likeAudience(context, data.owner, data.mode);
+  });
+export const likedReviews = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z.object({ owner: z.string().uuid(), page: z.number().int().nonnegative() }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { sharedReviews } = await import("./text-posts.server");
+    return sharedReviews(context, data.owner, data.page);
   });

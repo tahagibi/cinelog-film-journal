@@ -6,8 +6,8 @@ import { Link } from "@tanstack/react-router";
 import { useLang } from "@/lib/i18n";
 import { useTimeline } from "@/hooks/use-timeline";
 import { EmptyState, ReviewSkeleton, ErrorNote } from "./states";
-export function LikedTimeline() {
-  const timeline = useTimeline({ likes: true });
+export function LikedTimeline({ owner }: { owner?: string } = {}) {
+  const timeline = useTimeline({ likes: true, likesOwner: owner });
   return (
     <div className="space-y-4">
       <Timeline

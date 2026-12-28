@@ -23,6 +23,7 @@ vi.mock("@/lib/api", () => ({
   })),
 }));
 vi.mock("@/lib/text-posts.functions", () => ({
+  likedReviews: vi.fn(),
   listReposts: vi.fn(),
   readText: vi.fn(async () => ({
     items: [{ id: "p1", created: "2026-12-27", author: { id: "other" }, body: "Text post" }],
