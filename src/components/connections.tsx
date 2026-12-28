@@ -37,7 +37,7 @@ export function Connections({
         setQ("");
       }}
     >
-      <DialogTrigger className="hover:underline underline-offset-4">
+      <DialogTrigger className="-mx-1.5 -my-1 cursor-pointer rounded-md px-1.5 py-1 underline-offset-4 transition-colors hover:bg-accent hover:underline focus-visible:ring-2 focus-visible:ring-ring">
         <strong>{total ?? "–"}</strong> {t(kind)}
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>

@@ -1,0 +1,114 @@
+vi.mock("@/lib/films.functions", () => ({ ensureFilm: vi.fn(), searchFilms: vi.fn() }));
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { it, expect, vi } from "vitest";
+import { PostCard } from "@/components/posts";
+import type { Post } from "@/lib/social";
+vi.mock("@/hooks/use-social", () => ({ useSocial: () => ({ userId: "me", tr: true, state: {} }) }));
+vi.mock("@/hooks/use-exclusions", () => ({ useExclusions: () => [] }));
+vi.mock("@/hooks/use-library", () => ({
+  useLibrary: () => ({ prefs: { pins: [], saved: [], muted: [], hiddenReviews: [] } }),
+}));
+vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr", t: (s: string) => s }) }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: ReactNode;
+    to: string;
+    search?: { post: string };
+  }) => <a href={to + (search?.post ?? "")}>{children}</a>,
+}));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/text-posts.functions", () => ({ readText: vi.fn(), writeText: vi.fn() }));
+vi.mock("@/components/reposts", () => ({ RepostButton: () => null }));
+vi.mock("@/components/report", () => ({ Report: () => null }));
+vi.mock("@/components/review-composer", () => ({ ReviewComposer: () => null }));
+vi.mock("@/components/journal", () => ({ More: () => null }));
+it("keeps the original below the new post, protects spoilers and limits management to owners", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const post: Post = {
+    id: "me_1",
+    quote: "other_1",
+    body: "My text",
+    author: { id: "me", name: "Member", username: "member", photo: null },
+    created: new Date().toISOString(),
+    spoiler: false,
+    photo: null,
+    original: null,
+    repost: false,
+    review: null,
+    liked: false,
+    likes: 0,
+    replies: [],
+  };
+  const original = {
+    ...post,
+    id: "other_1",
+    author: { ...post.author, id: "other" },
+    body: "Source text",
+  };
+  client.setQueryData(["text-posts", "me", "quote", original.id], original);
+  client.setQueryData(["reviews", "detail", "film", "me"], {
+    userId: "other",
+    authorName: "Writer",
+    authorUsername: "writer",
+    body: "Hidden text",
+    filmTitle: "Arrival",
+    rating: 4,
+    containsSpoilers: true,
+  });
+  const render = async (item: Post) => {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <PostCard key={item.id} post={item} />
+        </QueryClientProvider>,
+      ),
+    );
+  };
+  const menu = async () => {
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>(
+        'button[aria-label="Gönderi seçenekleri"]',
+      )!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+  };
+  try {
+    await render(post);
+    expect(el.textContent).toMatch(/My text.*Source text/);
+    expect(el.querySelector('a[href="/feedother_1"]')).not.toBeNull();
+    expect(el.textContent).not.toContain("Düzenle");
+    expect(el.querySelector('button[aria-label="Bağlantıyı kopyala"] svg')).not.toBeNull();
+    await menu();
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    expect(items.map((i) => i.textContent)).toEqual(["Düzenle", "Sil", "Bağlantıyı kopyala"]);
+    await act(async () => items[0]!.click());
+    expect(document.querySelector("textarea")?.value).toBe(post.body);
+    await render({ ...original, quote: "film" });
+    expect(el.textContent).toContain("Arrival");
+    expect(el.textContent).not.toContain("Hidden text");
+    await menu();
+    expect(document.querySelector("[role=menu]")?.textContent).not.toMatch(/Düzenle|Sil/);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

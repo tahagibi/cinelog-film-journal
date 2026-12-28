@@ -1,7 +1,10 @@
+import { Stars } from "./stars";
+import { useExclusions } from "@/hooks/use-exclusions";
 import { Globe2, Users, MessageCircleOff, ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
+  DropdownMenuItem,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -19,7 +22,20 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
-import { ImagePlus, Heart, Repeat2, MessageCircle } from "lucide-react";
+import {
+  ImagePlus,
+  Heart,
+  Repeat2,
+  MessageCircle,
+  Bookmark,
+  Share2,
+  Link2,
+  Pencil,
+  Trash2,
+  EyeOff,
+  VolumeX,
+  Flag,
+} from "lucide-react";
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
 import { useSearchTerm } from "@/hooks/use-search-term";
@@ -528,6 +544,43 @@ export function PostCard({
     : post.replies;
   const saved = "post:" + post.id;
   const pinned = prefs.pins.includes(saved);
+  const mine = post.author.id === userId;
+  const [dialog, setDialog] = useState<"edit" | "report" | null>(null);
+  const copyLabel = tr ? "Bağlantıyı kopyala" : "Copy link";
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(location.origin + "/feed?tab=post&post=" + post.id);
+      toast.success(tr ? "Bağlantı kopyalandı" : "Link copied");
+    } catch {
+      toast.error(tr ? "Kopyalanamadı" : "Copy failed");
+    }
+  }
+  function removePost() {
+    if (confirm(tr ? "Gönderi ve yanıtları silinsin mi?" : "Delete post and replies?"))
+      writer.mutate(
+        { action: "delete", post: post.id },
+        {
+          onSuccess: () =>
+            update((current) => ({
+              pins: current.pins.filter((v) => v !== saved),
+              saved: current.saved.filter((v) => v !== saved),
+            })),
+        },
+      );
+  }
+  function hidePost() {
+    update({ hiddenReviews: [...new Set([...prefs.hiddenReviews, post.id])] });
+    toast(tr ? "Akıştan gizlendi" : "Hidden from feed", {
+      action: {
+        label: tr ? "Geri al" : "Undo",
+        onClick: () => {
+          update((current) => ({
+            hiddenReviews: current.hiddenReviews.filter((id) => id !== post.id),
+          }));
+        },
+      },
+    });
+  }
   return (
     <InteractiveCard
       open={embedded || comments ? null : () => setComments(true)}
@@ -540,19 +593,100 @@ export function PostCard({
       }
       className="space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]"
     >
-      <Link
-        className="flex items-center gap-2 text-sm"
-        to="/u/$username"
-        params={{ username: post.author.username }}
-      >
-        <MemberAvatar name={post.author.name} src={post.author.photo} />
-        <strong>{post.author.name}</strong> @{post.author.username}
-      </Link>
-      <small className="text-muted-foreground">
-        {post.repost ? "↻ Repost · " : ""}
-        {new Date(post.created).toLocaleString(tr ? "tr" : "en")}
-        {post.edited && (tr ? " · düzenlendi" : " · edited")}
-      </small>
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <Link
+            className="flex min-w-0 items-center gap-2 text-sm"
+            to="/u/$username"
+            params={{ username: post.author.username }}
+          >
+            <MemberAvatar name={post.author.name} src={post.author.photo} className="size-9" />
+            <strong className="truncate">{post.author.name}</strong>
+            <span className="truncate text-muted-foreground">@{post.author.username}</span>
+          </Link>
+          <time
+            dateTime={post.created}
+            title={new Date(post.created).toLocaleString(tr ? "tr-TR" : "en")}
+            className="text-xs text-muted-foreground"
+          >
+            {post.repost ? "↻ Repost · " : ""}
+            {new Date(post.created).toLocaleDateString(tr ? "tr-TR" : "en")}
+            {post.edited && (tr ? " · düzenlendi" : " · edited")}
+          </time>
+        </div>
+        {!embedded && (plain || !mine) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="shrink-0 cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
+              aria-label={tr ? "Gönderi seçenekleri" : "Post options"}
+            >
+              •••
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              data-card-control
+              align="end"
+              className="[&_[role=menuitem]]:cursor-pointer [&_svg]:size-4"
+            >
+              {mine && plain && (
+                <>
+                  <DropdownMenuItem disabled={busy} onSelect={() => setDialog("edit")}>
+                    <Pencil />
+                    {tr ? "Düzenle" : "Edit"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={busy}
+                    className="text-destructive focus:text-destructive"
+                    onSelect={removePost}
+                  >
+                    <Trash2 />
+                    {tr ? "Sil" : "Delete"}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {plain && (
+                <DropdownMenuItem onSelect={copyLink}>
+                  <Link2 />
+                  {copyLabel}
+                </DropdownMenuItem>
+              )}
+              {!mine && (
+                <>
+                  <DropdownMenuItem onSelect={hidePost}>
+                    <EyeOff />
+                    {tr ? "Akıştan gizle" : "Hide from feed"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      update({ muted: [...new Set([...prefs.muted, post.author.id])] })
+                    }
+                  >
+                    <VolumeX />
+                    {tr ? "Sessize al" : "Mute"} @{post.author.username}
+                  </DropdownMenuItem>
+                  {plain && (
+                    <DropdownMenuItem onSelect={() => setDialog("report")}>
+                      <Flag />
+                      {tr ? "Şikâyet et" : "Report"}
+                    </DropdownMenuItem>
+                  )}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {mine && dialog === "edit" && <EditPost post={post} close={() => setDialog(null)} />}
+        {!mine && dialog === "report" && (
+          <Report
+            subject={{ kind: "post", id: post.id }}
+            control={{
+              open: true,
+              change: (v) => {
+                if (!v) setDialog(null);
+              },
+            }}
+          />
+        )}
+      </div>
       {post.spoiler && !reveal ? (
         <Button variant="outline" onClick={() => setReveal(true)}>
           {tr ? "Spoiler · Göster" : "Spoiler · Reveal"}
@@ -567,7 +701,6 @@ export function PostCard({
             className="whitespace-pre-wrap"
           />
           {!!post.photoCount && <Gallery id={post.id} />}
-          {post.quote && !embedded && <Quote id={post.quote} />}
           {post.poll && (
             <div data-card-control className="grid gap-2">
               {post.poll.options.map((v, i) => (
@@ -593,12 +726,19 @@ export function PostCard({
           )}
         </>
       )}
-      {post.review && (
-        <Link className="block underline" to="/review/$id" params={{ id: post.review }}>
-          {tr ? "İncelemeyi aç" : "Open review"}
-        </Link>
-      )}
-      {post.original && !embedded && <PostCard embedded post={post.original} />}
+      {!embedded &&
+        (!post.spoiler || reveal) &&
+        (post.quote ? (
+          <Quote id={post.quote} />
+        ) : post.review ? (
+          <Quote id={post.review} />
+        ) : post.original ? (
+          post.repost ? (
+            <PostCard embedded post={post.original} />
+          ) : (
+            <Quote id={post.original.id} original={post.original} />
+          )
+        ) : null)}
       {!embedded && (
         <>
           <div className="flex flex-wrap gap-1">
@@ -616,50 +756,9 @@ export function PostCard({
               <MessageCircle />
               {post.replyCount ?? post.replies.length}
             </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1 border-t border-border pt-2">
             <Repost target={{ original: post.id }} />
-            {plain && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(
-                      location.origin + "/feed?tab=post&post=" + post.id,
-                    );
-                    toast.success(tr ? "Kopyalandı" : "Copied");
-                  } catch {
-                    toast.error(tr ? "Kopyalanamadı" : "Copy failed");
-                  }
-                }}
-              >
-                {tr ? "Bağlantıyı kopyala" : "Copy link"}
-              </Button>
-            )}
-            {plain && post.author.id === userId && <EditPost post={post} />}
-            {plain && post.author.id === userId && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  if (
-                    confirm(tr ? "Gönderi ve yanıtları silinsin mi?" : "Delete post and replies?")
-                  )
-                    writer.mutate(
-                      { action: "delete", post: post.id },
-                      {
-                        onSuccess: () =>
-                          update((current) => ({
-                            pins: current.pins.filter((v) => v !== saved),
-                            saved: current.saved.filter((v) => v !== saved),
-                          })),
-                      },
-                    );
-                }}
-              >
-                {tr ? "Sil" : "Delete"}
-              </Button>
-            )}
             <Button
               size="sm"
               variant="ghost"
@@ -672,44 +771,19 @@ export function PostCard({
                 })
               }
             >
+              <Bookmark className={prefs.saved.includes(saved) ? "fill-current" : ""} />
               {prefs.saved.includes(saved) ? (tr ? "Kaydedildi" : "Saved") : tr ? "Kaydet" : "Save"}
             </Button>
-            {post.author.id !== userId && (
-              <details className="text-xs">
-                <summary
-                  className="list-none cursor-pointer py-2 px-3"
-                  aria-label={tr ? "Gönderi seçenekleri" : "Post options"}
-                >
-                  •••
-                </summary>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    update({ hiddenReviews: [...new Set([...prefs.hiddenReviews, post.id])] });
-                    toast(tr ? "Akıştan gizlendi" : "Hidden from feed", {
-                      action: {
-                        label: tr ? "Geri al" : "Undo",
-                        onClick: () => {
-                          update((current) => ({
-                            hiddenReviews: current.hiddenReviews.filter((id) => id !== post.id),
-                          }));
-                        },
-                      },
-                    });
-                  }}
-                >
-                  {tr ? "Akıştan gizle" : "Hide from feed"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => update({ muted: [...new Set([...prefs.muted, post.author.id])] })}
-                >
-                  {tr ? "Sessize al" : "Mute"} @{post.author.username}
-                </Button>
-                {plain && <Report subject={{ kind: "post", id: post.id }} />}
-              </details>
+            {plain && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={copyLabel}
+                title={copyLabel}
+                onClick={copyLink}
+              >
+                <Share2 />
+              </Button>
             )}
             {post.author.id === userId && (
               <Button
@@ -1002,7 +1076,7 @@ function Audience({
     </DropdownMenu>
   );
 }
-function Gallery({ id }: { id: string }) {
+function Gallery({ id, thumbnail = false }: { id: string; thumbnail?: boolean }) {
   const { userId, tr } = useSocial();
   const load = useServerFn(loadPostPhotos);
   const box = useRef<HTMLDivElement>(null);
@@ -1031,6 +1105,17 @@ function Gallery({ id }: { id: string }) {
     retry: 1,
     gcTime: 30000,
   });
+  if (thumbnail)
+    return q.data?.[0] ? (
+      <img
+        src={q.data[0]}
+        loading="lazy"
+        alt={tr ? "Gönderi fotoğrafı" : "Post photo"}
+        className="size-16 shrink-0 rounded-md object-cover"
+      />
+    ) : q.isError ? null : (
+      <div ref={box} className="size-16 shrink-0 rounded-md bg-muted animate-pulse" />
+    );
   if (q.isError)
     return (
       <button onClick={() => void q.refetch()}>
@@ -1063,85 +1148,155 @@ function Gallery({ id }: { id: string }) {
     </div>
   );
 }
-function Quote({ id }: { id: string }) {
+function Quote({ id, original }: { id: string; original?: Post }) {
   const { userId, tr } = useSocial();
   const load = useServerFn(readText);
   const { prefs } = useLibrary();
+  const blocked = useExclusions(userId);
+  const isPost = !!original || id.includes("_");
   const q = useQuery({
-    queryKey: ["text-posts", userId, "quote", id],
-    queryFn: async () => {
-      if (id.includes("_")) {
-        const p = (await load({ data: { id, offset: 0 } })).items[0];
-        return p
-          ? {
-              user: p.author.id,
-              name: p.author.name,
-              body: p.body,
-              spoiler: p.spoiler,
-              images: p.photoCount,
-            }
-          : null;
-      }
-      const r = await (await import("@/lib/api")).getReview(id);
-      return r
-        ? {
-            user: r.userId,
-            name: r.authorName + " · " + r.filmTitle,
-            body: r.body,
-            spoiler: r.containsSpoilers,
-            images: 0,
-          }
-        : null;
-    },
+    queryKey: isPost ? ["text-posts", userId, "quote", id] : ["reviews", "detail", id, userId],
+    queryFn: async () =>
+      isPost
+        ? ((await load({ data: { id, offset: 0 } })).items[0] ?? null)
+        : (await import("@/lib/api")).getReview(id),
+    enabled: !original && !!userId,
     retry: 1,
   });
-  if (q.isPending) return <small>…</small>;
-  if (!q.data || prefs.muted.includes(q.data.user) || prefs.hiddenReviews.includes(id))
-    return <small>{tr ? "Alıntıya erişilemiyor" : "Quote unavailable"}</small>;
+  const source = original ?? q.data;
+  if (!original && q.isPending)
+    return <div role="status" className="h-20 animate-pulse rounded-xl border bg-muted" />;
+  const author =
+    source &&
+    ("author" in source
+      ? source.author
+      : {
+          id: source.userId,
+          name: source.authorName,
+          username: source.authorUsername,
+          photo: source.authorAvatarUrl,
+        });
+  if (
+    !source ||
+    !author ||
+    blocked.includes(author.id) ||
+    prefs.muted.includes(author.id) ||
+    prefs.hiddenReviews.includes(id)
+  )
+    return (
+      <div
+        data-card-control
+        className="rounded-xl border bg-background/50 p-3 text-sm text-muted-foreground"
+      >
+        {tr ? "Alıntıya erişilemiyor" : "Quote unavailable"}
+      </div>
+    );
+  const review = "filmTitle" in source ? source : null;
+  const post = "author" in source ? source : null;
+  const hidden = review?.containsSpoilers || post?.spoiler;
+  const created = new Date(review?.createdAt ?? post?.created ?? "");
   const summary = (
-    <div className="rounded-xl border p-3 text-sm">
-      <strong>{q.data.name}</strong>
-      <p className="line-clamp-3">
-        {q.data.spoiler ? "Spoiler" : q.data.body || (tr ? "Fotoğraf" : "Photo")}
-      </p>
+    <div className="flex min-w-0 gap-3 p-3 text-sm [overflow-wrap:anywhere]">
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5 text-xs">
+          <MemberAvatar className="size-6" name={author.name} src={author.photo} />
+          <strong className="truncate text-[13px]">{author.name}</strong>
+          <span className="truncate text-muted-foreground">@{author.username}</span>
+          {!isNaN(created.getTime()) && (
+            <time className="ml-auto shrink-0 text-muted-foreground">
+              {created.toLocaleDateString(tr ? "tr-TR" : "en-US", {
+                day: "numeric",
+                month: "short",
+              })}
+            </time>
+          )}
+        </div>
+        {review && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2">
+            <strong className="line-clamp-1 font-display">{review.filmTitle}</strong>
+            <Stars value={review.rating} className="text-xs" />
+          </div>
+        )}
+        <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap leading-5">
+          {hidden
+            ? tr
+              ? "Spoiler içeriyor"
+              : "Contains spoilers"
+            : source.body || (tr ? "Fotoğraf" : "Photo")}
+        </p>
+        {!hidden && post?.poll && (
+          <small className="text-muted-foreground">
+            {tr ? "Anket" : "Poll"} · {post.poll.options.length} {tr ? "seçenek" : "options"}
+          </small>
+        )}
+      </div>
+      {review ? (
+        <Poster
+          src={review.filmPosterUrl}
+          title={review.filmTitle}
+          glow={false}
+          className="w-12 shrink-0 self-start rounded-md"
+        />
+      ) : !hidden && post?.photo ? (
+        <img src={post.photo} className="size-16 rounded-md object-cover" alt="" />
+      ) : !hidden && post?.photoCount ? (
+        <Gallery thumbnail id={id} />
+      ) : null}
     </div>
   );
-  return id.includes("_") ? (
-    <Link to="/feed" search={{ tab: "post", post: id }}>
+  const style =
+    "block min-w-0 rounded-xl border border-border bg-background/60 transition-colors hover:border-muted-foreground/60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring";
+  if (original && !id.includes("_"))
+    return (
+      <div data-card-control className={style}>
+        {summary}
+      </div>
+    );
+  return isPost ? (
+    <Link className={style} to="/feed" search={{ tab: "post", post: id }}>
       {summary}
     </Link>
   ) : (
-    <Link to="/review/$id" params={{ id }}>
+    <Link className={style} to="/review/$id" params={{ id }}>
       {summary}
     </Link>
   );
 }
 type Reply = Post["replies"][number];
-function EditPost({ post, row }: { post: Post; row?: Reply }) {
+function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () => void }) {
   const { tr } = useSocial();
   const writer = useTextWriter(tr);
-  const [open, setOpen] = useState(false),
-    [body, setBody] = useState(""),
-    [spoiler, setSpoiler] = useState(false),
-    [audience, setAudience] = useState<AudienceValue>("everyone");
+  const [open, setOpen] = useState(!!close),
+    [body, setBody] = useState((row ?? post).body),
+    [spoiler, setSpoiler] = useState(!!(row ?? post).spoiler),
+    [audience, setAudience] = useState<AudienceValue>(post.audience ?? "everyone");
+  function change(v: boolean) {
+    if (!v && close) {
+      close();
+      return;
+    }
+    if (v) {
+      setBody((row ?? post).body);
+      setSpoiler(!!(row ?? post).spoiler);
+      setAudience(post.audience ?? "everyone");
+    }
+    setOpen(v);
+  }
   return (
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (v) {
-          setBody((row ?? post).body);
-          setSpoiler(!!(row ?? post).spoiler);
-          setAudience(post.audience ?? "everyone");
-        }
-        setOpen(v);
+        if (!writer.isPending) change(v);
       }}
     >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="ghost">
-          {tr ? "Düzenle" : "Edit"}
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+      {!close && (
+        <DialogTrigger asChild>
+          <Button size="sm" variant="ghost">
+            {tr ? "Düzenle" : "Edit"}
+          </Button>
+        </DialogTrigger>
+      )}
+      <DialogContent aria-describedby={undefined} data-card-control>
         <DialogTitle>{tr ? "Düzenle" : "Edit"}</DialogTitle>
         <Textarea
           value={body}
@@ -1166,7 +1321,7 @@ function EditPost({ post, row }: { post: Post; row?: Reply }) {
                     spoiler,
                   }
                 : { action: "edit", post: post.id, body: body.trim(), spoiler, audience },
-              { onSuccess: () => setOpen(false) },
+              { onSuccess: () => change(false) },
             )
           }
         >

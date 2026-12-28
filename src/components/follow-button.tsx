@@ -64,6 +64,7 @@ export function FollowButton({
   return (
     <Button
       size={size}
+      className="cursor-pointer hover:ring-2 hover:ring-primary/40"
       variant={state === "none" ? "default" : "outline"}
       disabled={change.isPending || !links.isSuccess}
       aria-label={
