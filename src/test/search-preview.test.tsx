@@ -1,3 +1,4 @@
+import { TMDB_GENRES } from "@/lib/discovery";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { it, expect, vi } from "vitest";
@@ -36,7 +37,7 @@ it("opens on 20 films and expands only the selected category", () => {
   const el = document.createElement("div");
   const root = createRoot(el);
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["discovery", "member", "", "Trending", "tr"], {
+  client.setQueryData(["discovery", "member", "", "Trending", "tr", ""], {
     pages: [
       {
         results: Array.from({ length: 20 }, (_, i) => ({ ref: "tmdb-" + i, title: "Film " + i })),
@@ -45,6 +46,16 @@ it("opens on 20 films and expands only the selected category", () => {
     ],
     pageParams: [1],
   });
+  for (const [id, genre] of Object.entries(TMDB_GENRES)) {
+    const match = { ref: "tmdb-" + id, title: "Selected " + genre, genres: [genre] };
+    client.setQueryData(["discovery", "member", "", "Trending", "tr", genre], {
+      pages: [
+        { results: [match, { ref: "other", title: "Wrong", genres: [] }], more: true },
+        { results: [match], more: false },
+      ],
+      pageParams: [1, 2],
+    });
+  }
   client.setQueryData(["artists", "", "tr"], {
     pages: [
       {
@@ -79,6 +90,15 @@ it("opens on 20 films and expands only the selected category", () => {
     expect(el.querySelector(".snap-x")).not.toBeNull();
     click("Hepsini göster");
     expect(el.querySelector(".snap-x")).toBeNull();
+    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Genre"]')!;
+    for (const genre of [...Object.values(TMDB_GENRES), ""]) {
+      act(() => {
+        select.value = genre;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      expect(el.querySelectorAll("a")).toHaveLength(genre ? 1 : 20);
+      expect(el.querySelector("a")?.textContent).toContain(genre ? "Selected " + genre : "Film 0");
+    }
     click("Yönetmenler");
     expect(el.textContent).not.toContain("Actor A");
     expect(el.textContent).toContain("Director 0");

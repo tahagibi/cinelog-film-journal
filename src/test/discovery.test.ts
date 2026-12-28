@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { cataloguePicks, filterFilms } from "@/lib/discovery";
+import { TMDB_GENRES, cataloguePicks, filterFilms } from "@/lib/discovery";
 import { searchMovies } from "@/lib/tmdb.server";
 
 const films = ["a", "b", "c"].map((ref, i) => ({
@@ -65,6 +65,31 @@ describe("Discovery", () => {
     expect(data.results[0]).toMatchObject({ score: 4, genres: ["Action"], ref: "tmdb-7" });
     expect(data.results[1]?.score).toBeNull();
   });
+  it.each(Object.entries(TMDB_GENRES))(
+    "requests genre %s (%s) on subsequent pages",
+    async (id, genre) => {
+      vi.stubEnv("TMDB_API_KEY", "test");
+      vi.stubGlobal("fetch", async (url: URL) => {
+        expect(url.pathname).toBe("/3/discover/movie");
+        expect(url.searchParams.get("with_genres")).toBe(id);
+        expect(url.searchParams.get("page")).toBe("2");
+        expect(url.searchParams.get("language")).toBe("tr-TR");
+        return {
+          ok: true,
+          json: async () => ({
+            total_pages: 4,
+            results: [
+              { id: 2, title: "match", genre_ids: [Number(id)] },
+              { id: 3, title: "other", genre_ids: [-1] },
+            ],
+          }),
+        };
+      });
+      const page = await searchMovies("", "Trending", 2, "tr-TR", genre);
+      expect(page.more).toBe(true);
+      expect(page.results.map((f) => f.title)).toEqual(["match"]);
+    },
+  );
   it("uses title search instead of category browsing when a term is present", async () => {
     vi.stubEnv("TMDB_API_KEY", "test");
     vi.stubGlobal("fetch", async (url: URL) => {

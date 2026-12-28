@@ -79,7 +79,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
   const [value, setValue] = useState(initial);
   const q = useSearchTerm(value);
   const [tab, setTab] = useState(initial.startsWith("#") ? 4 : initial.startsWith("@") ? 2 : 0);
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const tr = lang === "tr";
   const labels = tr
     ? [
@@ -94,8 +94,10 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       ]
     : ["All", "Films", "People", "Posts", "Tags", "Lists", "Actors", "Directors"];
   const active = !value.trim() && !tab ? 1 : tab;
+  const [genre, setGenre] = useState("");
   const [expanded, setExpanded] = useState(false);
   function choose(index: number) {
+    if (index !== active) setGenre("");
     setTab(index);
     setExpanded(false);
     remember(value);
@@ -109,6 +111,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
   function select(term: string) {
     setTab(term.startsWith("#") ? 4 : term.startsWith("@") ? 2 : 0);
     setExpanded(false);
+    setGenre("");
     setValue(term);
     remember(term);
   }
@@ -130,6 +133,8 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           onChange={(e) => {
             setExpanded(false);
             setValue(e.target.value);
+            if (!e.target.value || e.target.value.startsWith("@") || e.target.value.startsWith("#"))
+              setGenre("");
             if (!e.target.value) setTab(0);
             else if (e.target.value.startsWith("@")) setTab(2);
             else if (e.target.value.startsWith("#")) setTab(4);
@@ -166,11 +171,13 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       </div>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-lg font-semibold">
-          {!value.trim() && active === 1
-            ? tr
-              ? "Trend filmler"
-              : "Trending films"
-            : labels[active]}
+          {active === 1 && genre
+            ? t(genre)
+            : !value.trim() && active === 1
+              ? tr
+                ? "Trend filmler"
+                : "Trending films"
+              : labels[active]}
         </h3>
         {active !== 0 && (
           <button
@@ -195,6 +202,8 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         >
           <Results
             key={q + ":" + active}
+            genre={genre}
+            setGenre={setGenre}
             term={q}
             tab={active}
             expanded={expanded}
@@ -237,11 +246,15 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
   );
 }
 function Results({
+  genre,
+  setGenre,
   term,
   tab,
   choose,
   expanded,
 }: {
+  genre: string;
+  setGenre: (g: string) => void;
   term: string;
   expanded: boolean;
   tab: number;
@@ -256,12 +269,13 @@ function Results({
   const movies = useServerFn(searchFilms),
     artists = useServerFn(searchArtists);
   const films = useInfiniteQuery({
-    queryKey: ["discovery", userId, term, "Trending", lang],
+    queryKey: ["discovery", userId, term, "Trending", lang, genre],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       movies({
         data: {
           q: term,
+          genre,
           page: pageParam,
           category: "Trending",
           language: lang === "tr" ? "tr-TR" : "en-US",
@@ -286,12 +300,11 @@ function Results({
     getNextPageParam: (p, all) => (p.more ? all.length : undefined),
     enabled: !tab || tab === 3 || tab === 4,
   });
-  const [genre, setGenre] = useState(""),
-    [year, setYear] = useState(""),
+  const [year, setYear] = useState(""),
     [score, setScore] = useState(0);
   const seen = useSeen();
   const hits = filterFilms(
-    films.data?.pages.flatMap((p) => p.results) ?? [],
+    [...new Map(films.data?.pages.flatMap((p) => p.results).map((f) => [f.ref, f])).values()],
     genre,
     year,
     score,
@@ -411,6 +424,7 @@ function Results({
                 </button>
               ))}
             <div
+              key={genre}
               ref={rail}
               className={
                 carousel
@@ -436,7 +450,7 @@ function Results({
               ))}
             </div>
           </div>
-          {!hits.length && films.isSuccess && none}
+          {!hits.length && films.isSuccess && !films.hasNextPage && none}
           {more(films)}
           {!tab && hits.length > 5 && (
             <Button variant="outline" onClick={() => choose(1)}>

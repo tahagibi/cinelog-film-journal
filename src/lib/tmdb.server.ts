@@ -80,15 +80,28 @@ export async function searchMovies(
   category: Category,
   page: number,
   language = "en-US",
+  genre = "",
 ) {
   const params: Record<string, string> = { page: String(page), language };
+  const genreId = genre ? genreIdByName(genre) : null;
+  let path = paths[category];
   if (query) {
+    path = "/search/movie";
     params["query"] = query;
     params["include_adult"] = "false";
+  } else if (
+    genreId &&
+    (category === "Trending" || category === "Popular" || category === "Top rated")
+  ) {
+    path = "/discover/movie";
+    params["with_genres"] = String(genreId);
+    params["include_adult"] = "false";
+    params["sort_by"] = category === "Top rated" ? "vote_average.desc" : "popularity.desc";
+    if (category === "Top rated") params["vote_count.gte"] = "200";
   } else if (category === "Now playing" || category === "Coming soon") params["region"] = "TR";
-  const data = await tmdb<TmdbList>(query ? "/search/movie" : paths[category], params);
+  const data = await tmdb<TmdbList>(path, params);
   const results = data.results
-    .filter((m) => !m.adult)
+    .filter((m) => !m.adult && (!genreId || m.genre_ids?.includes(genreId)))
     .map((m) => {
       const { ref, title, year, posterUrl, genres } = listItemToFilm(m);
       return {

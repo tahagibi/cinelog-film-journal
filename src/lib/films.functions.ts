@@ -1,6 +1,6 @@
 import { closeMatch } from "./journal";
 import { createServerFn } from "@tanstack/react-start";
-import { categories, cataloguePicks, type PickFilm } from "./discovery";
+import { TMDB_GENRES, categories, cataloguePicks, type PickFilm } from "./discovery";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -41,6 +41,10 @@ export const searchFilms = createServerFn({ method: "GET" })
       .object({
         q: z.string().trim().max(100),
         category: z.enum(categories),
+        genre: z
+          .string()
+          .refine((g) => !g || Object.values(TMDB_GENRES).includes(g))
+          .optional(),
         language: z.enum(["en-US", "tr-TR"]).optional(),
         page: z.number().int().min(1).max(500),
       })
@@ -50,7 +54,10 @@ export const searchFilms = createServerFn({ method: "GET" })
     const { q, category, page } = data;
     if (tmdbConfigured()) {
       try {
-        return { mode: "tmdb", ...(await searchMovies(q, category, page, data.language)) };
+        return {
+          mode: "tmdb",
+          ...(await searchMovies(q, category, page, data.language, data.genre)),
+        };
       } catch {
         if (page > 1) throw new Error("Search failed.");
       }
@@ -65,6 +72,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .order("id")
       .range(start, start + 30);
+    if (data.genre) films = films.contains("genres", [data.genre]);
     if (q) films = films.ilike("title", "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%");
     const [rows, reviews] = await Promise.all([
       films,
@@ -83,7 +91,9 @@ export const searchFilms = createServerFn({ method: "GET" })
         .select("id,title,year,poster_url,genres")
         .eq("source", "tmdb")
         .limit(400);
-      matches = (near ?? []).filter((f) => closeMatch(f.title, q)).slice(0, 30);
+      matches = (near ?? [])
+        .filter((f) => (!data.genre || f.genres.includes(data.genre)) && closeMatch(f.title, q))
+        .slice(0, 30);
     }
     const picks = cataloguePicks(
       matches.map((f) => ({

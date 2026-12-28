@@ -60,12 +60,19 @@ function Discover() {
   const [minimum, setMinimum] = useState(0);
   const searchFn = useServerFn(searchFilms);
   const recsFn = useServerFn(getRecommendations);
+  const selectedGenre = Object.values(TMDB_GENRES).includes(genre) ? genre : "";
   const films = useInfiniteQuery({
-    queryKey: ["discovery", userId, q, category, lang],
+    queryKey: ["discovery", userId, q, category, lang, selectedGenre],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       searchFn({
-        data: { q, category, page: pageParam, language: lang === "tr" ? "tr-TR" : "en-US" },
+        data: {
+          q,
+          category,
+          genre: selectedGenre,
+          page: pageParam,
+          language: lang === "tr" ? "tr-TR" : "en-US",
+        },
       }),
     getNextPageParam: (last, pages) => (last.more ? pages.length + 1 : undefined),
     enabled: !!userId,
