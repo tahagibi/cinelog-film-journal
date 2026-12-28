@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { mutateChat, inbox, thread, photo } from "@/lib/chat.server";
+import { mutateChat, inbox, thread, photo, callRecipient } from "@/lib/chat.server";
 const { objects, storage } = vi.hoisted(() => {
   const objects = new Map<string, string>();
   const storage = {
@@ -290,4 +290,26 @@ it("uses the other person's portrait and the latest remaining message in both in
   });
   await mutateChat(ctx(b), { action: "deleteMessage", room, message: last.id });
   expect((await inbox(ctx(a), 0)).rooms[0]?.preview?.body).toBe("Selam");
+});
+it("only relays calls between accepted, unblocked direct participants", async () => {
+  const room = await start();
+  await expect(callRecipient(ctx(a), room)).rejects.toThrow();
+  await send(a, room, "hi");
+  await expect(callRecipient(ctx(b), room)).rejects.toThrow();
+  await accept(b, room);
+  expect(await callRecipient(ctx(a), room)).toBe(b);
+  expect(await callRecipient(ctx(b), room)).toBe(a);
+  const view = await thread(ctx(b), room, 30);
+  expect(view.portraits).toMatchObject({ a: "/a.jpg", b: "/b.jpg" });
+  expect(view.peer?.id).toBe(a);
+  await expect(callRecipient(ctx(c), room)).rejects.toThrow();
+  const group = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    members: [b, c],
+    name: "Group",
+  });
+  await expect(callRecipient(ctx(a), group)).rejects.toThrow();
+  await mutateChat(ctx(a), { action: "block", user: b, enabled: true });
+  await expect(callRecipient(ctx(b), room)).rejects.toThrow();
 });

@@ -74,9 +74,9 @@ function Feed() {
     );
   if (tab === "messages")
     return (
-      <Page title={tr ? "Mesajlar" : "Messages"}>
+      <div className="mx-auto max-w-[1060px] px-3 pt-3 sm:px-8 sm:pt-6">
         <Messages key={room ?? ""} initial={room ?? ""} />
-      </Page>
+      </div>
     );
   return <Stream />;
 }

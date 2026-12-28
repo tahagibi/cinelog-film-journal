@@ -57,6 +57,7 @@ export type Poll = {
   options: (FilmLite & { by: string; approved: boolean; votes: number })[];
 };
 export type Room = {
+  portraits?: Record<string, string | null>;
   peer?: Member;
   preview?: {
     mine: boolean;

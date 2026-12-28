@@ -43,6 +43,9 @@ export function DeviceServices({ me }: { me: string }) {
     }
     const channel = supabase
       .channel("wake-" + q.data)
+      .on("broadcast", { event: "call" }, ({ payload }) => {
+        window.dispatchEvent(new CustomEvent("cinelog-call", { detail: payload }));
+      })
       .on("broadcast", { event: "refresh" }, ({ payload }) => {
         if (payload?.kind === "library") schedule("device-copy");
         if (payload?.kind === "chat") schedule("chat");

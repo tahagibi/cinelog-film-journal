@@ -11,6 +11,7 @@ const chat = vi.hoisted(() => {
     name: "Member",
     peer: { id: "person", name: "Member", photo: "/peer.jpg" },
     members: [],
+    portraits: { me: "/me.jpg", person: "/peer.jpg" },
     preview: { body: "Selam", mine: true, created: "2026-12-27T12:00:00Z" },
     group: false,
     unread: 0,
@@ -52,6 +53,7 @@ vi.mock("@/lib/chat.functions", () => ({
   inboxChat: async () => ({ rooms: [{ ...chat.room, messages: [] }], next: null }),
   readChat: async () => ({ ...chat.room }),
   chatPhoto: vi.fn(),
+  signalChat: vi.fn(),
   changeChat: chat.write,
 }));
 it("opens the requested conversation and hides the composer after the first request", async () => {
@@ -76,6 +78,10 @@ it("opens the requested conversation and hides the composer after the first requ
     await flush();
     const input = el.querySelector<HTMLInputElement>('input[placeholder="Mesaj yaz"]')!;
     expect(input).toBeTruthy();
+    expect(el.textContent).not.toContain("Yeni sohbet");
+    expect(el.querySelector('[aria-label="Sesli ara"]')).toBeTruthy();
+    expect(el.querySelector('[aria-label="Görüntülü ara"]')).toBeTruthy();
+    expect(el.querySelector('[aria-label="Sohbet seçenekleri"]')).toBeTruthy();
     expect(el.textContent).not.toContain("Fotoğraf");
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
@@ -95,6 +101,10 @@ it("opens the requested conversation and hides the composer after the first requ
     });
     expect(el.textContent).toContain("İstek gönderildi");
     expect(el.querySelector("form")).toBeNull();
+    expect(el.querySelector("#message-m")?.classList.contains("flex-row-reverse")).toBe(true);
+    expect(el.querySelector("#message-m img")?.getAttribute("src")).toBe("/me.jpg");
+    act(() => el.querySelector<HTMLButtonElement>('[aria-label="Mesajlara dön"]')!.click());
+    expect(el.textContent).toContain("Yeni sohbet");
   } finally {
     act(() => root.unmount());
     qc.clear();

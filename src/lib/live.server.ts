@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ready, put, get, RevisionConflict } from "./chat-storage.server";
-// Opaque topics carry a wake-up only. All content is fetched again through authenticated handlers.
+// Refresh events carry no content. Call negotiation is transient and relayed by authorized handlers.
 export async function liveTopic(user: string) {
   await ready(true);
   const path = "wake/" + user;

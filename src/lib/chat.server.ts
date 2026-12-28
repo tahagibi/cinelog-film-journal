@@ -105,7 +105,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
         id: m.id,
         created: m.created,
         body: m.body,
-        author: member(m.by),
+        author: { ...member(m.by), photo: null },
         photo: active && m.photo ? m.id : null,
         film: active ? m.film : null,
         reply: active ? m.reply : null,
@@ -114,7 +114,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
       }))
     : [];
   return {
-    ...(!limit && !c.group ? { peer: member(other(c, me)) } : {}),
+    ...(!c.group ? { peer: member(other(c, me)) } : {}),
     ...(latest
       ? {
           preview: {
@@ -206,7 +206,9 @@ export async function thread(ctx: Context, id: string, limit: number) {
   const ids = Object.keys(c.people);
   if (!c.group || state(c, ctx.userId) === "active")
     ids.push(...c.messages.slice(-limit).map((m) => m.by));
-  return project(c, ctx.userId, await profiles(ctx, ids), limit);
+  const people = await profiles(ctx, ids, true);
+  const view = project(c, ctx.userId, people, limit);
+  return { ...view, portraits: Object.fromEntries([...people].map(([id, m]) => [id, m.photo])) };
 }
 export async function photo(ctx: Context, id: string, message: string) {
   requireAccess(await ready());
@@ -472,4 +474,31 @@ export async function reportableMessage(ctx: Context, room: string, id: string) 
   const message = c.messages.find((m) => m.id === id);
   requireAccess(message && message.by !== ctx.userId && visible(c, ctx.userId, message));
   return message.by;
+}
+
+export async function callRecipient(ctx: Context, room: string) {
+  requireAccess(await ready());
+  const { c } = await authorized(ctx, room);
+  requireAccess(!c.group && state(c, ctx.userId) === "active");
+  return other(c, ctx.userId);
+}
+export async function relayCall(ctx: Context, signal: import("./chat.functions").CallSignal) {
+  const recipient = await callRecipient(ctx, signal.room);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const token = await get<string>("wake/" + recipient);
+  requireAccess(token);
+  const channel = supabaseAdmin.channel("wake-" + token);
+  try {
+    const { room, id, type, video, sdp } = signal;
+    const description = type === "offer" || type === "answer";
+    requireAccess(!description || sdp?.startsWith("v=0"));
+    const result = await channel.httpSend(
+      "call",
+      { room, id, type, video, ...(description ? { sdp } : {}) },
+      { timeout: 3500 },
+    );
+    requireAccess(result.success);
+  } finally {
+    await supabaseAdmin.removeChannel(channel);
+  }
 }

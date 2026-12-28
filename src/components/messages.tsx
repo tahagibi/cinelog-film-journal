@@ -1,3 +1,12 @@
+import { Ellipsis, Bell, UserRound } from "lucide-react";
+import { CallControls } from "./call-controls";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Search, Send, Inbox, BellOff, Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
 import { MemberAvatar } from "./member-avatar";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -181,24 +190,21 @@ export function Messages({ initial = "" }: { initial?: string }) {
   const room = rooms.find((r) => r.id === selected);
   return (
     <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,310px)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-3">
-        <div className="flex items-center gap-2">
-          {room && (
-            <Button variant="ghost" className="md:hidden" onClick={() => setSelected("")}>
-              <ArrowLeft />
-              {tr ? "Geri" : "Back"}
-            </Button>
-          )}
-          <NewChat
-            chat={chat}
-            onCreated={(id) => {
-              setFilter("");
-              setScope("all");
-              setSelected(id);
-            }}
-          />
-        </div>
-        <div className={room ? "hidden md:block space-y-3" : "space-y-3"}>
+      <div className={room ? "hidden md:block min-w-0 space-y-3" : "min-w-0 space-y-3"}>
+        <h1 className="font-display text-[28px] font-semibold">{tr ? "Mesajlar" : "Messages"}</h1>
+        {!room && (
+          <div className="flex items-center gap-2">
+            <NewChat
+              chat={chat}
+              onCreated={(id) => {
+                setFilter("");
+                setScope("all");
+                setSelected(id);
+              }}
+            />
+          </div>
+        )}
+        <div className="space-y-3">
           {!!rooms.length && (
             <>
               <div className="relative">
@@ -292,9 +298,9 @@ export function Messages({ initial = "" }: { initial?: string }) {
       {room ? (
         <div className="min-w-0 space-y-2">
           {local ? (
-            <LiveRoom key={room.id} id={room.id} />
+            <LiveRoom key={room.id} id={room.id} back={() => setSelected("")} />
           ) : (
-            <Conversation key={room.id} room={room} />
+            <Conversation key={room.id} room={room} back={() => setSelected("")} />
           )}
         </div>
       ) : (
@@ -493,7 +499,7 @@ function NewChat({
   );
 }
 
-function LiveRoom({ id }: { id: string }) {
+function LiveRoom({ id, back }: { id: string; back: () => void }) {
   const { userId, tr, send } = useChat();
   const load = useServerFn(readChat);
   const [limit, setLimit] = useState(30);
@@ -523,21 +529,27 @@ function LiveRoom({ id }: { id: string }) {
   }, [q.data, last, id, send]);
   if (q.isError)
     return (
-      <ErrorNote
-        message={tr ? "Bu sohbet açılamadı." : "Could not open this chat."}
-        onRetry={() => void q.refetch()}
-      />
+      <>
+        {" "}
+        <Button onClick={back}>
+          <ArrowLeft />
+          {tr ? "Geri" : "Back"}
+        </Button>
+        <ErrorNote
+          message={tr ? "Bu sohbet açılamadı." : "Could not open this chat."}
+          onRetry={() => void q.refetch()}
+        />
+      </>
     );
   if (!q.data) return <p>…</p>;
   return (
-    <div className="min-w-0 space-y-2">
+    <Conversation room={q.data} back={back}>
       {(q.data.total ?? 0) > limit && limit < 10000 && (
         <Button variant="outline" onClick={() => setLimit(Math.min(10000, limit + 30))}>
           {tr ? "Önceki mesajlar" : "Older messages"}
         </Button>
       )}
-      <Conversation room={q.data} />
-    </div>
+    </Conversation>
   );
 }
 function PrivatePhoto({ room, id }: { room: string; id: string }) {
@@ -558,7 +570,15 @@ function PrivatePhoto({ room, id }: { room: string; id: string }) {
     <span>…</span>
   );
 }
-function Conversation({ room: r }: { room: Room }) {
+function Conversation({
+  room: r,
+  back,
+  children,
+}: {
+  room: Room;
+  back: () => void;
+  children?: React.ReactNode;
+}) {
   const { send, busy, tr, userId, local } = useChat();
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -594,17 +614,94 @@ function Conversation({ room: r }: { room: Room }) {
   const [film, setFilm] = useState<FilmLite | null>(null);
   const [invite, setInvite] = useState("");
   const room = r.id;
+  const [finding, setFinding] = useState(false);
+  const peer = r.group ? undefined : (r.peer ?? r.members.find((m) => m.id !== userId));
+  const title = peer?.name || r.name;
+  const portrait = (
+    <>
+      <MemberAvatar
+        name={title}
+        src={peer?.photo ?? null}
+        className="size-10 text-sm ring-1 ring-border"
+      />
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] font-semibold">{title}</span>
+        {peer?.username && (
+          <span className="block truncate text-xs text-muted-foreground">@{peer.username}</span>
+        )}
+      </span>
+    </>
+  );
+  const identity = "flex min-w-0 flex-1 items-center gap-2";
   return (
-    <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-xl">{r.name}</h2>
+    <section className="min-w-0 flex flex-col gap-3 rounded-2xl border bg-card p-2 sm:p-4">
+      <div className="sticky top-14 z-10 flex items-center border-b border-border bg-card pb-2 pt-1 lg:top-0">
         <Button
-          size="sm"
+          aria-label={tr ? "Mesajlara dön" : "Back to messages"}
           variant="ghost"
-          onClick={() => send("muteRoom", { room, muted: !r.muted })}
+          size="icon"
+          className="size-9 shrink-0 rounded-full"
+          onClick={back}
         >
-          {r.muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
+          <ArrowLeft />
         </Button>
+        {peer?.username ? (
+          <Link className={identity} to="/u/$username" params={{ username: peer.username }}>
+            {portrait}
+          </Link>
+        ) : (
+          <div className={identity}>{portrait}</div>
+        )}
+        {!r.group && (
+          <CallControls room={room} name={title} enabled={local && r.state === "active"} tr={tr} />
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 shrink-0 rounded-full"
+              aria-label={tr ? "Sohbet seçenekleri" : "Chat options"}
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52 rounded-xl p-1.5">
+            {peer?.username && (
+              <DropdownMenuItem asChild>
+                <Link to="/u/$username" params={{ username: peer.username }}>
+                  <UserRound />
+                  {tr ? "Profili gör" : "View profile"}
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {r.state === "active" && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  setFinding(!finding);
+                  setSearch("");
+                  setKind("all");
+                }}
+              >
+                <Search />
+                {finding
+                  ? tr
+                    ? "Aramayı kapat"
+                    : "Close search"
+                  : tr
+                    ? "Sohbette ara"
+                    : "Search chat"}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              disabled={busy}
+              onSelect={() => send("muteRoom", { room, muted: !r.muted })}
+            >
+              {r.muted ? <Bell /> : <BellOff />}
+              {r.muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {r.state === "waiting" && (
         <p className="text-sm text-muted-foreground">
@@ -694,7 +791,7 @@ function Conversation({ room: r }: { room: Room }) {
           {tr ? "Henüz mesaj yok. İlk mesajı sen gönder." : "No messages yet. Send the first one."}
         </p>
       )}
-      {r.state === "active" && !!r.messages.length && (
+      {r.state === "active" && finding && (
         <div className="flex gap-2">
           <Input
             type="search"
@@ -727,91 +824,146 @@ function Conversation({ room: r }: { room: Room }) {
           followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
           if (followBottom.current) setJump(false);
         }}
-        className="max-h-[48vh] space-y-3 overflow-y-auto"
+        className="h-[clamp(10rem,calc(100dvh-21rem),46rem)] space-y-4 overflow-y-auto overscroll-contain px-1 py-2"
       >
+        {children}
         {visible.map((m) => (
           <div
             key={m.id}
             id={"message-" + m.id}
             className={
-              "w-fit max-w-[90%] rounded-xl p-3 text-sm [overflow-wrap:anywhere] " +
-              (m.author.id === userId ? "ml-auto bg-primary/20" : "bg-muted")
+              "flex items-end gap-2 " + (m.author.id === userId ? "flex-row-reverse" : "flex-row")
             }
           >
-            <small>
-              @{m.author.username} · {new Date(m.created).toLocaleDateString(tr ? "tr" : "en")} ·{" "}
-              {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-              {m.seen && (tr ? " · Görüldü" : " · Seen")}
-            </small>
-            {m.reply && (
-              <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
-                <button
-                  className="text-left"
-                  onClick={() =>
-                    document
-                      .getElementById("message-" + m.reply)
-                      ?.scrollIntoView({ block: "nearest" })
-                  }
-                >
-                  {summary(m.reply)}
-                </button>
-              </blockquote>
-            )}
-            <p className="whitespace-pre-wrap">{m.body}</p>
-            {m.photo &&
-              r.state === "active" &&
-              (local ? (
-                <PrivatePhoto id={m.id} room={room} />
-              ) : (
-                <img className="max-h-48 rounded" src={m.photo} alt={tr ? "Fotoğraf" : "Photo"} />
-              ))}
-            {m.film && (
-              <Link
-                className="flex items-center gap-2"
-                to="/film/$ref"
-                params={{ ref: m.film.ref }}
+            <MemberAvatar
+              name={m.author.name || m.author.username}
+              src={r.portraits?.[m.author.id] ?? m.author.photo ?? null}
+              className="size-7 text-xs ring-1 ring-border"
+            />
+            <div
+              className={
+                "flex min-w-0 max-w-[80%] flex-col gap-1 " +
+                (m.author.id === userId ? "items-end" : "items-start")
+              }
+            >
+              {r.group && m.author.id !== userId && (
+                <small className="text-muted-foreground">@{m.author.username}</small>
+              )}
+              <div
+                className={
+                  "max-w-full rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere] " +
+                  (m.author.id === userId
+                    ? "rounded-br-sm bg-primary text-primary-foreground"
+                    : "rounded-bl-sm bg-muted")
+                }
               >
-                <Poster className="w-12" src={m.film.posterUrl} title={m.film.title} />
-                {m.film.title}
-              </Link>
-            )}
-            {local && m.author.id !== userId && (
-              <Report subject={{ kind: "message", room, id: m.id }} />
-            )}
-            {local && m.author.id === userId && (
-              <button
-                className="mt-1 block text-xs text-muted-foreground hover:underline"
-                disabled={busy}
-                onClick={() => {
-                  if (confirm(tr ? "Mesaj herkesten silinsin mi?" : "Delete message for everyone?"))
-                    send("deleteMessage", { room, message: m.id });
-                }}
-              >
-                {tr ? "Sil" : "Delete"}
-              </button>
-            )}
-            {r.state === "active" && (
-              <div className="mt-2 flex flex-wrap gap-3">
-                {m.reactions.join(" ")}
-                <button
-                  className="cursor-pointer"
-                  onClick={() => {
-                    setReply(m.id);
-                    input.current?.focus();
-                  }}
-                >
-                  ↳ {tr ? "Yanıt" : "Reply"}
-                </button>
-                {["❤️", "😂", "👍"].map((emoji) => (
-                  <button key={emoji} onClick={() => send("react", { room, message: m.id, emoji })}>
-                    {emoji}
-                  </button>
-                ))}
+                {m.reply && (
+                  <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
+                    <button
+                      className="text-left"
+                      onClick={() =>
+                        document
+                          .getElementById("message-" + m.reply)
+                          ?.scrollIntoView({ block: "nearest" })
+                      }
+                    >
+                      {summary(m.reply)}
+                    </button>
+                  </blockquote>
+                )}
+                <p className="whitespace-pre-wrap">{m.body}</p>
+                {m.photo &&
+                  r.state === "active" &&
+                  (local ? (
+                    <PrivatePhoto id={m.id} room={room} />
+                  ) : (
+                    <img
+                      className="max-h-48 rounded"
+                      src={m.photo}
+                      alt={tr ? "Fotoğraf" : "Photo"}
+                    />
+                  ))}
+                {m.film && (
+                  <Link
+                    className="flex items-center gap-2"
+                    to="/film/$ref"
+                    params={{ ref: m.film.ref }}
+                  >
+                    <Poster className="w-12" src={m.film.posterUrl} title={m.film.title} />
+                    {m.film.title}
+                  </Link>
+                )}
               </div>
-            )}
+              <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                {m.reactions.join(" ")}
+                <time
+                  dateTime={m.created}
+                  title={new Date(m.created).toLocaleDateString(tr ? "tr" : "en")}
+                >
+                  {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </time>
+                {m.seen && (tr ? " · Görüldü" : " · Seen")}
+                {(local || r.state === "active") && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        className="grid size-6 place-items-center rounded-full hover:bg-muted"
+                        aria-label={tr ? "Mesaj seçenekleri" : "Message options"}
+                      >
+                        <Ellipsis size={15} />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-fit rounded-xl p-3 text-sm">
+                      {local && m.author.id !== userId && (
+                        <Report subject={{ kind: "message", room, id: m.id }} />
+                      )}
+                      {local && m.author.id === userId && (
+                        <button
+                          className="mt-1 block text-xs text-muted-foreground hover:underline"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                tr
+                                  ? "Mesaj herkesten silinsin mi?"
+                                  : "Delete message for everyone?",
+                              )
+                            )
+                              send("deleteMessage", { room, message: m.id });
+                          }}
+                        >
+                          {tr ? "Sil" : "Delete"}
+                        </button>
+                      )}
+                      {r.state === "active" && (
+                        <div className="mt-2 flex flex-wrap gap-3">
+                          <button
+                            className="cursor-pointer"
+                            onClick={() => {
+                              setReply(m.id);
+                              input.current?.focus();
+                            }}
+                          >
+                            ↳ {tr ? "Yanıt" : "Reply"}
+                          </button>
+                          {["❤️", "😂", "👍"].map((emoji) => (
+                            <button
+                              key={emoji}
+                              onClick={() => send("react", { room, message: m.id, emoji })}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -864,27 +1016,30 @@ function Conversation({ room: r }: { room: Room }) {
               <img src={photo} alt="" className="h-16" />×
             </button>
           )}
-          <Input
-            ref={input}
-            disabled={busy}
-            placeholder={tr ? "Mesaj yaz" : "Message"}
-            value={body}
-            maxLength={2000}
-            onChange={(e) => setBody(e.target.value)}
-          />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center rounded-full border bg-background px-1 py-1 focus-within:border-primary">
             <EmojiPicker editor={input} body={body} max={2000} change={setBody} disabled={busy} />
-            {r.state === "active" && (
+            <Input
+              className="min-w-0 flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
+              ref={input}
+              disabled={busy}
+              placeholder={tr ? "Mesaj yaz" : "Message"}
+              value={body}
+              maxLength={2000}
+              onChange={(e) => setBody(e.target.value)}
+            />
+            {r.state === "active" && !body.trim() && (
               <>
                 <Photo processing={setProcessing} onChange={setPhoto} />
                 <FilmPicker pick={setFilm} />
               </>
             )}
             <Button
-              className="ml-auto"
+              size="icon"
+              aria-label={tr ? "Gönder" : "Send"}
+              className="shrink-0 rounded-full"
               disabled={processing || busy || (!body.trim() && !photo && !film)}
             >
-              {tr ? "Gönder" : "Send"}
+              <Send />
             </Button>
           </div>
         </form>

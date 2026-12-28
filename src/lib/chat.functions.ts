@@ -89,3 +89,19 @@ export const chatPhoto = createServerFn({ method: "POST" })
     const { photo } = await import("./chat.server");
     return photo(context, data.room, data.message);
   });
+
+const call = z.object({
+  room,
+  id: uuid,
+  video: z.boolean(),
+  type: z.enum(["ring", "accept", "offer", "answer", "end"]),
+  sdp: z.string().max(32000).optional(),
+});
+export type CallSignal = z.infer<typeof call>;
+export const signalChat = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => call.parse(d))
+  .handler(async ({ context, data }) => {
+    const { relayCall } = await import("./chat.server");
+    await relayCall(context, data);
+  });
