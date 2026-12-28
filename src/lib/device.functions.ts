@@ -22,8 +22,8 @@ export const syncLibrary = createServerFn({ method: "POST" })
 export const getExclusions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { excluded } = await import("./blocks.server");
-    return [...(await excluded(context.userId))];
+    const { ownBlocks } = await import("./blocks.server");
+    return ownBlocks(context);
   });
 const uuid = z.string().uuid();
 const pair = z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i);
@@ -49,4 +49,63 @@ export const clearCopies = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { eraseCopies } = await import("./device.server");
     await eraseCopies(context.userId);
+  });
+
+// Only return visible profiles, never a directory of people who blocked the requester.
+export const lookupMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.string().min(1).max(128).parse(d))
+  .handler(async ({ context, data: username }) => {
+    const { data, error } = await context.supabase
+      .from("profiles")
+      .select("*")
+      .eq("username", username)
+      .maybeSingle();
+    if (error) throw Error("Could not load this profile.");
+    if (!data || data.user_id === context.userId) return data;
+    const { canOpenMember } = await import("./blocks.server");
+    return (await canOpenMember(context, data.user_id)) ? data : null;
+  });
+export const searchMembers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        q: z.string().max(300),
+        offset: z.number().int().min(0).max(2147483500),
+        browse: z.boolean(),
+      })
+      .parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const term = data.q
+      .trim()
+      .replace(/^@/, "")
+      .replace(/[%*\\,()"\s]+/g, " ")
+      .trim()
+      .replaceAll("_", "\\_");
+    if (!term && !data.browse) return { items: [], next: null };
+
+    const { excluded } = await import("./blocks.server");
+    const hidden = await excluded(context.userId);
+
+    // Resume after the last scanned row instead of rescanning previous pages.
+    const profiles = context.supabase.from("profiles").select("*");
+    const inQuery = hidden.size > 0 && hidden.size <= 100;
+    if (inQuery) profiles.not("user_id", "in", "(" + [...hidden].join(",") + ")");
+    const limit = hidden.size > 100 ? 80 : 20;
+    const { data: rows, error } = await (
+      term ? profiles.or(`display_name.ilike.%${term}%,username.ilike.%${term}%`) : profiles
+    )
+      .order("display_name")
+      .order("user_id")
+      .range(data.offset, data.offset + limit);
+    if (error) throw Error("Could not search people.");
+    const items: import("./types").Profile[] = [];
+    let n = 0;
+    while (n < rows.length && n < limit && items.length < 20) {
+      const row = rows[n++]!;
+      if (!hidden.has(row.user_id)) items.push(row);
+    }
+    return { items, next: n < rows.length ? data.offset + n : null };
   });

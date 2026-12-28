@@ -51,13 +51,8 @@ export async function ensureProfile(user: {
 }
 
 export async function getProfileByUsername(username: string) {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("username", username)
-    .maybeSingle();
-  fail(error, "Could not load this profile.");
-  return data;
+  const { lookupMember } = await import("./device.functions");
+  return lookupMember({ data: username });
 }
 
 export async function updateProfile(
@@ -76,23 +71,12 @@ export async function updateProfile(
   fail(error, "Could not save your profile.");
 }
 
-export async function searchProfiles(q: string, page = 0, browse = false) {
-  const term = q
-    .trim()
-    .replace(/^@/, "")
-    .replace(/[%*\\,()"\s]+/g, " ")
-    .trim()
-    .replaceAll("_", "\\_");
-  if (!term && !browse) return [];
-  const profiles = supabase.from("profiles").select("*");
-  const { data, error } = await (
-    term ? profiles.or(`display_name.ilike.%${term}%,username.ilike.%${term}%`) : profiles
-  )
-    .order("display_name")
-    .order("user_id")
-    .range(page * 20, page * 20 + 19);
-  fail(error, "Could not search people.");
-  return data ?? [];
+export async function searchProfiles(q: string) {
+  return (await memberPage(q, 0, false)).items;
+}
+export async function memberPage(q: string, offset: number, browse: boolean) {
+  const { searchMembers } = await import("./device.functions");
+  return searchMembers({ data: { q, offset, browse } });
 }
 
 export async function suggestedProfiles(limit: number) {

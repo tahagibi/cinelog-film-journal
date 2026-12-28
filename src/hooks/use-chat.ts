@@ -52,7 +52,21 @@ export function useChat(interval = false) {
     onSuccess: (_, v) =>
       Promise.all(
         (v.action === "block"
-          ? ["blocks", "profile", "chat", "reviews", "text-posts", "activity", "post-images"]
+          ? [
+              "blocks",
+              "people",
+              "suggested",
+              "mention-options",
+              "follows",
+              "counts",
+              "requests",
+              "profile",
+              "chat",
+              "reviews",
+              "text-posts",
+              "activity",
+              "post-images",
+            ]
           : ["chat"]
         ).map((k) => qc.invalidateQueries({ queryKey: [k] })),
       ),

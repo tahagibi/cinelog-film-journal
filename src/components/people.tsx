@@ -10,7 +10,7 @@ import { MemberAvatar } from "@/components/member-avatar";
 import { ErrorNote } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
-import { searchProfiles, suggestedProfiles, watchedHistory } from "@/lib/api";
+import { memberPage, suggestedProfiles, watchedHistory } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export function People({
@@ -30,17 +30,22 @@ export function People({
   const people = useInfiniteQuery({
     initialPageParam: 0,
     queryKey:
-      term || expanded ? ["people", "paged", term, userId] : ["suggested", "paged", 6, userId],
+      term || expanded
+        ? ["people", "paged", term, userId, !!expanded]
+        : ["suggested", "paged", 6, userId],
     queryFn: async ({ pageParam }) =>
       term || expanded
-        ? await searchProfiles(term, pageParam, !!expanded)
-        : await suggestedProfiles(6),
-    getNextPageParam: (p, pages) =>
-      (term || expanded) && p.length === 20 ? pages.length : undefined,
+        ? await memberPage(term, pageParam, !!expanded)
+        : { items: await suggestedProfiles(6), next: null },
+    getNextPageParam: (p) => p.next ?? undefined,
     enabled: !!userId,
   });
   const blocked = useExclusions(userId);
-  const visible = people.data?.pages.flat().filter((p) => !blocked.includes(p.user_id)) ?? [];
+  const visible =
+    people.data?.pages
+      .map((p) => p.items)
+      .flat()
+      .filter((p) => !blocked.includes(p.user_id)) ?? [];
   return (
     <section className="w-full min-w-0 space-y-4 text-left">
       <h2 className="font-display text-xl font-semibold">

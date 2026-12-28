@@ -65,7 +65,20 @@ export function DeviceServices({ me }: { me: string }) {
         if (payload?.kind === "activity")
           schedule("activity", "stream-updates", "text-posts", "reviews");
         if (payload?.kind === "block")
-          schedule("chat", "profile", "reviews", "text-posts", "activity", "blocks");
+          schedule(
+            "chat",
+            "profile",
+            "reviews",
+            "text-posts",
+            "activity",
+            "blocks",
+            "people",
+            "suggested",
+            "mention-options",
+            "follows",
+            "counts",
+            "requests",
+          );
       })
       .subscribe();
     const follows = supabase

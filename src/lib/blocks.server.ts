@@ -47,3 +47,15 @@ export async function setBlock({ supabase, userId }: Context, target: string, ac
     : await supabase.from("blocks").delete().eq("blocker_id", userId).eq("blocked_id", target);
   if (error) throw Error("Block could not be updated");
 }
+
+// Keep the unblock control accessible for the person who created the block.
+export async function canOpenMember(ctx: Context, target: string) {
+  const { data, error } = await supabaseAdmin
+    .from("blocks")
+    .select("blocked_id")
+    .eq("blocker_id", target)
+    .eq("blocked_id", ctx.userId)
+    .maybeSingle();
+  if (error) throw Error("Access unavailable");
+  return !data || (await ownBlocks(ctx)).includes(target);
+}

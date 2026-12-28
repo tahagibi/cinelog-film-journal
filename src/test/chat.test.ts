@@ -219,7 +219,7 @@ it("prevents accepting an empty draft and lets the other account initiate instea
   await send(b, reverse, "hello");
   expect((await inbox(ctx(a), 0)).rooms[0]?.state).toBe("request");
 });
-import { excluded } from "@/lib/blocks.server";
+import { excluded, ownBlocks, canOpenMember } from "@/lib/blocks.server";
 import { syncDevice, eraseCopies } from "@/lib/device.server";
 import { syncPlan } from "@/lib/device-sync";
 import { liveTopic } from "@/lib/live.server";
@@ -230,6 +230,10 @@ it("hides both inboxes during a block and recovers on unblock", async () => {
   await mutateChat(ctx(b), { action: "block", user: a, enabled: true });
   expect(await excluded(a)).toContain(b);
   expect(await excluded(b)).toContain(a);
+  expect(await ownBlocks(ctx(a))).toEqual([]);
+  expect(await ownBlocks(ctx(b))).toEqual([a]);
+  expect(await canOpenMember(ctx(a), b)).toBe(false);
+  expect(await canOpenMember(ctx(b), a)).toBe(true);
   expect((await inbox(ctx(a), 0)).rooms).toEqual([]);
   expect((await inbox(ctx(b), 0)).rooms).toEqual([]);
   await mutateChat(ctx(b), { action: "block", user: a, enabled: false });
