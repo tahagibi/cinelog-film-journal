@@ -58,7 +58,7 @@ it("recognises favourites after catalogue resolution, reopening and cloud fallba
       root.render(
         <FilmActions
           key={stage}
-          film={stage === 0 ? film : { ...saved, tmdbRef: film.ref }}
+          film={stage < 2 ? film : { ...saved, tmdbRef: film.ref }}
           onOpenChange={() => {}}
           resolve={async () => saved.ref}
           sharedFavorites={stage === 2 ? [saved] : []}

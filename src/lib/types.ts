@@ -20,7 +20,7 @@ export type Film = {
   cast: string[];
 };
 
-export type FilmLite = Pick<Film, "ref" | "title" | "year" | "posterUrl">;
+export type FilmLite = Pick<Film, "ref" | "title" | "year" | "posterUrl" | "tmdbRef">;
 
 export type Recommendation = FilmLite & {
   match: number | null;

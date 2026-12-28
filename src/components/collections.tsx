@@ -43,7 +43,7 @@ export function FilmActions({
   loading = false,
   retry,
 }: {
-  film: FilmLite & { tmdbRef?: string };
+  film: FilmLite;
   resolve: () => Promise<string>;
   onOpenChange: (open: boolean) => void;
   sharedFavorites?: FilmLite[];
@@ -56,8 +56,11 @@ export function FilmActions({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [resolved, setRef] = useState<string>();
+  const tmdbRef = film.tmdbRef ?? (film.ref.startsWith("tmdb-") ? film.ref : undefined);
   const matches = (f: FilmLite) =>
-    f.ref === film.ref || f.ref === film.tmdbRef || f.ref === resolved;
+    f.ref === film.ref ||
+    f.ref === resolved ||
+    (!!tmdbRef && (f.ref === tmdbRef || f.tmdbRef === tmdbRef));
   const currentFavorites =
     prefs.favorites.length || prefs.profileFields?.includes("favorites")
       ? prefs.favorites
@@ -68,7 +71,13 @@ export function FilmActions({
     try {
       const id = await resolve();
       setRef(id);
-      const item = { ref: id, title: film.title, posterUrl: film.posterUrl, year: film.year };
+      const item = {
+        ref: id,
+        ...(tmdbRef ? { tmdbRef } : {}),
+        title: film.title,
+        posterUrl: film.posterUrl,
+        year: film.year,
+      };
       function toggle(arr: FilmLite[]) {
         const remaining = arr.filter((f) => f.ref !== id && !matches(f));
         return remaining.length === arr.length ? [...arr, item] : remaining;
