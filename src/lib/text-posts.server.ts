@@ -444,7 +444,19 @@ export async function textActivity(ctx: Context) {
     ctx,
     recent.map((n) => n.user),
   );
+  // Name a liker only when their likes visibility allows the author to see it.
+  const likers = [...new Set(recent.filter((n) => n.kind === "like").map((n) => n.user))];
+  const shown = likers.length
+    ? await ctx.supabase
+        .from("like_settings")
+        .select("user_id")
+        .in("user_id", likers)
+        .neq("visibility", "private")
+    : { data: [], error: null };
+  if (shown.error) throw Error("Likes visibility unavailable");
+  const named = new Set(shown.data.map((r) => r.user_id));
   return recent.flatMap(({ user, ...event }) => {
+    if (event.kind === "like" && !named.has(user)) return [];
     const actor = people.get(user);
     return actor ? [{ ...event, actor: { ...actor, photo: null }, review: null }] : [];
   });
@@ -826,14 +838,21 @@ type LikesMode = import("./text-posts.functions").LikesMode;
 export async function likeAudience(ctx: Context, id: string, mode?: LikesMode) {
   const mine = id === ctx.userId;
   if (mode && !mine) throw Error("Forbidden");
-  const { ready, snapshot } = await import("./chat-storage.server");
-  if (!(await ready(!!mode))) return mine ? ("private" as const) : null;
-  const doc = await snapshot<LikesMode>("likes-access/" + id);
   if (mode) {
-    await doc.commit(mode);
+    const { error } = await ctx.supabase
+      .from("like_settings")
+      .upsert({ user_id: id, visibility: mode }, { onConflict: "user_id" });
+    if (error) throw Error("Likes visibility could not be saved");
     return mode;
   }
-  const saved = doc.value ?? "private";
+  // Another member's row is returned only when the database permits this visitor to see their likes.
+  const { data, error } = await ctx.supabase
+    .from("like_settings")
+    .select("visibility")
+    .eq("user_id", id)
+    .maybeSingle();
+  if (error) throw Error("Likes visibility unavailable");
+  const saved = (data?.visibility ?? "private") as LikesMode;
   if (mine) return saved;
   if (saved === "private" || !(await members(ctx, [id], saved === "followers")).has(id))
     return null;
@@ -841,8 +860,8 @@ export async function likeAudience(ctx: Context, id: string, mode?: LikesMode) {
 }
 export async function sharedReviews(ctx: Context, id: string, page: number) {
   if (!(await likeAudience(ctx, id))) throw Error("Private likes");
-  // Only the like relation uses the privileged client. Read content as the visitor.
-  const likes = await supabaseAdmin
+  // Everything is read as the visitor, so the database enforces liker and content privacy.
+  const likes = await ctx.supabase
     .from("review_likes")
     .select("review_id")
     .eq("user_id", id)

@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { accessTable, resetAccess, tables } from "./access-fake";
 import {
   mutateChat,
   inbox,
@@ -37,7 +38,10 @@ const { objects, storage } = vi.hoisted(() => {
   };
   return { objects, storage };
 });
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { storage } }));
+vi.mock("@/integrations/supabase/client.server", async () => {
+  const { accessTable } = await import("./access-fake");
+  return { supabaseAdmin: { storage, from: accessTable } };
+});
 const a = "a",
   b = "b",
   c = "c",
@@ -47,6 +51,7 @@ function ctx(userId: string, follow = false, privacy?: "pending" | "accepted" | 
     userId,
     supabase: {
       from: (table: string) => {
+        if (table in tables) return accessTable(table);
         const q = {
           select: () => q,
           eq: () => q,
@@ -82,7 +87,10 @@ const send = (id: string, room: string, body: string) =>
   mutateChat(ctx(id), { action: "message", room, body });
 const accept = (id: string, room: string) =>
   mutateChat(ctx(id), { action: "answerRoom", room, accept: true });
-beforeEach(() => objects.clear());
+beforeEach(() => {
+  objects.clear();
+  resetAccess();
+});
 it("allows a single text request, keeps strangers out and updates unread counts", async () => {
   const room = await start();
   expect((await inbox(ctx(b), 0)).rooms).toHaveLength(0);

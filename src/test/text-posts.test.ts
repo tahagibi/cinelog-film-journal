@@ -1,4 +1,5 @@
 import { expect, it, vi, beforeEach } from "vitest";
+import { accessTable, resetAccess, tables } from "./access-fake";
 import {
   read,
   write,
@@ -32,7 +33,10 @@ const { objects, storage } = vi.hoisted(() => {
   };
   return { storage, objects };
 });
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { storage } }));
+vi.mock("@/integrations/supabase/client.server", async () => {
+  const { accessTable } = await import("./access-fake");
+  return { supabaseAdmin: { storage, from: accessTable } };
+});
 const author = "00000000-0000-4000-8000-000000000001",
   reader = "00000000-0000-4000-8000-000000000002";
 function session(userId: string, accepted = false) {
@@ -46,6 +50,7 @@ function session(userId: string, accepted = false) {
     userId,
     supabase: {
       from: (name: string) => {
+        if (name in tables) return accessTable(name);
         const chain = {
           select: () => chain,
           eq: () => chain,
@@ -58,7 +63,10 @@ function session(userId: string, accepted = false) {
     },
   } as unknown as Parameters<typeof read>[0];
 }
-beforeEach(() => objects.clear());
+beforeEach(() => {
+  objects.clear();
+  resetAccess();
+});
 const publish = { action: "publish", body: "muazzam", spoiler: false } as const;
 it("shows a film-free post only to its author and accepted followers of a private account", async () => {
   await write(session(author), publish);
@@ -81,6 +89,10 @@ it("retains likes and replies, generates activity and removes the thread on dele
     liked: true,
     replies: [{ body: "evet" }],
   });
+  // Likes are private by default, so the author is not told who liked the post.
+  expect((await textActivity(session(author))).map((n) => n.kind)).toEqual(["comment"]);
+  const { likeAudience } = await import("@/lib/text-posts.server");
+  await likeAudience(viewer, reader, "public");
   expect((await textActivity(session(author))).map((n) => n.kind).sort()).toEqual([
     "comment",
     "like",
@@ -287,7 +299,7 @@ it("enforces blocks for private followers even with a direct post ID", async () 
   await write(session(author), publish);
   const id = (await read(session(author), { offset: 0 })).items[0]!.id;
   objects.set("preferences/" + author + "/00000000000001", JSON.stringify({ blocked: [reader] }));
-  objects.set("blocked-by/" + reader + "/" + author, "{}");
+  tables["blocks"]!.push({ blocker_id: author, blocked_id: reader });
   const viewer = session(reader, true);
   expect((await read(viewer, { offset: 0, id })).items).toHaveLength(0);
   await expect(toggleRepost(viewer, id, true)).rejects.toThrow();

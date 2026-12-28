@@ -1,5 +1,5 @@
 import { retiredFilm } from "./retired-films";
-import { excluded } from "./blocks.server";
+import { excluded, ownBlocks, setBlock } from "./blocks.server";
 import { wake } from "./live.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -43,8 +43,9 @@ type Chat = {
   poll: Poll | null;
   votes: Record<string, string>;
 };
-type Prefs = { requests: boolean; invites: boolean; blocked: string[] };
-const defaults: Prefs = { requests: true, invites: true, blocked: [] };
+// Older documents may still carry a "blocked" list. It is ignored: blocks live in the database.
+type Prefs = { requests: boolean; invites: boolean };
+const defaults: Prefs = { requests: true, invites: true };
 const access = (joined: number | null): Access => ({ joined, read: joined ?? 0, muted: false });
 const settings = (id: string) => snapshot<Prefs>("preferences/" + id);
 const roomState = (id: string) => snapshot<Chat>("rooms/" + id);
@@ -74,8 +75,8 @@ async function profiles(ctx: Context, ids: string[], portraits = false) {
   return people;
 }
 async function pair(me: string, other: string) {
-  const [a, b] = await Promise.all([settings(me), settings(other)]);
-  requireAccess(!a.value?.blocked.includes(other) && !b.value?.blocked.includes(me));
+  const [blocked, b] = await Promise.all([excluded(me), settings(other)]);
+  requireAccess(!blocked.has(other));
   return b.value ?? defaults;
 }
 async function film(ctx: Context, ref: string): Promise<FilmLite> {
@@ -203,7 +204,12 @@ export async function inbox(ctx: Context, offset: number) {
     next: null as number | null,
     settings: { requests: true, invites: true, blocked: [] as Member[] },
   };
-  if (!(await ready())) return empty;
+  const mine = await ownBlocks(ctx);
+  if (!(await ready())) {
+    if (!mine.length) return empty;
+    const people = await profiles(ctx, mine);
+    return { ...empty, settings: { ...empty.settings, blocked: [...people.values()] } };
+  }
   const prefs = (await settings(me)).value ?? defaults;
   const blocked = await excluded(me);
   const ids = await list("inbox/" + me, 10, offset, "updated_at");
@@ -220,7 +226,7 @@ export async function inbox(ctx: Context, offset: number) {
     );
   const peers = new Set(chats.filter((c) => !c.group).map((c) => other(c, me)));
   const extra = [
-    ...prefs.blocked,
+    ...mine,
     ...chats.flatMap((c) =>
       c.group ? [c.admin, c.messages.filter((m) => visible(c, me, m)).at(-1)?.by ?? c.admin] : [me],
     ),
@@ -239,7 +245,7 @@ export async function inbox(ctx: Context, offset: number) {
     settings: {
       requests: prefs.requests,
       invites: prefs.invites,
-      blocked: prefs.blocked.flatMap((id) => people.get(id) ?? []),
+      blocked: mine.flatMap((id) => people.get(id) ?? []),
     },
   };
 }
@@ -298,11 +304,11 @@ async function create(ctx: Context, a: Extract<ChatAction, { action: "createRoom
   requireAccess((await profiles(ctx, all)).size === all.length);
   const id = a.group ? crypto.randomUUID() : [...all].sort().join("_");
   const doc = await roomState(id);
-  const mine = (await settings(me)).value ?? defaults;
+  const blocked = await excluded(me);
   const people: Chat["people"] = { [me]: access(0) };
   for (const uid of ids) {
     const theirs = (await settings(uid)).value ?? defaults;
-    requireAccess(!mine.blocked.includes(uid) && !theirs.blocked.includes(me));
+    requireAccess(!blocked.has(uid));
     if (doc.value && (doc.value.admin === me || (doc.value.sent && !doc.value.declined))) {
       requireAccess(!doc.value.declined && doc.value.people[me]);
       return id;
@@ -451,18 +457,17 @@ export async function mutateChat(ctx: Context, a: ChatAction): Promise<string> {
 }
 async function updateChat(ctx: Context, a: ChatAction) {
   const me = ctx.userId;
-  if (a.action === "preference" || a.action === "block") {
+  if (a.action === "block") {
+    requireAccess(me !== a.user);
+    await setBlock(ctx, a.user, a.enabled);
+    await wake([me, a.user], "block");
+    return "";
+  }
+  if (a.action === "preference") {
     const doc = await settings(me);
     const prefs = doc.value ?? { ...defaults };
-    if (a.action === "block") {
-      requireAccess(me !== a.user);
-      prefs.blocked = a.enabled
-        ? [...new Set([...prefs.blocked, a.user])]
-        : prefs.blocked.filter((id) => id !== a.user);
-    } else prefs[a.key] = a.enabled;
-    if (a.action === "block" && a.enabled) await put("blocked-by/" + a.user + "/" + me, {}, true);
+    prefs[a.key] = a.enabled;
     await doc.commit(prefs);
-    if (a.action === "block") await wake([me, a.user], "block");
     return "";
   }
   if (a.action === "createRoom") return create(ctx, a);

@@ -1,19 +1,49 @@
-import { ready, snapshot, list } from "./chat-storage.server";
-async function outgoing(id: string) {
-  return (await snapshot<{ blocked: string[] }>("preferences/" + id)).value?.blocked ?? [];
-}
-// Index entries are candidates only. Recheck the authoritative revision after concurrent edits.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+type Context = { userId: string; supabase: SupabaseClient<Database> };
+
+// Both directions. The database shows members only the blocks they made, so the incoming side
+// needs the server client. Never return this list as "who blocked me".
 export async function excluded(me: string) {
-  if (!(await ready())) return new Set<string>();
-  const ids = new Set(await outgoing(me));
-  for (let offset = 0; ; offset += 100) {
-    const batch = await list("blocked-by/" + me, 100, offset);
-    for (let i = 0; i < batch.length; i += 8)
-      await Promise.all(
-        batch.slice(i, i + 8).map(async (id) => {
-          if ((await outgoing(id)).includes(me)) ids.add(id);
-        }),
-      );
-    if (batch.length < 100) return ids;
+  const ids = new Set<string>();
+  for (let start = 0; ;) {
+    const { data, error } = await supabaseAdmin
+      .from("blocks")
+      .select("blocker_id,blocked_id")
+      .or(`blocker_id.eq.${me},blocked_id.eq.${me}`)
+      .order("blocker_id")
+      .order("blocked_id")
+      .range(start, start + 499);
+    if (error) throw Error("Blocks unavailable");
+    if (!data.length) return ids;
+    for (const r of data) ids.add(r.blocker_id === me ? r.blocked_id : r.blocker_id);
+    start += data.length;
   }
+}
+export async function ownBlocks({ supabase, userId }: Context) {
+  const ids: string[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from("blocks")
+      .select("blocked_id")
+      .eq("blocker_id", userId)
+      .order("blocked_id")
+      .range(ids.length, ids.length + 499);
+    if (error) throw Error("Blocks unavailable");
+    if (!data.length) return ids;
+    ids.push(...data.map((r) => r.blocked_id));
+  }
+}
+export async function setBlock({ supabase, userId }: Context, target: string, active: boolean) {
+  const { error } = active
+    ? await supabase
+        .from("blocks")
+        .upsert(
+          { blocker_id: userId, blocked_id: target },
+          { onConflict: "blocker_id,blocked_id", ignoreDuplicates: true },
+        )
+    : await supabase.from("blocks").delete().eq("blocker_id", userId).eq("blocked_id", target);
+  if (error) throw Error("Block could not be updated");
 }
