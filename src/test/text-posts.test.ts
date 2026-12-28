@@ -142,3 +142,62 @@ it("uses the reader's review view for film reposts and keeps only references", a
   await toggleRepost(ctx, target, false);
   expect(objects.size).toBe(0);
 });
+it("restricts media to permitted viewers, preserves images on edits and cleans up", async () => {
+  const { images } = await import("@/lib/text-posts.server");
+  const me = session(author),
+    other = session(reader, true);
+  await write(me, { ...publish, body: "", photos: ["jpeg1", "jpeg2"] });
+  const post = (await read(me, { offset: 0, media: true })).items[0]!.id;
+  await expect(images(session(reader), post)).rejects.toThrow();
+  expect(await images(other, post)).toEqual(["jpeg1", "jpeg2"]);
+  const edit = { action: "edit", post, body: "yeni", spoiler: true, audience: "closed" } as const;
+  await expect(write(other, edit)).rejects.toThrow();
+  await write(me, edit);
+  expect((await read(other, { id: post, offset: 0 })).items[0]).toMatchObject({
+    body: "yeni",
+    photoCount: 2,
+    edited: true,
+    canReply: false,
+  });
+  await expect(
+    write(other, { action: "reply", post, parent: null, body: "test" }),
+  ).rejects.toThrow();
+  await write(me, { action: "delete", post });
+  expect(objects.size).toBe(0);
+});
+it("stores one ballot per member and validates quotes", async () => {
+  const me = session(author),
+    other = session(reader, true);
+  await write(me, { ...publish, poll: ["A", "B"] });
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await expect(write(session(reader), { ...publish, quote: post })).rejects.toThrow();
+  await write(other, { ...publish, quote: post });
+  await expect(write(other, { action: "vote", post, choice: 2 })).rejects.toThrow();
+  await write(other, { action: "vote", post, choice: 1 });
+  await expect(write(other, { action: "vote", post, choice: 0 })).rejects.toThrow();
+  expect((await read(other, { id: post, offset: 0 })).items[0]!.poll).toMatchObject({
+    choice: 1,
+    counts: [0, 1],
+  });
+});
+it("limits reply changes to their author and paginates nested replies", async () => {
+  const me = session(author),
+    other = session(reader, true);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(other, { action: "reply", post, parent: null, body: "a" });
+  const comment = (await read(me, { offset: 0, id: post })).items[0]!.replies[0]!.id;
+  await write(other, { action: "editReply", post, comment, body: "b", spoiler: true });
+  await write(me, { action: "likeReply", post, comment, liked: true });
+  await expect(write(me, { action: "deleteReply", post, comment })).rejects.toThrow();
+  for (let i = 0; i < 25; i++)
+    await write(me, { action: "reply", post, parent: comment, body: String(i) });
+  const latest = (await read(me, { offset: 0, id: post })).items[0]!;
+  expect(latest.moreReplies).toBe(true);
+  expect(latest.replies).toHaveLength(25);
+  expect(
+    (await read(me, { offset: 0, id: post, replyOffset: 25 })).items[0]!.replies[0],
+  ).toMatchObject({ body: "b", liked: true, spoiler: true, edited: true });
+  await write(other, { action: "deleteReply", post, comment });
+  expect((await read(me, { offset: 0, id: post })).items[0]!.replyCount).toBe(25);
+});

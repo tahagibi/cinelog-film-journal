@@ -62,13 +62,14 @@ export async function getProfileByUsername(username: string) {
 
 export async function updateProfile(
   userId: string,
-  patch: {
-    avatar_url?: string | null;
-    display_name: string;
-    username: string;
-    bio: string;
-    is_private: boolean;
-  },
+  patch:
+    | {
+        avatar_url?: string | null;
+        display_name: string;
+        username: string;
+        bio: string;
+      }
+    | { is_private: boolean },
 ) {
   const { error } = await supabase.from("profiles").update(patch).eq("user_id", userId);
   if (error?.code === "23505") throw new Error("That username is taken.");

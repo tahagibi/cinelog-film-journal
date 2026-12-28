@@ -15,7 +15,24 @@ export type Post = {
   likes: number;
   liked: boolean;
   replyCount?: number;
-  replies: { id: string; author: Member; body: string; parent: string | null }[];
+  photoCount?: number;
+  edited?: boolean;
+  quote?: string;
+  canReply?: boolean;
+  audience?: "everyone" | "following" | "closed";
+  poll?: { options: string[]; counts: number[]; choice: number | null };
+  moreReplies?: boolean;
+  replies: {
+    id: string;
+    author: Member;
+    body: string;
+    parent: string | null;
+    created?: string;
+    spoiler?: boolean;
+    liked?: boolean;
+    likes?: number;
+    edited?: boolean;
+  }[];
 };
 export type Message = {
   id: string;

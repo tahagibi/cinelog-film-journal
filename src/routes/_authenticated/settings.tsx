@@ -3,7 +3,7 @@ import { useLibrary } from "@/hooks/use-library";
 import { Preferences } from "@/components/inbox";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/app-shell";
 import { ManageAccountControl, SignOutControl } from "@/components/auth-controls";
@@ -27,35 +27,80 @@ export const Route = createFileRoute("/_authenticated/settings")({
 
 function Settings() {
   const { profile, profileError } = useMe();
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const tr = lang === "tr";
+  const [section, setSection] = useState("profile");
+  const groups: Record<string, string> = tr
+    ? {
+        profile: "Profil",
+        privacy: "Gizlilik",
+        appearance: "Dil ve görünüm",
+        notifications: "Bildirimler",
+        messages: "Mesajlar ve engeller",
+        data: "Verilerim",
+        account: "Hesap",
+        help: "Yardım",
+      }
+    : {
+        profile: "Profile",
+        privacy: "Privacy",
+        appearance: "Language and display",
+        notifications: "Notifications",
+        messages: "Messages and blocks",
+        data: "My data",
+        account: "Account",
+        help: "Help",
+      };
+
   return (
     <Page title={t("Settings")}>
       <div className="max-w-2xl space-y-6">
-        {profileError ? (
-          <ErrorNote message={t("Could not load your profile.")} />
-        ) : profile ? (
-          <Editor key={profile.user_id} profile={profile} />
-        ) : (
-          t("Loading")
+        <nav className="flex flex-wrap gap-1 border-b pb-4" aria-label={t("Settings")}>
+          {Object.entries(groups).map(([key, title]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={key === section ? "default" : "ghost"}
+              aria-pressed={section === key}
+              onClick={() => setSection(key)}
+            >
+              {title}
+            </Button>
+          ))}
+        </nav>
+        <h2 className="font-display text-xl font-semibold">{groups[section]}</h2>
+        <div hidden={section !== "profile" && section !== "privacy"}>
+          {profileError ? (
+            <ErrorNote message={t("Could not load your profile.")} />
+          ) : profile ? (
+            <Editor privacyOnly={section === "privacy"} key={profile.user_id} profile={profile} />
+          ) : (
+            t("Loading")
+          )}
+        </div>
+        {section === "appearance" && (
+          <div className="flex items-center justify-between rounded-xl border border-border bg-card p-5">
+            {t("Language")}
+            <LangSwitch />
+          </div>
         )}
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card p-5">
-          {t("Language")}
-          <LangSwitch />
-        </div>
-        <Preferences />
-        <div className="flex flex-wrap gap-3">
-          <ManageAccountControl>
-            <Button variant="outline">{t("Manage account")}</Button>
-          </ManageAccountControl>
-          <SignOutControl>
-            <Button variant="ghost">{t("Sign out")}</Button>
-          </SignOutControl>
-        </div>
+        <Preferences section={section} />
+        {section === "data" && <LocalData />}
+        {section === "account" && (
+          <div className="flex flex-wrap gap-3">
+            <ManageAccountControl>
+              <Button variant="outline">{t("Manage account")}</Button>
+            </ManageAccountControl>
+            <SignOutControl>
+              <Button variant="ghost">{t("Sign out")}</Button>
+            </SignOutControl>
+          </div>
+        )}
       </div>
     </Page>
   );
 }
-function Editor({ profile }: { profile: Profile }) {
+function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boolean }) {
   const { t } = useLang();
   const qc = useQueryClient();
   const { prefs, update } = useLibrary();
@@ -65,16 +110,36 @@ function Editor({ profile }: { profile: Profile }) {
   const [username, setUsername] = useState(profile.username);
   const [bio, setBio] = useState(profile.bio);
   const [privacy, setPrivacy] = useState(profile.is_private);
-  const valid = USERNAME_PATTERN.test(username);
+  const valid = privacyOnly || (USERNAME_PATTERN.test(username) && !!name.trim());
+  const dirty =
+    avatar !== profile.avatar_url ||
+    cover !== prefs.cover ||
+    name !== profile.display_name ||
+    username !== profile.username ||
+    bio !== profile.bio ||
+    privacy !== profile.is_private;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const save = useMutation({
     mutationFn: () =>
-      updateProfile(profile.user_id, {
-        avatar_url: avatar || null,
-        display_name: name.trim(),
-        username,
-        bio,
-        is_private: privacy,
-      }),
+      updateProfile(
+        profile.user_id,
+        privacyOnly
+          ? { is_private: privacy }
+          : {
+              avatar_url: avatar || null,
+              display_name: name.trim(),
+              username,
+              bio,
+            },
+      ),
     onSuccess: async () => {
       await Promise.all(
         [
@@ -88,8 +153,8 @@ function Editor({ profile }: { profile: Profile }) {
           "follows",
         ].map((k) => qc.invalidateQueries({ queryKey: [k] })),
       );
-      if (cover !== prefs.cover) update({ cover });
-      setName(name.trim());
+      if (!privacyOnly && cover !== prefs.cover) update({ cover });
+      if (!privacyOnly) setName(name.trim());
       toast.success(t("Profile saved"));
     },
   });
@@ -97,55 +162,171 @@ function Editor({ profile }: { profile: Profile }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && name.trim() && !save.isPending) save.mutate();
+        if (valid && !save.isPending) {
+          if (
+            privacyOnly &&
+            profile.is_private &&
+            !privacy &&
+            !confirm(
+              t(
+                "Only approved followers can see your films and reviews. Going public accepts all pending requests.",
+              ),
+            )
+          )
+            return;
+          save.mutate();
+        }
       }}
     >
       <fieldset
         disabled={save.isPending}
         className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5 text-sm"
       >
-        <PictureInput cover value={cover} change={setCover} />
-        <PictureInput value={avatar} change={setAvatar} />
-        <label className="block space-y-2">
-          <span>{t("Display name")}</span>
-          <Input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className="block space-y-2">
-          <span>{t("Username")}</span>
-          <Input
-            required
-            maxLength={24}
-            value={username}
-            aria-invalid={!valid}
-            autoCapitalize="none"
-            onChange={(e) => {
-              setUsername(e.target.value.toLowerCase());
-              save.reset();
-            }}
-          />
-          <span className={valid ? "text-muted-foreground" : "text-destructive"}>
-            {t("Use 3–24 lowercase letters (a–z), digits or underscores.")}
-          </span>
-        </label>
-        <label className="block space-y-2">
-          <span>{t("Bio")}</span>
-          <Textarea rows={4} maxLength={280} value={bio} onChange={(e) => setBio(e.target.value)} />
-          <span className="text-xs text-muted-foreground">{bio.length}/280</span>
-        </label>
-        <div className="flex items-start justify-between gap-4 border-t border-border pt-5">
-          <label htmlFor="private">
-            {t("Private account")}
-            <span className="mt-1 block text-muted-foreground">
-              {t(
-                "Only approved followers can see your films and reviews. Going public accepts all pending requests.",
-              )}
-            </span>
-          </label>
-          <Switch id="private" checked={privacy} onCheckedChange={setPrivacy} />
-        </div>
+        {!privacyOnly && (
+          <>
+            {" "}
+            <PictureInput cover value={cover} change={setCover} />
+            <PictureInput value={avatar} change={setAvatar} />
+            <label className="block space-y-2">
+              <span>{t("Display name")}</span>
+              <Input
+                required
+                maxLength={60}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            <label className="block space-y-2">
+              <span>{t("Username")}</span>
+              <Input
+                required
+                maxLength={24}
+                value={username}
+                aria-invalid={!valid}
+                autoCapitalize="none"
+                onChange={(e) => {
+                  setUsername(e.target.value.toLowerCase());
+                  save.reset();
+                }}
+              />
+              <span className={valid ? "text-muted-foreground" : "text-destructive"}>
+                {t("Use 3–24 lowercase letters (a–z), digits or underscores.")}
+              </span>
+            </label>
+            <label className="block space-y-2">
+              <span>{t("Bio")}</span>
+              <Textarea
+                rows={4}
+                maxLength={280}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+              />
+              <span className="text-xs text-muted-foreground">{bio.length}/280</span>
+            </label>
+          </>
+        )}
+        {privacyOnly && (
+          <div className="flex items-start justify-between gap-4">
+            <label htmlFor="private">
+              {t("Private account")}
+              <span className="mt-1 block text-muted-foreground">
+                {t(
+                  "Only approved followers can see your films and reviews. Going public accepts all pending requests.",
+                )}
+              </span>
+            </label>
+            <Switch id="private" checked={privacy} onCheckedChange={setPrivacy} />
+          </div>
+        )}
         {save.error && <ErrorNote message={t(save.error.message)} />}
-        <Button disabled={!valid || !name.trim() || save.isPending}>{t("Save changes")}</Button>
+        <Button disabled={!valid || save.isPending}>{t("Save changes")}</Button>
       </fieldset>
     </form>
+  );
+}
+
+function LocalData() {
+  const { prefs, update } = useLibrary();
+  const { userId } = useMe();
+  const tr = useLang().lang === "tr";
+  function backup() {
+    const { lists, favorites, saved, pins, goals, rewatches } = prefs;
+    const url = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            { version: 1, userId, lists, favorites, saved, pins, goals, rewatches },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "cinelog-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <section className="space-y-4 rounded-xl border bg-card p-5 text-sm">
+      <p>
+        {tr
+          ? "Bu tarayıcıdaki listelerini, favorilerini, kayıtlarını, sabitlerini, hedeflerini ve tekrar izlemelerini yedekle."
+          : "Back up lists, favourites, bookmarks, pins, goals and rewatches stored in this browser."}
+      </p>
+      <Button onClick={backup} disabled={!userId}>
+        {tr ? "Yedek indir" : "Download backup"}
+      </Button>
+      <label className="block">
+        {tr ? "Yedeği geri yükle" : "Restore backup"}
+        <Input
+          type="file"
+          accept=".json"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file || !userId) return;
+            try {
+              if (file.size > 4000000) throw Error();
+              const { restore } = await import("@/lib/backup");
+              const data = restore(JSON.parse(await file.text()), userId);
+              if (
+                confirm(
+                  tr
+                    ? "Bu altı kategorideki yerel veriler yedekle değiştirilsin mi?"
+                    : "Replace these six categories with your backup?",
+                ) &&
+                update(data)
+              )
+                toast.success(tr ? "Geri yüklendi" : "Restored");
+            } catch {
+              toast.error(
+                tr
+                  ? "Bu hesap için geçerli bir yedek seç."
+                  : "Choose a valid backup for this account.",
+              );
+            }
+          }}
+        />
+      </label>
+      <Button
+        variant="outline"
+        disabled={!prefs.history.length && !prefs.recent.length}
+        onClick={() => {
+          if (
+            confirm(
+              tr
+                ? "Arama ve son görüntüleme geçmişi silinsin mi?"
+                : "Clear searches and recently viewed films?",
+            )
+          )
+            update({ history: [], recent: [] });
+        }}
+      >
+        {tr ? "Geçmişi temizle" : "Clear history"}
+      </Button>
+    </section>
   );
 }

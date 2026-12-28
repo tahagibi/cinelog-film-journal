@@ -68,10 +68,66 @@ async function put(path: string, data: object, upsert = false) {
   });
   if (error) throw Error("Publish failed");
 }
+type Document = {
+  choice?: number;
+  body: string;
+  spoiler: boolean;
+  parent: string | null;
+  photoCount?: number;
+  edited?: boolean;
+  quote?: string;
+  audience?: Post["audience"];
+  poll?: string[];
+};
+const mediaBucket = "cinelog-post-media-v1";
+async function media(create = false) {
+  const storage = supabaseAdmin.storage;
+  const check = await storage.getBucket(mediaBucket);
+  if (check.data?.public !== false) {
+    if (!create || check.data || !/not found/i.test(check.error?.message ?? ""))
+      throw Error("Media unavailable");
+    const result = await storage.createBucket(mediaBucket, {
+      public: false,
+      fileSizeLimit: 1600000,
+      allowedMimeTypes: ["application/json"],
+    });
+    if (result.error && (await storage.getBucket(mediaBucket)).data?.public !== false)
+      throw Error("Media unavailable");
+  }
+  return storage.from(mediaBucket);
+}
+const paths = (id: string, count: number) => Array.from({ length: count }, (_, i) => id + "/" + i);
+export async function images(ctx: Context, id: string) {
+  if (!(await available(false)) || !(await members(ctx, [owner(id)])).has(owner(id)))
+    throw Error("Unavailable");
+  const doc = await get("posts/" + id);
+  if (!doc.photoCount) return [];
+  const store = await media();
+  return Promise.all(
+    paths(id, doc.photoCount).map(async (key) => {
+      const { data, error } = await store.download(key);
+      if (error) throw Error("Photo unavailable");
+      return JSON.parse(await data.text()) as string;
+    }),
+  );
+}
+async function replyAllowed(ctx: Context, author: string, doc: Document) {
+  if (author === ctx.userId) return true;
+  if (doc.audience === "closed") return false;
+  if (doc.audience !== "following") return true;
+  const { data, error } = await ctx.supabase
+    .from("follows")
+    .select("status")
+    .eq("follower_id", author)
+    .eq("following_id", ctx.userId)
+    .eq("status", "accepted")
+    .maybeSingle();
+  return !error && !!data;
+}
 async function get(path: string) {
   const { data, error } = await files().download(path);
   if (error) throw Error("Post unavailable");
-  return JSON.parse(await data.text()) as { body: string; spoiler: boolean; parent: string | null };
+  return JSON.parse(await data.text()) as Document;
 }
 async function actions(post: string) {
   const { data, error } = await files().list("actions/" + post, {
@@ -86,37 +142,129 @@ export async function write(ctx: Context, action: TextAction) {
   if (action.action === "publish") {
     if (!(await members(ctx, [me])).has(me)) throw Error("Profile missing");
     await available(true);
-    await put("posts/" + me + "_" + crypto.randomUUID(), {
-      body: action.body,
-      spoiler: action.spoiler,
-    });
+    const photos = action.photos ?? [];
+    if (!action.body && !photos.length) throw Error("Empty post");
+    if (action.quote) {
+      if (valid.test(action.quote)) {
+        if (!(await members(ctx, [owner(action.quote)])).has(owner(action.quote)))
+          throw Error("Unavailable");
+        await get("posts/" + action.quote);
+      } else {
+        const { data, error } = await ctx.supabase
+          .from("review_feed")
+          .select("id")
+          .eq("id", action.quote)
+          .maybeSingle();
+        if (!data || error) throw Error("Unavailable");
+      }
+    }
+    const id = me + "_" + crypto.randomUUID();
+    const store = photos.length ? await media(true) : null;
+    const uploaded: string[] = [];
+    try {
+      if (store)
+        for (const [i, value] of photos.entries()) {
+          const path = id + "/" + i;
+          const { error } = await store.upload(path, JSON.stringify(value), {
+            contentType: "application/json",
+            cacheControl: "0",
+          });
+          if (error) throw Error("Upload failed");
+          uploaded.push(path);
+        }
+      await put("posts/" + id, {
+        body: action.body,
+        spoiler: action.spoiler,
+        photoCount: photos.length,
+        quote: action.quote,
+        audience: action.audience,
+        poll: action.poll,
+      });
+    } catch (e) {
+      if (store && uploaded.length) await store.remove(uploaded);
+      throw e;
+    }
     return;
   }
   const id = action.post;
-  if (action.action === "delete" && owner(id) !== me) throw Error("Not yours");
+  if ((action.action === "edit" || action.action === "delete") && owner(id) !== me)
+    throw Error("Not yours");
   if (!(await members(ctx, [owner(id)])).has(owner(id)) || !(await available(false)))
     throw Error("Unavailable");
-  await get("posts/" + id);
+  const doc = await get("posts/" + id);
   const folder = "actions/" + id + "/";
-  if (action.action === "delete") {
+  if (action.action === "edit") {
+    if (!action.body && !doc.photoCount) throw Error("Empty post");
+    await put(
+      "posts/" + id,
+      {
+        ...doc,
+        body: action.body,
+        spoiler: action.spoiler,
+        audience: action.audience ?? doc.audience,
+        edited: true,
+      },
+      true,
+    );
+  } else if (action.action === "vote") {
+    if (!doc.poll?.[action.choice]) throw Error("Invalid option");
+    const list = await actions(id);
+    const prefix = "ballot_" + me;
+    if (list.some((a) => a.name.startsWith(prefix))) throw Error("Already voted");
+    await put(folder + "ballot_" + me, { choice: action.choice });
+  } else if ("comment" in action) {
+    const list = await actions(id);
+    const target = list.find((a) => valid.test(a.name) && a.name.endsWith("_" + action.comment));
+    if (!target || !(await members(ctx, [owner(target.name)])).has(owner(target.name)))
+      throw Error("Unavailable");
+    if (action.action === "likeReply") {
+      const path = folder + "heart_" + action.comment + "_" + me;
+      if (action.liked) await put(path, {}, true);
+      else if ((await files().remove([path])).error) throw Error("Failed");
+    } else {
+      if (owner(target.name) !== me) throw Error("Not yours");
+      const path = folder + target.name;
+      if (action.action === "deleteReply") {
+        if (
+          (
+            await files().remove([
+              path,
+              ...list
+                .filter((a) => a.name.startsWith("heart_" + action.comment + "_"))
+                .map((a) => folder + a.name),
+            ])
+          ).error
+        )
+          throw Error("Delete failed");
+      } else
+        await put(
+          path,
+          { ...(await get(path)), body: action.body, spoiler: action.spoiler, edited: true },
+          true,
+        );
+    }
+  } else if (action.action === "delete") {
     const list = await actions(id);
     const { error } = await files().remove(["posts/" + id, ...list.map((a) => folder + a.name)]);
     if (error) throw Error("Delete failed");
+    if (doc.photoCount) await (await media()).remove(paths(id, doc.photoCount));
   } else if (action.action === "like") {
     const key = folder + "like_" + me;
     if (action.liked) await put(key, {}, true);
     else if ((await files().remove([key])).error) throw Error("Unlike failed");
   } else {
+    if (!(await replyAllowed(ctx, owner(id), doc))) throw Error("Replies closed");
     const list = await actions(id);
     if (
       list.length >= 990 ||
       (action.parent &&
-        !list.some((a) => a.name.endsWith("_" + action.parent) && !a.name.startsWith("like_")))
+        !list.some((a) => a.name.endsWith("_" + action.parent) && valid.test(a.name)))
     )
       throw Error("Reply unavailable");
     await put(folder + me + "_" + crypto.randomUUID(), {
       body: action.body,
       parent: action.parent,
+      spoiler: action.spoiler,
     });
   }
 }
@@ -151,6 +299,7 @@ export async function read(
   const records = await Promise.all(
     visible.map(async (r) => {
       const doc = await get("posts/" + r.name);
+      if (f.media && !doc.photoCount) return null;
       if (f.term && !doc.body.toLocaleLowerCase().includes(f.term.toLocaleLowerCase())) return null;
       return { r, doc, list: await actions(r.name) };
     }),
@@ -162,7 +311,8 @@ export async function read(
     const comments = list.filter((a) => valid.test(a.name));
     const replies: Post["replies"] = [];
     if (f.id && withReplies) {
-      const recent = comments.slice(-30);
+      const end = Math.max(0, comments.length - (f.replyOffset ?? 0));
+      const recent = comments.slice(Math.max(0, end - 25), end);
       const people = await members(
         ctx,
         recent.map((c) => owner(c.name)),
@@ -176,9 +326,25 @@ export async function read(
           author: people.get(owner(c.name))!,
           body: text.body,
           parent: text.parent,
+          created: c.created_at!,
+          spoiler: !!text.spoiler,
+          edited: !!text.edited,
+          likes: list.filter((a) => a.name.startsWith("heart_" + c.name.split("_")[1] + "_"))
+            .length,
+          liked: list.some((a) => a.name === "heart_" + c.name.split("_")[1] + "_" + ctx.userId),
         });
       });
     }
+    const votes = doc.poll
+      ? await Promise.all(
+          list
+            .filter((a) => a.name.startsWith("ballot_"))
+            .map(async (a) => ({
+              mine: a.name === "ballot_" + ctx.userId,
+              choice: (await get("actions/" + r.name + "/" + a.name)).choice,
+            })),
+        )
+      : [];
     items.push({
       id: r.name,
       author: authors.get(owner(r.name))!,
@@ -193,6 +359,21 @@ export async function read(
       liked: likes.some((a) => a.name === "like_" + ctx.userId),
       replies,
       replyCount: comments.length,
+      moreReplies: comments.length > (f.replyOffset ?? 0) + 25,
+      photoCount: doc.photoCount ?? 0,
+      edited: !!doc.edited,
+      canReply: await replyAllowed(ctx, owner(r.name), doc),
+      audience: doc.audience ?? "everyone",
+      ...(doc.quote ? { quote: doc.quote } : {}),
+      ...(doc.poll
+        ? {
+            poll: {
+              options: doc.poll,
+              counts: doc.poll.map((_, i) => votes.filter((v) => v.choice === i).length),
+              choice: votes.find((v) => v.mine)?.choice ?? -1,
+            },
+          }
+        : {}),
     });
   }
   return { items, next };
@@ -211,13 +392,16 @@ export async function textActivity(ctx: Context) {
     data
       .filter((r) => valid.test(r.name) && owner(r.name) === ctx.userId)
       .map(async (r) =>
-        (await actions(r.name)).slice(-30).map((a) => ({
-          post: r.name,
-          created: a.created_at!,
-          id: "text:" + r.name + ":" + a.name + ":" + a.created_at,
-          kind: a.name.startsWith("like_") ? ("like" as const) : ("comment" as const),
-          user: a.name.startsWith("like_") ? a.name.slice(5) : owner(a.name),
-        })),
+        (await actions(r.name))
+          .filter((a) => valid.test(a.name) || a.name.startsWith("like_"))
+          .slice(-30)
+          .map((a) => ({
+            post: r.name,
+            created: a.created_at!,
+            id: "text:" + r.name + ":" + a.name + ":" + a.created_at,
+            kind: a.name.startsWith("like_") ? ("like" as const) : ("comment" as const),
+            user: a.name.startsWith("like_") ? a.name.slice(5) : owner(a.name),
+          })),
       ),
   );
   const recent = rows

@@ -252,7 +252,7 @@ function StoredReview({ id, me }: { id: string; me: string }) {
   );
 }
 
-export function Preferences() {
+export function Preferences({ section }: { section: string }) {
   const { prefs, update } = useLibrary();
   const { state, tr, send, busy } = useSocial();
   const s = state.data?.settings;
@@ -266,153 +266,170 @@ export function Preferences() {
   });
   return (
     <section className="space-y-4 text-sm">
-      <div className="space-y-3 rounded-xl border bg-card p-5">
-        <label className="block">
-          <input
-            type="checkbox"
-            checked={prefs.large}
-            onChange={() => update({ large: !prefs.large })}
-          />{" "}
-          {tr ? "Büyük yazı" : "Large text"}
-        </label>
-        <label className="block">
-          <input
-            type="checkbox"
-            checked={prefs.motion}
-            onChange={() => update({ motion: !prefs.motion })}
-          />{" "}
-          {tr ? "Animasyonları azalt" : "Reduce animations"}
-          <small className="block text-muted-foreground">
-            {tr
-              ? "Geçişleri ve kaydırma efektlerini en aza indirir."
-              : "Minimizes transitions and scrolling effects."}
-          </small>
-        </label>
-        <h3>
-          {tr ? "Sessize alınan hesaplar" : "Muted accounts"} · {prefs.muted.length}
-        </h3>
-        {prefs.muted.map((id) => (
-          <Button
-            key={id}
-            variant="outline"
-            onClick={() => update({ muted: prefs.muted.filter((x) => x !== id) })}
-          >
-            {tr ? "Sesi aç" : "Unmute"} · {muted.data?.[id] ? "@" + muted.data[id] : id.slice(0, 8)}
-          </Button>
-        ))}
-      </div>
-      <details className="rounded-xl border bg-card p-5">
-        <summary className="cursor-pointer">
-          {tr
-            ? "Bildirimler, mesajlar ve engellenen hesaplar"
-            : "Notifications, messages and blocked accounts"}
-        </summary>
-        {s ? (
-          <fieldset disabled={busy} className="mt-3 space-y-2">
-            {events.map((type, i) => (
-              <label key={type} className="block">
-                <input
-                  type="checkbox"
-                  checked={!s.disabled.includes(type)}
-                  onChange={() =>
-                    send("preference", { key: type, enabled: s.disabled.includes(type) })
-                  }
-                />{" "}
-                {labels[tr ? "tr" : "en"][i]}
-              </label>
-            ))}
-            {(["requests", "invites", "receipts"] as const).map((k, i) => (
-              <label key={k} className="block">
-                <input
-                  type="checkbox"
-                  checked={s[k]}
-                  onChange={() => send("preference", { key: k, enabled: !s[k] })}
-                />{" "}
-                {
-                  (tr
-                    ? ["Mesaj istekleri", "Grup davetleri", "Okundu bilgisi"]
-                    : ["Message requests", "Group invitations", "Read receipts"])[i]
-                }
-              </label>
-            ))}
-            {s.blocked.map((m) => (
-              <Button key={m.id} onClick={() => send("block", { user: m.id, enabled: false })}>
-                @{m.username} · {tr ? "Engeli kaldır" : "Unblock"}
-              </Button>
-            ))}
-          </fieldset>
-        ) : (
-          <div className="mt-3 space-y-2">
-            <p className="text-xs text-muted-foreground">
-              {tr ? "Bu tarayıcıdaki bildirimler" : "Notifications in this browser"}
-            </p>
-            {events.map(
-              (kind, i) =>
-                [
-                  "request",
-                  "accepted",
-                  "follow",
-                  "like",
-                  "comment",
-                  "reply",
-                  "mention",
-                  "helpful",
-                ].includes(kind) && (
-                  <label className="block" key={kind}>
+      {section === "appearance" && (
+        <div className="space-y-3 rounded-xl border bg-card p-5">
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={prefs.large}
+              onChange={() => update({ large: !prefs.large })}
+            />{" "}
+            {tr ? "Büyük yazı" : "Large text"}
+          </label>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={prefs.motion}
+              onChange={() => update({ motion: !prefs.motion })}
+            />{" "}
+            {tr ? "Animasyonları azalt" : "Reduce animations"}
+            <small className="block text-muted-foreground">
+              {tr
+                ? "Geçişleri ve kaydırma efektlerini en aza indirir."
+                : "Minimizes transitions and scrolling effects."}
+            </small>
+          </label>
+        </div>
+      )}
+      {section === "privacy" && (
+        <div className="space-y-3 rounded-xl border bg-card p-5">
+          <h3>
+            {tr ? "Sessize alınan hesaplar" : "Muted accounts"} · {prefs.muted.length}
+          </h3>
+          {prefs.muted.map((id) => (
+            <Button
+              key={id}
+              variant="outline"
+              onClick={() => update({ muted: prefs.muted.filter((x) => x !== id) })}
+            >
+              {tr ? "Sesi aç" : "Unmute"} ·{" "}
+              {muted.data?.[id] ? "@" + muted.data[id] : id.slice(0, 8)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {(section === "notifications" || section === "messages") && (
+        <div className="rounded-xl border bg-card p-5">
+          {s ? (
+            <fieldset disabled={busy} className="mt-3 space-y-2">
+              {section === "notifications" &&
+                events.map((type, i) => (
+                  <label key={type} className="block">
                     <input
                       type="checkbox"
-                      checked={!prefs.disabledEvents.includes(kind)}
-                      onChange={(e) =>
-                        update({
-                          disabledEvents: e.target.checked
-                            ? prefs.disabledEvents.filter((k) => k !== kind)
-                            : [...prefs.disabledEvents, kind],
-                        })
+                      checked={!s.disabled.includes(type)}
+                      onChange={() =>
+                        send("preference", { key: type, enabled: s.disabled.includes(type) })
                       }
                     />{" "}
                     {labels[tr ? "tr" : "en"][i]}
                   </label>
-                ),
-            )}
-            {options && (
-              <fieldset className="space-y-2 border-t pt-3" disabled={chat.busy}>
-                {(["requests", "invites"] as const).map((k) => (
+                ))}
+              {section === "messages" &&
+                (["requests", "invites", "receipts"] as const).map((k, i) => (
                   <label key={k} className="block">
                     <input
                       type="checkbox"
-                      checked={options[k]}
-                      onChange={() => chat.send("preference", { key: k, enabled: !options[k] })}
+                      checked={s[k]}
+                      onChange={() => send("preference", { key: k, enabled: !s[k] })}
                     />{" "}
-                    {k === "requests"
-                      ? tr
-                        ? "Takip etmediğim kişilerden mesaj istekleri"
-                        : "Requests from people I don’t follow"
-                      : tr
-                        ? "Grup davetleri"
-                        : "Group invitations"}
+                    {
+                      (tr
+                        ? ["Mesaj istekleri", "Grup davetleri", "Okundu bilgisi"]
+                        : ["Message requests", "Group invitations", "Read receipts"])[i]
+                    }
                   </label>
                 ))}
-                <p className="text-xs text-muted-foreground">
-                  {tr
-                    ? "Mesaj engeli birebir sohbetler ve yeni davetler için geçerlidir. Ortak gruplarda mesajlar görünür."
-                    : "Blocking applies to direct chats and new invitations. Messages remain visible in shared groups."}
-                </p>
-                {options.blocked.map((m) => (
-                  <Button
-                    type="button"
-                    key={m.id}
-                    variant="outline"
-                    onClick={() => chat.send("block", { user: m.id, enabled: false })}
-                  >
+              {section === "messages" &&
+                s.blocked.map((m) => (
+                  <Button key={m.id} onClick={() => send("block", { user: m.id, enabled: false })}>
                     @{m.username} · {tr ? "Engeli kaldır" : "Unblock"}
                   </Button>
                 ))}
-              </fieldset>
-            )}
-          </div>
-        )}
-      </details>
-      <Help />
+            </fieldset>
+          ) : (
+            <div className="mt-3 space-y-2">
+              <p hidden={section !== "notifications"} className="text-xs text-muted-foreground">
+                {tr ? "Bu tarayıcıdaki bildirimler" : "Notifications in this browser"}
+              </p>
+              {section === "notifications" &&
+                events.map(
+                  (kind, i) =>
+                    [
+                      "request",
+                      "accepted",
+                      "follow",
+                      "like",
+                      "comment",
+                      "reply",
+                      "mention",
+                      "helpful",
+                    ].includes(kind) && (
+                      <label className="block" key={kind}>
+                        <input
+                          type="checkbox"
+                          checked={!prefs.disabledEvents.includes(kind)}
+                          onChange={(e) =>
+                            update({
+                              disabledEvents: e.target.checked
+                                ? prefs.disabledEvents.filter((k) => k !== kind)
+                                : [...prefs.disabledEvents, kind],
+                            })
+                          }
+                        />{" "}
+                        {labels[tr ? "tr" : "en"][i]}
+                      </label>
+                    ),
+                )}
+              {section === "messages" && !options && (
+                <p>
+                  {chat.state.isError
+                    ? tr
+                      ? "Mesaj ayarları yüklenemedi"
+                      : "Message settings unavailable"
+                    : "…"}
+                </p>
+              )}
+              {section === "messages" && options && (
+                <fieldset className="space-y-2 border-t pt-3" disabled={chat.busy}>
+                  {(["requests", "invites"] as const).map((k) => (
+                    <label key={k} className="block">
+                      <input
+                        type="checkbox"
+                        checked={options[k]}
+                        onChange={() => chat.send("preference", { key: k, enabled: !options[k] })}
+                      />{" "}
+                      {k === "requests"
+                        ? tr
+                          ? "Takip etmediğim kişilerden mesaj istekleri"
+                          : "Requests from people I don’t follow"
+                        : tr
+                          ? "Grup davetleri"
+                          : "Group invitations"}
+                    </label>
+                  ))}
+                  <p className="text-xs text-muted-foreground">
+                    {tr
+                      ? "Mesaj engeli birebir sohbetler ve yeni davetler için geçerlidir. Ortak gruplarda mesajlar görünür."
+                      : "Blocking applies to direct chats and new invitations. Messages remain visible in shared groups."}
+                  </p>
+                  {options.blocked.map((m) => (
+                    <Button
+                      type="button"
+                      key={m.id}
+                      variant="outline"
+                      onClick={() => chat.send("block", { user: m.id, enabled: false })}
+                    >
+                      @{m.username} · {tr ? "Engeli kaldır" : "Unblock"}
+                    </Button>
+                  ))}
+                </fieldset>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {section === "help" && <Help />}
     </section>
   );
 }

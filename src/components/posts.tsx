@@ -1,6 +1,6 @@
 import { EmojiPicker } from "@/components/emoji-picker";
 import { RepostButton } from "./reposts";
-import { readText, writeText, type TextAction } from "@/lib/text-posts.functions";
+import { loadPostPhotos, readText, writeText, type TextAction } from "@/lib/text-posts.functions";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
@@ -172,10 +172,14 @@ function DraftComposer({
   const { profile } = useMe();
   const { state, send, busy: sending, reason, tr } = useSocial();
   const writer = useTextWriter(tr);
-  const plain = !target && state.error?.message === "unavailable";
+  const plain = state.error?.message === "unavailable";
   const busy = sending || writer.isPending;
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [photo, setPhoto] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [poll, setPoll] = useState<string[]>([]);
+  const [audience, setAudience] = useState<NonNullable<Post["audience"]>>("everyone");
+  const submit = useRef<HTMLButtonElement>(null);
+  const photo = photos[0];
   const [draft, setDraft] = useState(() => {
     try {
       const value = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
@@ -203,7 +207,9 @@ function DraftComposer({
   const ensure = useServerFn(ensureFilm);
   function reset() {
     edit({ body: "", spoiler: false });
-    setPhoto("");
+    setPhotos([]);
+    setPoll([]);
+    setAudience("everyone");
     done?.();
   }
   return (
@@ -217,6 +223,12 @@ function DraftComposer({
         )}
         <Textarea
           ref={editor}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+              e.preventDefault();
+              submit.current?.click();
+            }
+          }}
           rows={body ? 4 : 2}
           disabled={busy}
           className="min-h-12 resize-y border-none bg-transparent md:text-base shadow-none focus:min-h-28 transition-[min-height]"
@@ -252,14 +264,30 @@ function DraftComposer({
           </button>
         </div>
       )}
-      {photo && (
-        <button className="block" onClick={() => setPhoto("")}>
-          <img className="max-h-52 rounded-lg" src={photo} alt="" />
-          {tr ? "Kaldır" : "Remove"} ×
-        </button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {photos.map((src, i) => (
+          <button
+            key={i}
+            disabled={busy}
+            onClick={() => setPhotos(photos.filter((_, j) => i !== j))}
+          >
+            <img className="h-24 w-24 rounded-lg object-cover" src={src} alt="" />
+            {tr ? "Kaldır" : "Remove"} ×
+          </button>
+        ))}
+      </div>
+      {poll.map((v, i) => (
+        <Input
+          key={i}
+          maxLength={60}
+          disabled={busy}
+          placeholder={(tr ? "Seçenek " : "Option ") + (i + 1)}
+          value={v}
+          onChange={(e) => setPoll(poll.map((x, j) => (i === j ? e.target.value : x)))}
+        />
+      ))}
       <div className="flex flex-wrap items-center gap-2">
-        {!target && !photo && <FilmPicker pick={setFilm} />}
+        {!target && !photo && !poll.length && <FilmPicker pick={setFilm} />}
         <EmojiPicker
           editor={editor}
           body={body}
@@ -267,7 +295,7 @@ function DraftComposer({
           disabled={busy}
           change={(value) => edit({ ...draft, body: value })}
         />
-        {state.data && <Photo onChange={setPhoto} />}
+
         <label className="flex items-center gap-1 text-xs">
           <input
             type="checkbox"
@@ -277,15 +305,50 @@ function DraftComposer({
           />{" "}
           Spoiler
         </label>
+        {!busy && photos.length < (plain ? 4 : state.data ? 1 : 0) && (
+          <Photo onChange={(src) => setPhotos((old) => [...old, src].slice(0, plain ? 4 : 1))} />
+        )}
+        {plain && (
+          <>
+            <button
+              className="text-sm"
+              disabled={busy}
+              onClick={() => setPoll(poll.length ? [] : ["", ""])}
+            >
+              {poll.length ? "× " : "+ "}
+              {tr ? "Anket" : "Poll"}
+            </button>
+            {poll.length > 0 && poll.length < 4 && (
+              <button disabled={busy} onClick={() => setPoll([...poll, ""])}>
+                {tr ? "+ Seçenek" : "+ Option"}
+              </button>
+            )}
+            <Audience value={audience} change={setAudience} tr={tr} />
+          </>
+        )}
         <small className="ml-auto text-muted-foreground">
           {body.length >= 400 ? body.length + "/500" : ""}
         </small>
         {plain && (
           <Button
-            disabled={busy || !body.trim()}
+            ref={submit}
+            disabled={
+              busy ||
+              (!body.trim() && !photo) ||
+              poll.some((v) => !v.trim()) ||
+              new Set(poll.map((v) => v.trim())).size !== poll.length
+            }
             onClick={() =>
               writer.mutate(
-                { action: "publish", body: body.trim(), spoiler },
+                {
+                  action: "publish",
+                  body: body.trim(),
+                  spoiler,
+                  ...(photo ? { photos } : {}),
+                  ...(target ? { quote: target.original ?? target.review } : {}),
+                  ...(poll.length ? { poll } : {}),
+                  ...(audience !== "everyone" ? { audience } : {}),
+                },
                 {
                   onSuccess: () => {
                     toast.success(tr ? "Gönderi paylaşıldı" : "Post published");
@@ -300,6 +363,7 @@ function DraftComposer({
         )}
         {state.data && (
           <Button
+            ref={submit}
             disabled={busy || (!body.trim() && !photo)}
             onClick={() =>
               send(
@@ -340,7 +404,23 @@ export function Repost({ target }: { target: { original?: string; review?: strin
   const { state, send, busy, tr } = useSocial();
   const [open, setOpen] = useState(false);
   if (target.original?.includes("_") || (target.review && !state.data))
-    return <RepostButton target={target.original ?? target.review!} />;
+    return (
+      <>
+        <RepostButton target={target.original ?? target.review!} />
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" variant="ghost">
+              {tr ? "Alıntıla" : "Quote"}
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
+            <DialogTitle>{tr ? "Alıntıla" : "Quote"}</DialogTitle>
+            <Compose target={target} done={() => setOpen(false)} />
+            <Quote id={target.original ?? target.review!} />
+          </DialogContent>
+        </Dialog>
+      </>
+    );
   if (!state.data) return null;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -369,7 +449,15 @@ export function Repost({ target }: { target: { original?: string; review?: strin
     </Dialog>
   );
 }
-export function PostCard({ post, embedded = false }: { post: Post; embedded?: boolean }) {
+export function PostCard({
+  post,
+  embedded = false,
+  expanded = false,
+}: {
+  expanded?: boolean;
+  post: Post;
+  embedded?: boolean;
+}) {
   const { send: rpc, tr, busy: sending, userId } = useSocial();
   const commentEditor = useRef<HTMLInputElement>(null);
   const plain = post.id.includes("_");
@@ -381,17 +469,26 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
   }
   const { prefs, update } = useLibrary();
   const [reveal, setReveal] = useState(false),
-    [comments, setComments] = useState(false),
+    [comments, setComments] = useState(expanded),
+    [spoiler, setSpoiler] = useState(false),
     [body, setBody] = useState(""),
     [parent, setParent] = useState<string | null>(null);
   const fetchText = useServerFn(readText);
-  const discussion = useQuery({
+  const discussion = useInfiniteQuery({
     queryKey: ["text-posts", userId, "thread", post.id],
-    queryFn: () => fetchText({ data: { id: post.id, offset: 0 } }),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      fetchText({ data: { id: post.id, offset: 0, replyOffset: pageParam } }),
+    getNextPageParam: (last, pages) => (last.items[0]?.moreReplies ? pages.length * 25 : undefined),
     enabled: plain && comments,
     retry: 1,
   });
-  const replies = plain ? (discussion.data?.items[0]?.replies ?? []) : post.replies;
+  const replies = plain
+    ? (discussion.data?.pages
+        .slice()
+        .reverse()
+        .flatMap((p) => p.items[0]?.replies ?? []) ?? [])
+    : post.replies;
   const saved = "post:" + post.id;
   const pinned = prefs.pins.includes(saved);
   return (
@@ -417,6 +514,7 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
       <small className="text-muted-foreground">
         {post.repost ? "↻ Repost · " : ""}
         {new Date(post.created).toLocaleString(tr ? "tr" : "en")}
+        {post.edited && (tr ? " · düzenlendi" : " · edited")}
       </small>
       {post.spoiler && !reveal ? (
         <Button variant="outline" onClick={() => setReveal(true)}>
@@ -431,6 +529,24 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
             full={comments}
             className="whitespace-pre-wrap"
           />
+          {!!post.photoCount && <Gallery id={post.id} />}
+          {post.quote && !embedded && <Quote id={post.quote} />}
+          {post.poll && (
+            <div data-card-control className="grid gap-2">
+              {post.poll.options.map((v, i) => (
+                <Button
+                  key={i}
+                  variant={post.poll!.choice === i ? "default" : "outline"}
+                  className="h-auto whitespace-normal justify-between"
+                  disabled={embedded || busy || (post.poll!.choice ?? -1) >= 0}
+                  onClick={() => writer.mutate({ action: "vote", post: post.id, choice: i })}
+                >
+                  {v}
+                  <span>{post.poll!.counts[i]}</span>
+                </Button>
+              ))}
+            </div>
+          )}
           {post.photo && (
             <img
               className="max-h-[32rem] rounded-lg object-contain"
@@ -464,6 +580,25 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
               {post.replyCount ?? post.replies.length}
             </Button>
             <Repost target={{ original: post.id }} />
+            {plain && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(
+                      location.origin + "/feed?tab=post&post=" + post.id,
+                    );
+                    toast.success(tr ? "Kopyalandı" : "Copied");
+                  } catch {
+                    toast.error(tr ? "Kopyalanamadı" : "Copy failed");
+                  }
+                }}
+              >
+                {tr ? "Bağlantıyı kopyala" : "Copy link"}
+              </Button>
+            )}
+            {plain && post.author.id === userId && <EditPost post={post} />}
             {plain && post.author.id === userId && (
               <Button
                 variant="ghost"
@@ -525,49 +660,90 @@ export function PostCard({ post, embedded = false }: { post: Post; embedded?: bo
                   {tr ? "Tekrar dene" : "Retry"}
                 </button>
               )}
-              {plain && (post.replyCount ?? 0) > 30 && (
-                <small>{tr ? "Son 30 yorum" : "Latest 30 comments"}</small>
-              )}
-              {replies.map((c) => (
-                <div key={c.id} className={c.parent ? "ml-5 border-l pl-3" : ""}>
-                  <strong>{c.author.name}</strong> {c.body}
-                  <Button variant="ghost" size="sm" onClick={() => setParent(c.id)}>
-                    {tr ? "Yanıtla" : "Reply"}
-                  </Button>
-                </div>
-              ))}
-              {parent && (
-                <button onClick={() => setParent(null)}>
-                  ↳ {replies.find((c) => c.id === parent)?.author.name} ×
+              {discussion.hasNextPage && (
+                <button
+                  disabled={discussion.isFetching}
+                  onClick={() => void discussion.fetchNextPage()}
+                >
+                  {tr ? "Önceki yorumlar" : "Older comments"}
                 </button>
               )}
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (body.trim())
-                    send("reply", { post: post.id, parent, body: body.trim() }, () => {
-                      setBody("");
-                      setParent(null);
-                    });
-                }}
-              >
-                <Input
-                  ref={commentEditor}
-                  maxLength={2000}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder={tr ? "Yorum yaz" : "Comment"}
-                />
-                <EmojiPicker
-                  editor={commentEditor}
-                  body={body}
-                  max={2000}
-                  change={setBody}
-                  disabled={busy}
-                />
-                <Button disabled={busy || !body.trim()}>{tr ? "Gönder" : "Send"}</Button>
-              </form>
+              {thread(replies.filter((r) => !prefs.muted.includes(r.author.id))).map(
+                ({ row, depth }) => (
+                  <div
+                    key={row.id}
+                    style={{ marginInlineStart: Math.min(3, depth) * 14 }}
+                    className="border-l pl-2"
+                  >
+                    <Response
+                      post={post}
+                      row={row}
+                      reply={() => {
+                        setParent(row.id);
+                        commentEditor.current?.focus();
+                      }}
+                    />
+                  </div>
+                ),
+              )}
+              {post.canReply === false ? (
+                <small>{tr ? "Bu gönderiye yanıt veremiyorsun." : "Replies are restricted."}</small>
+              ) : (
+                <>
+                  {plain && (
+                    <label className="text-xs">
+                      <input
+                        type="checkbox"
+                        checked={spoiler}
+                        onChange={(e) => setSpoiler(e.target.checked)}
+                      />{" "}
+                      Spoiler
+                    </label>
+                  )}
+                  {parent && (
+                    <button onClick={() => setParent(null)}>
+                      ↳ {replies.find((c) => c.id === parent)?.author.name} ×
+                    </button>
+                  )}
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (body.trim())
+                        send(
+                          "reply",
+                          {
+                            post: post.id,
+                            parent,
+                            body: body.trim(),
+                            ...(plain ? { spoiler } : {}),
+                          },
+                          () => {
+                            setSpoiler(false);
+                            setBody("");
+                            setParent(null);
+                          },
+                        );
+                    }}
+                  >
+                    <Input
+                      ref={commentEditor}
+                      maxLength={2000}
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      placeholder={tr ? "Yorum yaz" : "Comment"}
+                    />
+                    <EmojiPicker
+                      editor={commentEditor}
+                      body={body}
+                      max={2000}
+                      change={setBody}
+                      disabled={busy}
+                    />
+                    <Button disabled={busy || !body.trim()}>{tr ? "Gönder" : "Send"}</Button>
+                  </form>
+                </>
+              )}
             </div>
           )}
         </>
@@ -588,11 +764,11 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
   const fetchText = useServerFn(readText);
   const plain =
     (state.error?.message === "unavailable" || !!state.data) &&
-    filter["type"] !== "media" &&
     (!filter["id"] || filter["id"].includes("_"));
   const text = useInfiniteQuery({
     queryKey: ["text-posts", userId, filter],
-    queryFn: ({ pageParam }) => fetchText({ data: { ...filter, offset: pageParam } }),
+    queryFn: ({ pageParam }) =>
+      fetchText({ data: { ...filter, media: filter["type"] === "media", offset: pageParam } }),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? undefined,
     enabled: plain && !!userId,
@@ -605,7 +781,10 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
   if (!state.data && !plain) return null;
   return (
     <div className="space-y-4 empty:hidden">
-      {plain && rows.map((p) => <PostCard key={p.id} post={p} />)}
+      {plain && filter["id"] && text.isSuccess && !rows.length && (
+        <small>{tr ? "Gönderi kullanılamıyor" : "Post unavailable"}</small>
+      )}
+      {plain && rows.map((p) => <PostCard key={p.id} expanded={!!filter["id"]} post={p} />)}
       {plain && text.isError && (
         <button
           className="text-sm text-muted-foreground underline"
@@ -637,6 +816,269 @@ export function Posts({ filter }: { filter: Record<string, string> }) {
           failed={q.isFetchNextPageError}
           load={() => void q.fetchNextPage()}
         />
+      )}
+    </div>
+  );
+}
+
+type AudienceValue = NonNullable<Post["audience"]>;
+function Audience({
+  value,
+  change,
+  tr,
+}: {
+  value: AudienceValue;
+  change: (v: AudienceValue) => void;
+  tr: boolean;
+}) {
+  return (
+    <select
+      className="max-w-full text-xs bg-card rounded border px-2 py-1"
+      aria-label={tr ? "Kim yanıtlayabilir?" : "Who can reply?"}
+      value={value}
+      onChange={(e) => change(e.target.value as AudienceValue)}
+    >
+      <option value="everyone">{tr ? "Herkes yanıtlayabilir" : "Everyone can reply"}</option>
+      <option value="following">
+        {tr ? "Takip ettiklerim yanıtlayabilir" : "People I follow can reply"}
+      </option>
+      <option value="closed">{tr ? "Yanıtlar kapalı" : "Replies off"}</option>
+    </select>
+  );
+}
+function Gallery({ id }: { id: string }) {
+  const { userId, tr } = useSocial();
+  const load = useServerFn(loadPostPhotos);
+  const q = useQuery({
+    queryKey: ["post-images", userId, id],
+    queryFn: () => load({ data: { id } }),
+    retry: 1,
+    gcTime: 30000,
+  });
+  if (q.isError)
+    return (
+      <button onClick={() => void q.refetch()}>
+        {tr ? "Fotoğrafı tekrar yükle" : "Retry photo"}
+      </button>
+    );
+  if (!q.data) return <div className="h-36 rounded-lg bg-muted animate-pulse" />;
+  return (
+    <div className={q.data.length === 1 ? "" : "grid grid-cols-2 gap-1"}>
+      {q.data.map((src, i) => (
+        <Dialog key={i}>
+          <DialogTrigger className="block w-full">
+            <img
+              src={src}
+              loading="lazy"
+              className={
+                q.data.length === 1
+                  ? "max-h-[32rem] w-full object-contain rounded-xl"
+                  : "rounded-lg aspect-square w-full object-cover"
+              }
+              alt={(tr ? "Gönderi fotoğrafı " : "Post photo ") + (i + 1)}
+            />
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-4xl">
+            <DialogTitle className="sr-only">{tr ? "Fotoğraf" : "Photo"}</DialogTitle>
+            <img className="max-h-[80dvh] w-full object-contain" src={src} alt="" />
+          </DialogContent>
+        </Dialog>
+      ))}
+    </div>
+  );
+}
+function Quote({ id }: { id: string }) {
+  const { userId, tr } = useSocial();
+  const load = useServerFn(readText);
+  const { prefs } = useLibrary();
+  const q = useQuery({
+    queryKey: ["text-posts", userId, "quote", id],
+    queryFn: async () => {
+      if (id.includes("_")) {
+        const p = (await load({ data: { id, offset: 0 } })).items[0];
+        return p
+          ? {
+              user: p.author.id,
+              name: p.author.name,
+              body: p.body,
+              spoiler: p.spoiler,
+              images: p.photoCount,
+            }
+          : null;
+      }
+      const r = await (await import("@/lib/api")).getReview(id);
+      return r
+        ? {
+            user: r.userId,
+            name: r.authorName + " · " + r.filmTitle,
+            body: r.body,
+            spoiler: r.containsSpoilers,
+            images: 0,
+          }
+        : null;
+    },
+    retry: 1,
+  });
+  if (q.isPending) return <small>…</small>;
+  if (!q.data || prefs.muted.includes(q.data.user) || prefs.hiddenReviews.includes(id))
+    return <small>{tr ? "Alıntıya erişilemiyor" : "Quote unavailable"}</small>;
+  const summary = (
+    <div className="rounded-xl border p-3 text-sm">
+      <strong>{q.data.name}</strong>
+      <p className="line-clamp-3">
+        {q.data.spoiler ? "Spoiler" : q.data.body || (tr ? "Fotoğraf" : "Photo")}
+      </p>
+    </div>
+  );
+  return id.includes("_") ? (
+    <Link to="/feed" search={{ tab: "post", post: id }}>
+      {summary}
+    </Link>
+  ) : (
+    <Link to="/review/$id" params={{ id }}>
+      {summary}
+    </Link>
+  );
+}
+type Reply = Post["replies"][number];
+function EditPost({ post, row }: { post: Post; row?: Reply }) {
+  const { tr } = useSocial();
+  const writer = useTextWriter(tr);
+  const [open, setOpen] = useState(false),
+    [body, setBody] = useState(""),
+    [spoiler, setSpoiler] = useState(false),
+    [audience, setAudience] = useState<AudienceValue>("everyone");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (v) {
+          setBody((row ?? post).body);
+          setSpoiler(!!(row ?? post).spoiler);
+          setAudience(post.audience ?? "everyone");
+        }
+        setOpen(v);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost">
+          {tr ? "Düzenle" : "Edit"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{tr ? "Düzenle" : "Edit"}</DialogTitle>
+        <Textarea
+          value={body}
+          maxLength={row ? 2000 : 500}
+          onChange={(e) => setBody(e.target.value)}
+        />
+        <label>
+          <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />{" "}
+          Spoiler
+        </label>
+        {!row && <Audience tr={tr} value={audience} change={setAudience} />}
+        <Button
+          disabled={writer.isPending || (!body.trim() && (!!row || !post.photoCount))}
+          onClick={() =>
+            writer.mutate(
+              row
+                ? {
+                    action: "editReply",
+                    post: post.id,
+                    comment: row.id,
+                    body: body.trim(),
+                    spoiler,
+                  }
+                : { action: "edit", post: post.id, body: body.trim(), spoiler, audience },
+              { onSuccess: () => setOpen(false) },
+            )
+          }
+        >
+          {tr ? "Kaydet" : "Save"}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+function thread(rows: Reply[]) {
+  const byId = new Map(rows.map((r) => [r.id, r])),
+    children = new Map<string, Reply[]>(),
+    result: { row: Reply; depth: number }[] = [];
+  for (const r of byId.values()) {
+    const key = r.parent && byId.has(r.parent) ? r.parent : "";
+    const group = children.get(key) ?? [];
+    group.push(r);
+    children.set(key, group);
+  }
+  function visit(key: string, depth: number) {
+    for (const row of children.get(key) ?? []) {
+      result.push({ row, depth });
+      visit(row.id, depth + 1);
+    }
+  }
+  visit("", 0);
+  return result;
+}
+function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => void }) {
+  const { tr, userId } = useSocial();
+  const writer = useTextWriter(tr);
+  const [shown, setShown] = useState(false);
+  const ids = { post: post.id, comment: row.id };
+  return (
+    <div className="text-sm">
+      <Link
+        className="flex gap-2 items-center font-semibold"
+        to="/u/$username"
+        params={{ username: row.author.username }}
+      >
+        <MemberAvatar name={row.author.name} src={row.author.photo} />
+        {row.author.name}
+      </Link>
+      {row.spoiler && !shown ? (
+        <button onClick={() => setShown(true)}>
+          {tr ? "Spoiler · Göster" : "Spoiler · Reveal"}
+        </button>
+      ) : (
+        <p className="whitespace-pre-wrap">{row.body}</p>
+      )}
+      <small className="text-muted-foreground">
+        {row.created && new Date(row.created).toLocaleString(tr ? "tr" : "en")}
+        {row.edited && (tr ? " · düzenlendi" : " · edited")}
+      </small>
+      {post.canReply !== false && (
+        <Button size="sm" variant="ghost" onClick={reply}>
+          {tr ? "Yanıtla" : "Reply"}
+        </Button>
+      )}
+      {post.id.includes("_") && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={writer.isPending}
+            aria-pressed={row.liked}
+            onClick={() => writer.mutate({ ...ids, action: "likeReply", liked: !row.liked })}
+          >
+            <Heart className={row.liked ? "fill-primary text-primary" : ""} />
+            {row.likes}
+          </Button>
+          {userId === row.author.id && (
+            <>
+              <EditPost post={post} row={row} />
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={writer.isPending}
+                onClick={() => {
+                  if (confirm(tr ? "Yorum silinsin mi?" : "Delete comment?"))
+                    writer.mutate({ ...ids, action: "deleteReply" });
+                }}
+              >
+                {tr ? "Sil" : "Delete"}
+              </Button>
+            </>
+          )}
+        </>
       )}
     </div>
   );

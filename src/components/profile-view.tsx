@@ -6,7 +6,6 @@ import { Connections } from "./connections";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLibrary } from "@/hooks/use-library";
-import { useSocial } from "@/hooks/use-social";
 import { Shelf, More, LibraryGrid } from "./journal";
 import { Posts } from "./posts";
 import { Collections } from "./collections";
@@ -315,7 +314,7 @@ function Activity({ id, me }: { id: string; me: string }) {
   const tr = lang === "tr";
   const mine = id === me;
   const { prefs } = useLibrary();
-  const { state } = useSocial();
+
   const [tab, setTab] = useState("posts");
   const tabs: Record<string, string> = {
     posts: tr ? "Gönderiler" : "Posts",
@@ -330,7 +329,7 @@ function Activity({ id, me }: { id: string; me: string }) {
           likes: tr ? "Beğeniler" : "Likes",
         }
       : {}),
-    ...(state.data ? { media: tr ? "Medya" : "Media" } : {}),
+    media: tr ? "Medya" : "Media",
   };
   const reviews = useInfiniteQuery({
     queryKey: ["reviews", "profile", me, id],

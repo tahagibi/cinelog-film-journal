@@ -3,11 +3,42 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const id = z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i);
+const photo = z
+  .string()
+  .max(1400000)
+  .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/);
+const audience = z.enum(["everyone", "following", "closed"]);
 const input = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("publish"),
-    body: z.string().trim().min(1).max(500),
+    body: z.string().trim().max(500),
+    photos: z.array(photo).max(4).optional(),
+    quote: z.union([id, z.string().uuid()]).optional(),
+    audience: audience.optional(),
+    poll: z.array(z.string().trim().min(1).max(60)).min(2).max(4).optional(),
     spoiler: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("edit"),
+    post: id,
+    body: z.string().trim().max(500),
+    spoiler: z.boolean(),
+    audience: audience.optional(),
+  }),
+  z.object({ action: z.literal("vote"), post: id, choice: z.number().int().min(0).max(3) }),
+  z.object({
+    action: z.literal("editReply"),
+    post: id,
+    comment: z.string().uuid(),
+    body: z.string().trim().min(1).max(2000),
+    spoiler: z.boolean(),
+  }),
+  z.object({ action: z.literal("deleteReply"), post: id, comment: z.string().uuid() }),
+  z.object({
+    action: z.literal("likeReply"),
+    post: id,
+    comment: z.string().uuid(),
+    liked: z.boolean(),
   }),
   z.object({ action: z.literal("delete"), post: id }),
   z.object({ action: z.literal("like"), post: id, liked: z.boolean() }),
@@ -16,6 +47,7 @@ const input = z.discriminatedUnion("action", [
     post: id,
     body: z.string().trim().min(1).max(2000),
     parent: z.string().uuid().nullable(),
+    spoiler: z.boolean().optional(),
   }),
 ]);
 export const writeText = createServerFn({ method: "POST" })
@@ -30,6 +62,8 @@ export type TextAction = z.infer<typeof input>;
 const filters = z.object({
   id: id.optional(),
   author: z.string().uuid().optional(),
+  media: z.boolean().optional(),
+  replyOffset: z.number().int().nonnegative().optional(),
   term: z.string().max(200).optional(),
   stream: z.enum(["circle", "explore"]).optional(),
   offset: z.number().int().nonnegative(),
@@ -72,4 +106,12 @@ export const listReposts = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { reposts } = await import("./text-posts.server");
     return reposts(context, data);
+  });
+
+export const loadPostPhotos = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ id }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { images } = await import("./text-posts.server");
+    return images(context, data.id);
   });
