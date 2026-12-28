@@ -181,7 +181,7 @@ export function AppShell() {
       </aside>
 
       {/* Phone and tablet top bar */}
-      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur-sm lg:hidden">
+      <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background/90 px-2 sm:px-4 backdrop-blur-sm lg:hidden max-[460px]:[&_.font-display]:sr-only">
         <Wordmark />
         <div className="flex items-center gap-1">
           <SearchButton compact />
@@ -191,11 +191,21 @@ export function AppShell() {
               to="/feed"
               search={{ tab: x.tab }}
               aria-label={x.label}
-              className="relative p-1.5"
+              className={
+                x.tab === "messages"
+                  ? "relative inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+                  : "relative inline-flex size-9 items-center justify-center rounded-full hover:bg-accent"
+              }
             >
-              <x.icon size={18} />
+              <x.icon size={x.tab === "messages" ? 21 : 18} />
+              {x.tab === "messages" && (
+                <>
+                  <span className="max-[370px]:hidden">{x.label}</span>
+                  <span className="min-[370px]:hidden">DM</span>
+                </>
+              )}
               {!!x.count && (
-                <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[10px] text-primary-foreground">
+                <span className="absolute -right-1 -top-1 rounded-full border-2 border-background bg-foreground px-1 text-[11px] font-bold text-background">
                   {x.count}
                 </span>
               )}

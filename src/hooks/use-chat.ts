@@ -52,7 +52,15 @@ export function useChat(interval = false) {
   });
   function send(action: string, payload: object, done?: (id: string) => void) {
     if (!local) {
-      social.send(action, payload, () => done?.(""));
+      social.send(action, payload, (result) => {
+        const id =
+          typeof result === "string"
+            ? result
+            : result && typeof result === "object" && "id" in result
+              ? result.id
+              : "";
+        done?.(typeof id === "string" ? id : "");
+      });
       return;
     }
     if (!change.isPending) change.mutate({ action, payload }, { onSuccess: (id) => done?.(id) });

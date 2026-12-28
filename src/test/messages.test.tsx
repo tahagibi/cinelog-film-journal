@@ -34,7 +34,11 @@ vi.mock("@/hooks/use-social", () => ({
   useSocial: () => ({ userId: "me", tr: true, state: { error: new Error("unavailable") } }),
 }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
-vi.mock("@/lib/api", () => ({ searchProfiles: vi.fn() }));
+vi.mock("@/lib/api", () => ({
+  searchProfiles: async (q: string) => [
+    { user_id: q, username: q, display_name: q, avatar_url: null },
+  ],
+}));
 vi.mock("@/lib/social", () => ({ pollRules: vi.fn() }));
 vi.mock("@/components/posts", () => ({
   FilmPicker: () => <button>Film</button>,
@@ -95,3 +99,79 @@ it("opens the requested conversation and hides the composer after the first requ
   }
 });
 vi.mock("@/lib/device.functions", () => ({ getExclusions: async () => [], submitReport: vi.fn() }));
+
+it.each([false, true])("starts a conversation using the plus menu (group=%s)", async (group) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  chat.write.mockClear();
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el),
+    qc = new QueryClient();
+  async function wait(ms = 20) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  }
+  function button(text: string) {
+    const found = Array.from(document.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes(text),
+    );
+    expect(found, text).toBeTruthy();
+    return found!;
+  }
+  function click(text: string) {
+    act(() => button(text).click());
+  }
+  function enter(placeholder: string, value: string) {
+    const input = document.querySelector<HTMLInputElement>(
+      'input[placeholder="' + placeholder + '"]',
+    )!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  async function choose(name: string) {
+    enter("Kullanıcı ara", name);
+    await wait(300);
+    await wait();
+    click("@" + name);
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={qc}>
+          <Messages />
+        </QueryClientProvider>,
+      ),
+    );
+    await wait();
+    expect(el.querySelector('input[placeholder="Grup adı"]')).toBeNull();
+    click("Yeni sohbet");
+    click(group ? "Grup oluştur" : "Yeni mesaj");
+    if (group) enter("Grup adı", " Film gecesi ");
+    await choose("ali");
+    if (group) {
+      expect(button("Grup oluştur · 1/9").disabled).toBe(true);
+      await choose("deniz");
+      click("Grup oluştur · 2/9");
+    }
+    await wait();
+    await wait();
+    expect(chat.write).toHaveBeenCalledWith({
+      data: {
+        action: "createRoom",
+        members: group ? ["ali", "deniz"] : ["ali"],
+        group,
+        name: group ? "Film gecesi" : "",
+      },
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(button("Member").getAttribute("aria-pressed")).toBe("true");
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    qc.clear();
+    vi.unstubAllGlobals();
+  }
+});

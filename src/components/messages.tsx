@@ -1,3 +1,5 @@
+import { Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
+import { MemberAvatar } from "./member-avatar";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { Report } from "@/components/report";
 import { closeMatch } from "@/lib/journal";
@@ -53,104 +55,120 @@ export function SendFilm({ film }: { film: FilmLite }) {
 }
 
 export function Messages({ initial = "" }: { initial?: string }) {
-  const { state, send, busy, reason, tr, userId, local } = useChat();
+  const chat = useChat();
+  const { state, send, reason, tr, local } = chat;
   const [selected, setSelected] = useState(initial);
   const [filter, setFilter] = useState(""),
     [onlyUnread, setOnlyUnread] = useState(false);
-  const [name, setName] = useState(""),
-    [value, setValue] = useState("");
-  const [group, setGroup] = useState(false),
-    [members, setMembers] = useState<Record<string, string>>({});
-  const blocked = useExclusions(userId);
-  const term = useSearchTerm(value);
-  const people = useQuery({
-    queryKey: ["people", term, userId],
-    queryFn: () => searchProfiles(term),
-    enabled: !!term,
-  });
   if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
   if (!state.data) return <p>…</p>;
   const rooms = state.data.rooms;
+  const visible = rooms.filter(
+    (r) =>
+      (!onlyUnread || r.unread > 0) &&
+      (!filter.trim() ||
+        closeMatch(r.name, filter) ||
+        r.members.some((m) => closeMatch(m.username, filter))),
+  );
   const room = rooms.find((r) => r.id === selected);
   return (
-    <div className="grid items-start gap-6 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
-      <div className={room ? "hidden md:block space-y-3" : "space-y-3"}>
-        <Button variant="outline" className="w-full" onClick={() => setSelected("")}>
-          + {tr ? "Yeni sohbet" : "New conversation"}
-        </Button>
-        {rooms.length > 0 && (
-          <>
-            <Input
-              type="search"
-              maxLength={100}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder={tr ? "Sohbetlerde ara" : "Find conversations"}
-            />
-            <label className="block text-sm">
-              <input
-                type="checkbox"
-                checked={onlyUnread}
-                onChange={(e) => setOnlyUnread(e.target.checked)}
-              />{" "}
-              {tr ? "Yalnızca okunmamış" : "Unread only"}
-            </label>
-          </>
-        )}
-        {["active", "waiting", "request"].map((status, i) => (
-          <section key={status} className="space-y-1">
-            <h2 className="mb-1 text-sm text-muted-foreground">
-              {
-                (tr
-                  ? ["Sohbetler", "Gönderilen istekler", "Mesaj istekleri"]
-                  : ["Conversations", "Sent requests", "Message requests"])[i]
-              }
-            </h2>
-            {rooms
-              .filter(
-                (r) =>
-                  r.state === status &&
-                  (!onlyUnread || r.unread > 0) &&
-                  (!filter.trim() ||
-                    closeMatch(r.name, filter) ||
-                    r.members.some((m) => closeMatch(m.username, filter))),
-              )
-              .map((r) => (
-                <button
-                  key={r.id}
-                  aria-pressed={selected === r.id}
-                  className="aria-pressed:border-primary flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card p-3 text-left hover:bg-accent"
-                  onClick={() => {
-                    setSelected(r.id);
-                    if (!local && r.unread) send("readRoom", { room: r.id });
-                  }}
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate">{r.name}</span>
-                    {r.changed && (
-                      <small className="text-muted-foreground">
-                        {new Date(r.changed).toLocaleDateString(tr ? "tr" : "en", {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </small>
-                    )}
-                  </span>
-                  {r.unread > 0 && (
-                    <b className="rounded-full bg-primary px-2 text-primary-foreground">
-                      {r.unread}
-                    </b>
-                  )}
-                </button>
-              ))}
-          </section>
-        ))}
+    <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-3">
+        <div className="flex items-center gap-2">
+          {room && (
+            <Button variant="ghost" className="md:hidden" onClick={() => setSelected("")}>
+              <ArrowLeft />
+              {tr ? "Geri" : "Back"}
+            </Button>
+          )}
+          <NewChat
+            chat={chat}
+            onCreated={(id) => {
+              setFilter("");
+              setOnlyUnread(false);
+              setSelected(id);
+            }}
+          />
+        </div>
+        <div className={room ? "hidden md:block space-y-3" : "space-y-3"}>
+          {!visible.length && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {rooms.length
+                ? tr
+                  ? "Eşleşen sohbet yok."
+                  : "No matching conversations."
+                : tr
+                  ? "Henüz sohbetin yok. Yeni bir mesaj gönder veya grup oluştur."
+                  : "No chats yet. Send a message or create a group."}
+            </p>
+          )}
+          {rooms.length > 0 && (
+            <>
+              <Input
+                type="search"
+                maxLength={100}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder={tr ? "Sohbetlerde ara" : "Find conversations"}
+              />
+              <label className="block text-sm">
+                <input
+                  type="checkbox"
+                  checked={onlyUnread}
+                  onChange={(e) => setOnlyUnread(e.target.checked)}
+                />{" "}
+                {tr ? "Yalnızca okunmamış" : "Unread only"}
+              </label>
+            </>
+          )}
+          {["active", "waiting", "request"].map(
+            (status, i) =>
+              visible.some((r) => r.state === status) && (
+                <section key={status} className="space-y-1">
+                  <h2 className="mb-1 text-sm text-muted-foreground">
+                    {
+                      (tr
+                        ? ["Sohbetler", "Gönderilen istekler", "Mesaj istekleri"]
+                        : ["Conversations", "Sent requests", "Message requests"])[i]
+                    }
+                  </h2>
+                  {visible
+                    .filter((r) => r.state === status)
+                    .map((r) => (
+                      <button
+                        key={r.id}
+                        aria-pressed={selected === r.id}
+                        className="aria-pressed:border-primary flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card p-3 text-left hover:bg-accent"
+                        onClick={() => {
+                          setSelected(r.id);
+                          if (!local && r.unread) send("readRoom", { room: r.id });
+                        }}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate">{r.name}</span>
+                          {r.changed && (
+                            <small className="text-muted-foreground">
+                              {new Date(r.changed).toLocaleDateString(tr ? "tr" : "en", {
+                                month: "short",
+                                day: "numeric",
+                              })}
+                            </small>
+                          )}
+                        </span>
+                        {r.unread > 0 && (
+                          <b className="rounded-full bg-primary px-2 text-primary-foreground">
+                            {r.unread}
+                          </b>
+                        )}
+                      </button>
+                    ))}
+                </section>
+              ),
+          )}
+        </div>
       </div>
       {room ? (
         <div className="min-w-0 space-y-2">
-          <Button variant="ghost" className="md:hidden" onClick={() => setSelected("")}>
-            ← {tr ? "Mesajlar" : "Messages"}
-          </Button>
           {local ? (
             <LiveRoom key={room.id} id={room.id} />
           ) : (
@@ -158,93 +176,198 @@ export function Messages({ initial = "" }: { initial?: string }) {
           )}
         </div>
       ) : (
-        <section className="space-y-4 rounded-xl border bg-card p-4">
-          <label>
-            <input
-              type="checkbox"
-              checked={group}
-              onChange={(e) => {
-                setGroup(e.target.checked);
-                setMembers({});
-              }}
-            />{" "}
-            {tr ? "Grup sohbeti" : "Group conversation"}
-          </label>
-          {group && (
-            <p className="text-xs text-muted-foreground">
-              {tr
-                ? "2–9 kişi davet et. Yeni üyeler yalnızca katıldıktan sonraki mesajları görür."
-                : "Invite 2–9 people. Members only see messages sent after joining."}
-            </p>
+        <div className="hidden md:flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border bg-card p-6 text-center">
+          <Mail className="size-8 text-primary" />
+          <p className="font-display text-xl">{tr ? "Mesaj kutun" : "Your inbox"}</p>
+          <p className="text-sm text-muted-foreground">
+            {tr
+              ? "Bir sohbet seç veya yeni bir sohbet başlat."
+              : "Select a conversation or start a new one."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NewChat({
+  chat,
+  onCreated,
+}: {
+  chat: ReturnType<typeof useChat>;
+  onCreated: (id: string) => void;
+}) {
+  const { tr, userId, busy, send } = chat;
+  const [step, setStep] = useState<"closed" | "choose" | "direct" | "group">("closed");
+  const group = step === "group";
+  const [members, setMembers] = useState<Record<string, string>>({});
+  const ids = Object.keys(members);
+  const [name, setName] = useState(""),
+    [value, setValue] = useState("");
+  const blocked = useExclusions(userId);
+  const term = useSearchTerm(value);
+  const searching = !!value.trim() && term === value.trim();
+  const people = useQuery({
+    queryKey: ["people", term, userId],
+    queryFn: () => searchProfiles(term),
+    enabled: searching,
+    retry: 1,
+  });
+  const results =
+    people.data?.filter((p) => p.user_id !== userId && !blocked.includes(p.user_id)) ?? [];
+  const start = tr ? "Yeni sohbet" : "New chat",
+    direct = tr ? "Yeni mesaj" : "New message",
+    create = tr ? "Grup oluştur" : "Create group";
+  const search = tr ? "Kullanıcı ara" : "Search people",
+    title = tr ? "Grup adı" : "Group name";
+  function reset(next: "closed" | "choose") {
+    setName("");
+    setMembers({});
+    setValue("");
+    setStep(next);
+  }
+  function open(list: string[]) {
+    if (busy) return;
+    send("createRoom", { members: list, group, name: group ? name.trim() : "" }, (id) => {
+      reset("closed");
+      onCreated(id);
+    });
+  }
+  function remove(id: string) {
+    setMembers((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)),
+    );
+  }
+  return (
+    <Dialog
+      open={step !== "closed"}
+      onOpenChange={(open) => {
+        if (!busy) reset(open ? "choose" : "closed");
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button className="flex-1 h-11 rounded-full font-semibold">
+          <Plus className="size-5" />
+          {start}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-h-[88dvh] w-[calc(100%-1.5rem)] grid-cols-1 overflow-y-auto rounded-2xl p-5 sm:max-w-md"
+      >
+        <DialogTitle className="flex items-center gap-2 pr-6">
+          {step !== "choose" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={tr ? "Geri" : "Back"}
+              disabled={busy}
+              onClick={() => reset("choose")}
+            >
+              <ArrowLeft />
+            </Button>
           )}
-          {group && (
-            <Input
-              value={name}
-              maxLength={60}
-              placeholder={tr ? "Grup adı" : "Group name"}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-          <Input
-            type="search"
-            maxLength={60}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={tr ? "Kullanıcı ara" : "Search people"}
-          />
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(members).map(([id, label]) => (
+          {step === "choose" ? start : group ? create : direct}
+        </DialogTitle>
+        {step === "choose" ? (
+          <div className="space-y-2">
+            {(["direct", "group"] as const).map((mode) => (
               <Button
-                key={id}
-                variant="secondary"
-                onClick={() =>
-                  setMembers(Object.fromEntries(Object.entries(members).filter(([k]) => k !== id)))
-                }
+                variant="outline"
+                key={mode}
+                className="w-full h-14 justify-start gap-3 text-base"
+                onClick={() => setStep(mode)}
               >
-                {label} ×
+                {mode === "direct" ? <Mail /> : <Users />}
+                {mode === "direct" ? direct : create}
               </Button>
             ))}
           </div>
-          {term &&
-            people.data
-              ?.filter((p) => p.user_id !== userId && !blocked.includes(p.user_id))
-              .map((p) => (
-                <Button
-                  key={p.user_id}
-                  disabled={group && Object.keys(members).length >= 9}
-                  variant="ghost"
-                  onClick={() => {
-                    setMembers({ ...(group ? members : {}), [p.user_id]: p.username });
-                    setValue("");
-                  }}
-                >
-                  @{p.username}
-                </Button>
-              ))}
-          <Button
-            disabled={
-              busy ||
-              Object.keys(members).length > 9 ||
-              Object.keys(members).length < (group ? 2 : 1) ||
-              (group && !name.trim())
-            }
-            onClick={() =>
-              send(
-                "createRoom",
-                { members: Object.keys(members), group, name: group ? name.trim() : "" },
-                (id) => {
-                  setSelected(id);
-                  setMembers({});
-                  setName("");
-                },
-              )
-            }
-          >
-            {tr ? "Sohbet başlat" : "Start chat"}
-          </Button>
-        </section>
-      )}
-    </div>
+        ) : (
+          <fieldset disabled={busy} className="min-w-0 space-y-3">
+            {group && (
+              <>
+                <Input
+                  aria-label={title}
+                  placeholder={title}
+                  value={name}
+                  maxLength={60}
+                  onChange={(e) => setName(e.target.value)}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {tr
+                    ? "2–9 kişi davet et. Üyeler yalnızca katıldıktan sonraki mesajları görür."
+                    : "Invite 2–9 people. Members see only messages sent after joining."}
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {ids.map((id) => (
+                    <Button key={id} size="sm" variant="secondary" onClick={() => remove(id)}>
+                      @{members[id]} ×
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+            <Input
+              type="search"
+              maxLength={60}
+              value={value}
+              placeholder={search}
+              aria-label={search}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            {value.trim() && (
+              <div className="max-h-[32dvh] overflow-y-auto space-y-1" aria-live="polite">
+                {!searching || people.isPending ? (
+                  <p>{tr ? "Aranıyor…" : "Searching…"}</p>
+                ) : people.isError ? (
+                  <ErrorNote
+                    message={tr ? "Arama başarısız." : "Search failed."}
+                    onRetry={() => void people.refetch()}
+                  />
+                ) : !results.length ? (
+                  <p>{tr ? "Kullanıcı bulunamadı." : "No people found."}</p>
+                ) : (
+                  results.map((p) => (
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start h-14"
+                      key={p.user_id}
+                      aria-pressed={group ? !!members[p.user_id] : undefined}
+                      disabled={group && ids.length >= 9 && !members[p.user_id]}
+                      onClick={() => {
+                        if (!group) return open([p.user_id]);
+                        if (members[p.user_id]) return remove(p.user_id);
+                        setMembers({ ...members, [p.user_id]: p.username });
+                        setValue("");
+                      }}
+                    >
+                      <MemberAvatar name={p.display_name} src={p.avatar_url} />
+                      <span className="min-w-0 text-left">
+                        <span className="block truncate">{p.display_name}</span>
+                        <span className="block text-xs text-muted-foreground truncate">
+                          @{p.username}
+                        </span>
+                      </span>
+                      {members[p.user_id] && <Check className="ml-auto" />}
+                    </Button>
+                  ))
+                )}
+              </div>
+            )}
+            {group && (
+              <Button
+                className="w-full h-11"
+                disabled={ids.length < 2 || !name.trim()}
+                onClick={() => open(ids)}
+              >
+                {create} · {ids.length}/9
+              </Button>
+            )}
+          </fieldset>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

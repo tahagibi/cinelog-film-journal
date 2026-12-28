@@ -27,8 +27,9 @@ export function useSocial(poll = false) {
       ),
     onError: () => toast.error(tr ? "İşlem tamamlanamadı." : "Action failed."),
   });
-  function send(action: string, payload: object = {}, done?: () => void) {
-    if (!change.isPending) change.mutate({ action, payload }, { onSuccess: () => done?.() });
+  function send(action: string, payload: object = {}, done?: (result: unknown) => void) {
+    if (!change.isPending)
+      change.mutate({ action, payload }, { onSuccess: (result) => done?.(result) });
   }
   const reason =
     state.error?.message === "unavailable"
