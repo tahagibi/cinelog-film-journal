@@ -432,7 +432,7 @@ function Stream() {
                     </div>
                     <span
                       title={f.title}
-                      className="mt-2.5 block truncate min-h-9 break-words text-[13px] leading-[18px] font-medium"
+                      className="mt-2.5 block truncate break-words text-[13px] leading-[18px] font-medium"
                     >
                       <FilmName filmRef={f.ref} title={f.title} />
                     </span>
