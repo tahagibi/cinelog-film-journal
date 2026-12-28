@@ -30,7 +30,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/components/posts", () => ({ Repost: () => null }));
 vi.mock("@/components/picks", () => ({ QuickAdd: () => null }));
-vi.mock("@/components/report", () => ({ Report: () => null }));
+vi.mock("@/lib/device.functions", () => ({ submitReport: vi.fn() }));
 vi.mock("@/components/mentions", () => ({ Mentions: () => null }));
 vi.mock("@/components/emoji-picker", () => ({ EmojiPicker: () => null }));
 vi.mock("@/components/follow-button", () => ({ FollowButton: () => null }));
@@ -86,11 +86,16 @@ it("only offers owner actions to the author, edits in place and requires confirm
   };
   try {
     await render("other");
+    expect(el.textContent).not.toContain("Şikâyet et");
     await menu();
     expect(document.querySelector("[role=menu]")?.textContent).toContain("Bağlantıyı kopyala");
     expect(document.querySelector("[role=menu]")?.textContent).not.toContain("İncelemeyi");
+    await click("Şikâyet et");
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain("Şikâyet et");
+    await click("İptal");
     await render("me");
     await menu();
+    expect(document.querySelector("[role=menu]")?.textContent).not.toContain("Şikâyet et");
     await click("İncelemeyi düzenle");
     expect(document.querySelector("textarea")?.value).toBe(review.body);
     await click("Save review");

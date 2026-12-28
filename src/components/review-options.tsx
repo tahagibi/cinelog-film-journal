@@ -1,4 +1,5 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { Report } from "@/components/report";
+import { Flag, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -65,6 +66,7 @@ export function ReviewOptions({
     { prefs, update } = useLibrary();
   const links = useFollowLinks();
   const muted = prefs.muted.includes(r.userId);
+  const [reporting, setReporting] = useState(false);
   const hide = prefs.hiddenReviews.includes(r.id);
   return (
     <>
@@ -163,6 +165,10 @@ export function ReviewOptions({
                 @{r.authorUsername} ·{" "}
                 {muted ? (tr ? "Sesi aç" : "Unmute") : tr ? "Sessize al" : "Mute"}
               </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer" onSelect={() => setReporting(true)}>
+                <Flag className="size-4" />
+                {tr ? "Şikâyet et" : "Report"}
+              </DropdownMenuItem>
               {state.data && (
                 <DropdownMenuItem
                   onSelect={() => {
@@ -177,6 +183,12 @@ export function ReviewOptions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {userId !== r.userId && reporting && (
+        <Report
+          subject={{ kind: "review", id: r.id }}
+          control={{ open: reporting, change: setReporting }}
+        />
+      )}
     </>
   );
 }
