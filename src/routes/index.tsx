@@ -1,5 +1,6 @@
 import { Brand } from "@/components/brand";
-import { useLang, LangSwitch } from "@/lib/i18n";
+import { LangSwitch } from "@/components/language";
+import { useLang } from "@/lib/i18n";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { SignInControls } from "@/components/auth-controls";

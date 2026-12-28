@@ -1,5 +1,9 @@
 /** Builds a valid starting username (3-24 chars of a-z, 0-9, _) from a name or email. */
-export function suggestUsername(nameOrEmail: string | null | undefined, userId: string, attempt = 0): string {
+export function suggestUsername(
+  nameOrEmail: string | null | undefined,
+  userId: string,
+  attempt = 0,
+): string {
   const base = (nameOrEmail ?? "")
     .split("@")[0]!
     .normalize("NFKD")

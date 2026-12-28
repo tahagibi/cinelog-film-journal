@@ -15,7 +15,7 @@ import { AuthSessionProvider } from "@lovable.dev/lovable-auth-js";
 import { Toaster } from "@/components/ui/sonner";
 import { loadSession } from "@/integrations/auth/session";
 import { lovable } from "@/integrations/lovable-client";
-import { LangProvider } from "@/lib/i18n";
+import { LangProvider } from "@/components/language";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -87,9 +87,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "CineLog" },
-      { name: "description", content: "Your personal film vault: log what you watch, share reviews with your circle and find what to watch next." },
+      {
+        name: "description",
+        content:
+          "Your personal film vault: log what you watch, share reviews with your circle and find what to watch next.",
+      },
       { property: "og:title", content: "CineLog" },
-      { property: "og:description", content: "Your personal film vault: log what you watch, share reviews with your circle and find what to watch next." },
+      {
+        property: "og:description",
+        content:
+          "Your personal film vault: log what you watch, share reviews with your circle and find what to watch next.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "theme-color", content: "#0E0E12" },

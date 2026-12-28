@@ -37,4 +37,13 @@ export default tseslint.config(
     },
   },
   eslintPluginPrettier,
+  // Lovable owns the formatting of these files. Keep all other lint rules enabled.
+  {
+    files: [
+      "src/integrations/supabase/**/*.ts",
+      "src/integrations/auth/auth.server.ts",
+      "src/routeTree.gen.ts",
+    ],
+    rules: { "prettier/prettier": "off" },
+  },
 );

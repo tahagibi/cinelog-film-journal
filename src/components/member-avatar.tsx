@@ -5,7 +5,15 @@ function initials(name: string) {
   return parts.map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
 }
 
-export function MemberAvatar({ name, src, className }: { name: string; src: string | null; className?: string }) {
+export function MemberAvatar({
+  name,
+  src,
+  className,
+}: {
+  name: string;
+  src: string | null;
+  className?: string;
+}) {
   return (
     <span
       className={cn(

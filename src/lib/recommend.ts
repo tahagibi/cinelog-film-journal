@@ -6,7 +6,11 @@ const WEIGHTS = { genre: 0.5, director: 0.3, cast: 0.2 } as const;
 
 export type RatedFilm = { rating: number; genres: string[]; directors: string[]; cast: string[] };
 export type Candidate = { ref: string; genres: string[]; directors: string[]; cast: string[] };
-export type Taste = { genres: Map<string, number>; directors: Map<string, number>; cast: Map<string, number> };
+export type Taste = {
+  genres: Map<string, number>;
+  directors: Map<string, number>;
+  cast: Map<string, number>;
+};
 export type Scored<T extends Candidate> = { film: T; match: number; reason: string };
 
 function bump(map: Map<string, number>, keys: string[], by: number) {
@@ -49,14 +53,18 @@ function best(map: Map<string, number>, keys: string[]): [string | null, number]
 }
 
 /** Returns null when the film shares nothing with the member's taste. */
-export function scoreCandidate(taste: Taste, c: Candidate): { match: number; reason: string } | null {
+export function scoreCandidate(
+  taste: Taste,
+  c: Candidate,
+): { match: number; reason: string } | null {
   const genreScore = c.genres.length
     ? c.genres.reduce((sum, g) => sum + (taste.genres.get(g) ?? 0), 0) / c.genres.length
     : 0;
   const [topGenre] = best(taste.genres, c.genres);
   const [director, directorScore] = best(taste.directors, c.directors);
   const [actor, castScore] = best(taste.cast, c.cast);
-  const raw = WEIGHTS.genre * genreScore + WEIGHTS.director * directorScore + WEIGHTS.cast * castScore;
+  const raw =
+    WEIGHTS.genre * genreScore + WEIGHTS.director * directorScore + WEIGHTS.cast * castScore;
   if (raw <= 0) return null;
   const reason = director
     ? `Directed by ${director}`
@@ -79,5 +87,7 @@ export function recommend<T extends Candidate>(
     const s = scoreCandidate(taste, film);
     if (s) out.push({ film, ...s });
   }
-  return out.sort((a, b) => b.match - a.match || a.film.ref.localeCompare(b.film.ref)).slice(0, limit);
+  return out
+    .sort((a, b) => b.match - a.match || a.film.ref.localeCompare(b.film.ref))
+    .slice(0, limit);
 }

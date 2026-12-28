@@ -20,7 +20,10 @@ describe("rule-based recommendations", () => {
     const rated = [{ rating: 5, ...film("x", ["Thriller"], ["Ilse Varga"], ["Dae Okonkwo"]) }];
     const out = recommend(
       rated,
-      [film("genre-only", ["Thriller"]), film("director", ["Thriller"], ["Ilse Varga"], ["Dae Okonkwo"])],
+      [
+        film("genre-only", ["Thriller"]),
+        film("director", ["Thriller"], ["Ilse Varga"], ["Dae Okonkwo"]),
+      ],
       new Set(),
       6,
     );
@@ -31,7 +34,12 @@ describe("rule-based recommendations", () => {
 
   it("never recommends a film the member already watched or one with nothing in common", () => {
     const rated = [{ rating: 4, ...film("x", ["Drama"]) }];
-    const out = recommend(rated, [film("seen", ["Drama"]), film("other", ["Western"])], new Set(["seen"]), 6);
+    const out = recommend(
+      rated,
+      [film("seen", ["Drama"]), film("other", ["Western"])],
+      new Set(["seen"]),
+      6,
+    );
     expect(out).toEqual([]);
   });
 });

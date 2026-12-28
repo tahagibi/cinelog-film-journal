@@ -15,7 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { useMe } from "@/hooks/use-me";
 import { updateProfile } from "@/lib/api";
 import { pageHead } from "@/lib/head";
-import { LangSwitch, useLang } from "@/lib/i18n";
+import { LangSwitch } from "@/components/language";
+import { useLang } from "@/lib/i18n";
 import type { Profile } from "@/lib/types";
 import { USERNAME_PATTERN } from "@/lib/username";
 

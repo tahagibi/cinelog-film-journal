@@ -16,7 +16,8 @@ import { SignOutControl } from "@/components/auth-controls";
 import { MemberAvatar } from "@/components/member-avatar";
 import { useMe, usePendingRequests } from "@/hooks/use-me";
 
-import { LangSwitch, useLang } from "@/lib/i18n";
+import { LangSwitch } from "@/components/language";
+import { useLang } from "@/lib/i18n";
 
 const NAV = [
   { to: "/feed", label: "Feed", icon: Newspaper },
