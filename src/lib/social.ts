@@ -57,6 +57,15 @@ export type Poll = {
   options: (FilmLite & { by: string; approved: boolean; votes: number })[];
 };
 export type Room = {
+  peer?: Member;
+  preview?: {
+    mine: boolean;
+    sender: string;
+    body: string;
+    photo: boolean;
+    film: string | null;
+    created: string;
+  };
   total?: number;
   changed?: string;
   id: string;

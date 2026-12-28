@@ -40,21 +40,22 @@ const asset = (room: string, id: string) => "images/" + room + "/" + id;
 function requireAccess(ok: unknown): asserts ok {
   if (!ok) throw Error("Chat unavailable");
 }
-async function profiles(ctx: Context, ids: string[]) {
+async function profiles(ctx: Context, ids: string[], portraits = false) {
   const people = new Map<string, Member>();
   const unique = [...new Set(ids)];
   for (let i = 0; i < unique.length; i += 40) {
-    const { data, error } = await ctx.supabase
-      .from("profiles")
-      .select("user_id,username,display_name")
-      .in("user_id", unique.slice(i, i + 40));
+    const table = ctx.supabase.from("profiles");
+    const batch = unique.slice(i, i + 40);
+    const { data, error } = portraits
+      ? await table.select("user_id,username,display_name,avatar_url").in("user_id", batch)
+      : await table.select("user_id,username,display_name").in("user_id", batch);
     requireAccess(!error && data);
     for (const p of data)
       people.set(p.user_id, {
         id: p.user_id,
         name: p.display_name,
         username: p.username,
-        photo: null,
+        photo: "avatar_url" in p && typeof p.avatar_url === "string" ? p.avatar_url : null,
       });
   }
   return people;
@@ -97,6 +98,8 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   const member = (id: string): Member =>
     people.get(id) ?? { id, username: "?", name: "—", photo: null };
   const entries = c.messages.filter((m) => visible(c, me, m));
+  // Only summarize entries visible to this member. Never return the photo payload.
+  const latest = !limit ? entries.at(-1) : undefined;
   const messages: Message[] = limit
     ? entries.slice(-limit).map((m) => ({
         id: m.id,
@@ -111,12 +114,26 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
       }))
     : [];
   return {
+    ...(!limit && !c.group ? { peer: member(other(c, me)) } : {}),
+    ...(latest
+      ? {
+          preview: {
+            mine: latest.by === me,
+            sender: member(latest.by).name,
+            body: Array.from(latest.body.replace(/\s+/g, " ").trim()).slice(0, 120).join(""),
+            photo: active && latest.photo,
+            film: active ? (latest.film?.title ?? null) : null,
+            created: latest.created,
+          },
+        }
+      : {}),
     id: c.id,
     admin: c.admin,
     group: c.group,
     state: status,
     name: c.group ? c.name : member(other(c, me)).name + " · @" + member(other(c, me)).username,
-    members: active && limit ? Object.keys(c.people).map(member) : [member(c.admin)],
+    members:
+      active && limit ? Object.keys(c.people).map(member) : [{ ...member(c.admin), photo: null }],
     muted: p.muted,
     unread: status === "request" ? 1 : entries.filter((m) => m.by !== me && m.seq > p.read).length,
     messages,
@@ -148,10 +165,21 @@ export async function inbox(ctx: Context, offset: number) {
         (c.group || c.admin === me || c.sent) &&
         (c.group || !blocked.has(other(c, me))),
     );
-  const people = await profiles(ctx, [
+  const peers = new Set(chats.filter((c) => !c.group).map((c) => other(c, me)));
+  const extra = [
     ...prefs.blocked,
-    ...chats.flatMap((c) => Object.keys(c.people)),
+    ...chats.flatMap((c) =>
+      c.group ? [c.admin, c.messages.filter((m) => visible(c, me, m)).at(-1)?.by ?? c.admin] : [me],
+    ),
+  ];
+  const [people, portraits] = await Promise.all([
+    profiles(
+      ctx,
+      extra.filter((id) => !peers.has(id)),
+    ),
+    profiles(ctx, [...peers], true),
   ]);
+  for (const [id, person] of portraits) people.set(id, person);
   return {
     rooms: chats.map((c) => project(c, me, people, 0)),
     next: ids.length === 10 ? offset + 10 : null,

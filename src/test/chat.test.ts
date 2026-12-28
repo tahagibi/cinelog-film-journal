@@ -44,7 +44,12 @@ function ctx(userId: string, follow = false) {
           select: () => q,
           eq: () => q,
           in: (_k: string, ids: string[]) => ({
-            data: ids.map((id) => ({ user_id: id, username: id, display_name: id })),
+            data: ids.map((id) => ({
+              user_id: id,
+              username: id,
+              display_name: id,
+              avatar_url: "/" + id + ".jpg",
+            })),
           }),
           maybeSingle: () => ({
             data:
@@ -120,9 +125,16 @@ it("protects pre-join history and denies access after group removal", async () =
     members: [b, c],
   });
   await send(a, room, "old");
+  expect((await inbox(ctx(b), 0)).rooms[0]?.preview).toBeUndefined();
   expect((await thread(ctx(b), room, 30)).messages).toEqual([]);
   await accept(b, room);
+  expect((await inbox(ctx(b), 0)).rooms[0]?.preview).toBeUndefined();
   await send(b, room, "new");
+  expect((await inbox(ctx(a), 0)).rooms[0]?.preview).toMatchObject({
+    sender: b,
+    body: "new",
+    mine: false,
+  });
   expect((await thread(ctx(b), room, 30)).messages.map((m) => m.body)).toEqual(["new"]);
   await expect(mutateChat(ctx(b), { action: "removeMember", room, user: a })).rejects.toThrow();
   await expect(accept(d, room)).rejects.toThrow();
@@ -255,4 +267,27 @@ it("isolates cloud libraries, detects simultaneous edits and rejects stale write
   expect(objects.get("profile/b")).toBe("keep");
   expect(syncPlan(payload, null, await syncDevice(a))).toBe("conflict");
   await expect(syncDevice(a, { payload, version: first!.version })).rejects.toThrow();
+});
+
+it("uses the other person's portrait and the latest remaining message in both inboxes", async () => {
+  const room = await start(true);
+  await send(a, room, "Selam");
+  expect((await inbox(ctx(a), 0)).rooms[0]).toMatchObject({
+    peer: { id: b, photo: "/b.jpg" },
+    preview: { mine: true, body: "Selam" },
+    messages: [],
+  });
+  expect((await inbox(ctx(b), 0)).rooms[0]).toMatchObject({
+    peer: { id: a, photo: "/a.jpg" },
+    preview: { mine: false, body: "Selam" },
+  });
+  await send(b, room, "Merhaba");
+  const last = (await thread(ctx(b), room, 30)).messages.at(-1)!;
+  expect((await inbox(ctx(a), 0)).rooms[0]?.preview).toMatchObject({
+    mine: false,
+    body: "Merhaba",
+    created: last.created,
+  });
+  await mutateChat(ctx(b), { action: "deleteMessage", room, message: last.id });
+  expect((await inbox(ctx(a), 0)).rooms[0]?.preview?.body).toBe("Selam");
 });

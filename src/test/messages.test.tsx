@@ -9,6 +9,9 @@ const chat = vi.hoisted(() => {
     id: "chat",
     state: "waiting",
     name: "Member",
+    peer: { id: "person", name: "Member", photo: "/peer.jpg" },
+    members: [],
+    preview: { body: "Selam", mine: true, created: "2026-12-27T12:00:00Z" },
     group: false,
     unread: 0,
     muted: false,
@@ -146,6 +149,13 @@ it.each([false, true])("starts a conversation using the plus menu (group=%s)", a
       ),
     );
     await wait();
+    expect(button("Member").querySelector("img")?.getAttribute("src")).toBe("/peer.jpg");
+    expect(button("Member").textContent).toContain("Sen: Selam");
+    expect(button("Member").querySelector("time")?.textContent).toContain("27");
+    click("Okunmamış");
+    expect(el.textContent).not.toContain("Sen: Selam");
+    click("İstekler");
+    expect(el.textContent).toContain("Sen: Selam");
     expect(el.querySelector('input[placeholder="Grup adı"]')).toBeNull();
     click("Yeni sohbet");
     click(group ? "Grup oluştur" : "Yeni mesaj");

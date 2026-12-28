@@ -1,4 +1,4 @@
-import { Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
+import { Search, Send, Inbox, BellOff, Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
 import { MemberAvatar } from "./member-avatar";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { Report } from "@/components/report";
@@ -54,25 +54,133 @@ export function SendFilm({ film }: { film: FilmLite }) {
   );
 }
 
+function ChatRow({
+  room: r,
+  tr,
+  selected,
+  onOpen,
+  me,
+}: {
+  room: Room;
+  tr: boolean;
+  selected: boolean;
+  onOpen: () => void;
+  me: string | null;
+}) {
+  const peer = r.group ? undefined : (r.peer ?? r.members?.find((m) => m.id !== me));
+  const last = r.messages.at(-1);
+  const preview =
+    r.preview ??
+    (last
+      ? {
+          mine: last.author.id === me,
+          sender: last.author.name,
+          body: last.body,
+          photo: !!last.photo,
+          film: last.film?.title,
+          created: last.created,
+        }
+      : null);
+  const date = preview?.created ?? r.changed;
+  const title = peer?.name || r.name;
+  const prefix = preview?.mine
+    ? tr
+      ? "Sen: "
+      : "You: "
+    : r.group && preview?.sender
+      ? preview.sender + ": "
+      : "";
+  const text =
+    preview?.body ||
+    preview?.film ||
+    (preview?.photo
+      ? tr
+        ? "Fotoğraf"
+        : "Photo"
+      : r.group && r.state === "request"
+        ? tr
+          ? "Grup daveti"
+          : "Group invitation"
+        : tr
+          ? "Sohbeti başlat"
+          : "Start a conversation");
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onOpen}
+      className="flex w-full min-w-0 items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-card aria-pressed:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {r.group ? (
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
+          <Users size={22} />
+        </span>
+      ) : (
+        <MemberAvatar
+          className="size-12 text-sm font-semibold ring-1 ring-border"
+          name={title}
+          src={peer?.photo ?? null}
+        />
+      )}
+      <span className="min-w-0 flex-1 space-y-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-[15px] font-semibold">{title}</span>
+          {r.muted && (
+            <BellOff
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label={tr ? "Sessizde" : "Muted"}
+            />
+          )}
+          {r.unread > 0 && (
+            <b className="ml-auto rounded-full bg-primary px-1.5 text-center text-xs leading-5 text-primary-foreground min-w-5">
+              {r.unread > 99 ? "99+" : r.unread}
+            </b>
+          )}
+        </span>
+        <span className="flex items-baseline gap-2">
+          <span
+            className={
+              "min-w-0 flex-1 truncate text-[13px] " +
+              (r.unread ? "font-semibold text-foreground" : "text-muted-foreground")
+            }
+          >
+            {prefix}
+            {text}
+          </span>
+          {date && (
+            <time dateTime={date} className="shrink-0 text-xs text-muted-foreground">
+              {new Date(date).toLocaleDateString(tr ? "tr" : "en", {
+                day: "numeric",
+                month: "short",
+              })}
+            </time>
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function Messages({ initial = "" }: { initial?: string }) {
   const chat = useChat();
   const { state, send, reason, tr, local } = chat;
   const [selected, setSelected] = useState(initial);
   const [filter, setFilter] = useState(""),
-    [onlyUnread, setOnlyUnread] = useState(false);
+    [scope, setScope] = useState<"all" | "unread" | "requests">("all");
   if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
   if (!state.data) return <p>…</p>;
   const rooms = state.data.rooms;
   const visible = rooms.filter(
     (r) =>
-      (!onlyUnread || r.unread > 0) &&
+      (scope === "all" || (scope === "unread" ? r.unread > 0 : r.state !== "active")) &&
       (!filter.trim() ||
         closeMatch(r.name, filter) ||
+        closeMatch(r.preview?.body ?? "", filter) ||
         r.members.some((m) => closeMatch(m.username, filter))),
   );
   const room = rooms.find((r) => r.id === selected);
   return (
-    <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,310px)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-3">
         <div className="flex items-center gap-2">
           {room && (
@@ -85,86 +193,100 @@ export function Messages({ initial = "" }: { initial?: string }) {
             chat={chat}
             onCreated={(id) => {
               setFilter("");
-              setOnlyUnread(false);
+              setScope("all");
               setSelected(id);
             }}
           />
         </div>
         <div className={room ? "hidden md:block space-y-3" : "space-y-3"}>
-          {!visible.length && (
-            <p className="text-sm text-muted-foreground" role="status">
-              {rooms.length
-                ? tr
-                  ? "Eşleşen sohbet yok."
-                  : "No matching conversations."
-                : tr
-                  ? "Henüz sohbetin yok. Yeni bir mesaj gönder veya grup oluştur."
-                  : "No chats yet. Send a message or create a group."}
-            </p>
-          )}
-          {rooms.length > 0 && (
+          {!!rooms.length && (
             <>
-              <Input
-                type="search"
-                maxLength={100}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder={tr ? "Sohbetlerde ara" : "Find conversations"}
-              />
-              <label className="block text-sm">
-                <input
-                  type="checkbox"
-                  checked={onlyUnread}
-                  onChange={(e) => setOnlyUnread(e.target.checked)}
-                />{" "}
-                {tr ? "Yalnızca okunmamış" : "Unread only"}
-              </label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  maxLength={100}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  aria-label={tr ? "Sohbetlerde ara" : "Search chats"}
+                  placeholder={tr ? "Sohbetlerde ara" : "Search chats"}
+                  className="h-11 rounded-full border-border bg-card pl-10 focus-visible:ring-primary/60"
+                />
+              </div>
+              <div
+                role="group"
+                aria-label={tr ? "Sohbet filtresi" : "Chat filter"}
+                className="flex items-center gap-1 rounded-full border border-border bg-card p-1"
+              >
+                {(["all", "unread", "requests"] as const).map((key, i) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={scope === key}
+                    onClick={() => setScope(key)}
+                    className="flex min-h-9 flex-auto items-center justify-center gap-1 rounded-full px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-primary/40"
+                  >
+                    {(tr ? ["Tümü", "Okunmamış", "İstekler"] : ["All", "Unread", "Requests"])[i]}
+                    {key === "requests" && rooms.some((r) => r.state === "request") && (
+                      <span className="size-1.5 rounded-full bg-primary" />
+                    )}
+                  </button>
+                ))}
+              </div>
             </>
           )}
-          {["active", "waiting", "request"].map(
-            (status, i) =>
-              visible.some((r) => r.state === status) && (
-                <section key={status} className="space-y-1">
-                  <h2 className="mb-1 text-sm text-muted-foreground">
-                    {
-                      (tr
-                        ? ["Sohbetler", "Gönderilen istekler", "Mesaj istekleri"]
-                        : ["Conversations", "Sent requests", "Message requests"])[i]
-                    }
-                  </h2>
-                  {visible
-                    .filter((r) => r.state === status)
-                    .map((r) => (
-                      <button
-                        key={r.id}
-                        aria-pressed={selected === r.id}
-                        className="aria-pressed:border-primary flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-card p-3 text-left hover:bg-accent"
-                        onClick={() => {
-                          setSelected(r.id);
-                          if (!local && r.unread) send("readRoom", { room: r.id });
-                        }}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate">{r.name}</span>
-                          {r.changed && (
-                            <small className="text-muted-foreground">
-                              {new Date(r.changed).toLocaleDateString(tr ? "tr" : "en", {
-                                month: "short",
-                                day: "numeric",
-                              })}
-                            </small>
-                          )}
-                        </span>
-                        {r.unread > 0 && (
-                          <b className="rounded-full bg-primary px-2 text-primary-foreground">
-                            {r.unread}
-                          </b>
-                        )}
-                      </button>
-                    ))}
-                </section>
-              ),
+          {!visible.length && (
+            <p className="py-6 text-center text-sm text-muted-foreground" role="status">
+              {!rooms.length
+                ? tr
+                  ? "Yeni bir mesaj gönder veya grup oluştur."
+                  : "Send a message or create a group."
+                : filter.trim()
+                  ? tr
+                    ? "Eşleşen sohbet yok."
+                    : "No matching chats."
+                  : scope === "unread"
+                    ? tr
+                      ? "Okunmamış mesajın yok."
+                      : "No unread messages."
+                    : tr
+                      ? "Mesaj isteği yok."
+                      : "No requests."}
+            </p>
           )}
+          {(["active", "request", "waiting"] as const).map((status, i) => {
+            const rows = visible.filter((r) => r.state === status);
+            if (!rows.length) return null;
+            const Icon = status === "request" ? Inbox : status === "waiting" ? Send : Mail;
+            return (
+              <section key={status}>
+                <h2 className="flex items-center gap-2 px-2 pt-2 pb-1 text-[13px] font-semibold">
+                  <Icon aria-hidden className="size-4 text-primary" />
+                  {
+                    (tr
+                      ? ["Sohbetler", "Mesaj istekleri", "Gönderilen istekler"]
+                      : ["Conversations", "Message requests", "Sent requests"])[i]
+                  }
+                  <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">
+                    {rows.length}
+                  </span>
+                </h2>
+                {rows.map((r) => (
+                  <ChatRow
+                    key={r.id}
+                    room={r}
+                    tr={tr}
+                    me={chat.userId}
+                    selected={selected === r.id}
+                    onOpen={() => {
+                      setSelected(r.id);
+                      if (!local && r.unread) send("readRoom", { room: r.id });
+                    }}
+                  />
+                ))}
+              </section>
+            );
+          })}
         </div>
       </div>
       {room ? (
