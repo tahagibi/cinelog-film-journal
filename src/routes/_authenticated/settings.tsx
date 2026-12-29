@@ -6,11 +6,11 @@ import { PictureInput } from "@/components/picture-input";
 import { useLibrary } from "@/hooks/use-library";
 import { Preferences } from "@/components/inbox";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/app-shell";
-import { ManageAccountControl, SignOutControl } from "@/components/auth-controls";
+import { SignOutControl } from "@/components/auth-controls";
 import { ErrorNote } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -98,9 +98,14 @@ function Settings() {
         )}
         {section === "account" && (
           <div className="flex flex-wrap gap-3">
-            <ManageAccountControl>
-              <Button variant="outline">{t("Manage account")}</Button>
-            </ManageAccountControl>
+            <Button variant="outline" asChild>
+              <Link to="/account-email">{tr ? "E-postayı değiştir" : "Change email"}</Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/password">
+                {tr ? "Şifre belirle veya değiştir" : "Set or change password"}
+              </Link>
+            </Button>
             <SignOutControl>
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
@@ -203,7 +208,7 @@ function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boole
                 ? "Kapağın, favori filmlerin ve sabitlediğin gönderiler profilinde otomatik görünür. Gizli hesaplarda yalnızca onaylı takipçiler görebilir."
                 : "Your cover, favourites and pinned posts appear automatically on your profile. Only approved followers can see them on private accounts."}
             </p>
-            <PictureInput value={avatar} change={setAvatar} />
+            <PictureInput name={name} value={avatar} change={setAvatar} />
             <label className="block space-y-2">
               <span>{t("Display name")}</span>
               <Input

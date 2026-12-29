@@ -1,3 +1,4 @@
+import { MemberAvatar } from "./member-avatar";
 import { centered, coverRatio, coverFrame, avatarFrame, pictureCrop } from "@/lib/cover-crop";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -178,11 +179,13 @@ function PictureEditor({
 }
 export function PictureInput({
   value,
+  name,
   change,
   cover = false,
 }: {
   value: string | null;
   change: (v: string) => void;
+  name?: string;
   cover?: boolean;
 }) {
   const tr = useLang().lang === "tr";
@@ -242,12 +245,15 @@ export function PictureInput({
           }}
         />
       )}
-      {value && (
+      {value && !cover && (
+        <MemberAvatar name={name || title} src={value} className="size-20 text-lg" />
+      )}
+      {value && cover && (
         <img
           alt={title}
           src={value}
-          style={cover ? { aspectRatio: coverRatio } : undefined}
-          className={cover ? "w-full rounded-lg object-cover" : "size-20 rounded-full object-cover"}
+          style={{ aspectRatio: coverRatio }}
+          className="w-full rounded-lg object-cover"
         />
       )}
       <label className="block space-y-2">

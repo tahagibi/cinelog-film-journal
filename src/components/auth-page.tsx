@@ -1,0 +1,319 @@
+import { Link, useRouteContext } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  AtSign,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Mail,
+  MailCheck,
+  UserRound,
+} from "lucide-react";
+import { Brand } from "./brand";
+import { LangSwitch } from "./language";
+import { Button } from "./ui/button";
+import { useLang } from "@/lib/i18n";
+import { supabase } from "@/integrations/supabase/client";
+import { USERNAME_PATTERN } from "@/lib/username";
+import "./auth-page.css";
+
+type Mode = "register" | "login" | "forgot-password" | "password" | "account-email";
+export function AuthPage({ mode }: { mode: Mode }) {
+  const { lang } = useLang();
+  const t = (tr: string, en: string) => (lang === "tr" ? tr : en);
+  const { session } = useRouteContext({ from: "__root__" });
+  const [shown, show] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, fail] = useState(""),
+    [done, finish] = useState("");
+  const login = mode === "login",
+    register = mode === "register",
+    reset = mode === "forgot-password",
+    password = mode === "password",
+    manage = mode === "account-email";
+  const member = password || manage;
+  const title = login
+    ? t("Giriş yap", "Sign in")
+    : register
+      ? t("Hesap oluştur", "Create account")
+      : reset
+        ? t("Şifremi unuttum", "Forgot password")
+        : password
+          ? t("Şifre belirle", "Set password")
+          : t("E-postayı değiştir", "Change email");
+  const hint = login
+    ? t("Film günlüğüne kaldığın yerden devam et.", "Pick up where you left off.")
+    : register
+      ? t("İzlediklerini kaydet, yorumlarını paylaş.", "Log your films and share your reviews.")
+      : reset
+        ? t(
+            "Şifreni belirlemek için e-postana bir bağlantı göndereceğiz.",
+            "We’ll email you a link to set your password.",
+          )
+        : password
+          ? t("Yeni şifren en az 8 karakter olmalı.", "Use at least 8 characters.")
+          : t("Yeni e-posta adresini gir.", "Enter your new email address.");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    const handle = (login ? email : String(form.get("username") ?? ""))
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
+    const pass = String(form.get("password") ?? "");
+    const home = window.location.origin + "/";
+    if (register && !USERNAME_PATTERN.test(handle))
+      return fail(
+        t(
+          "Kullanıcı adında 3–24 harf (a–z), rakam veya alt çizgi kullan.",
+          "Use 3–24 letters (a–z), numbers or underscores.",
+        ),
+      );
+    if ((register || password) && pass !== form.get("repeat"))
+      return fail(t("Şifreler eşleşmiyor.", "Passwords don’t match."));
+    fail("");
+    setBusy(true);
+    try {
+      const auth = supabase.auth;
+      if (login) {
+        if (email.includes("@") && !email.startsWith("@")) {
+          const { error } = await auth.signInWithPassword({ email, password: pass });
+          if (error) throw error;
+        } else {
+          const r = await fetch("/api/auth/handle", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ handle, password: pass }),
+          });
+          if (!r.ok) throw Error();
+          const { error } = await auth.setSession(await r.json());
+          if (error) throw error;
+        }
+        return window.location.replace("/feed");
+      }
+      if (register) {
+        const { data, error } = await auth.signUp({
+          email,
+          password: pass,
+          options: { data: { username: handle }, emailRedirectTo: home },
+        });
+        if (error) throw error;
+        if (data.session) return window.location.replace("/feed");
+        return finish(
+          t(
+            "Kaydı tamamlamak için e-postandaki bağlantıyı aç. Zaten hesabın varsa giriş yap.",
+            "Check your inbox to confirm your registration. Already registered? Sign in.",
+          ),
+        );
+      }
+      if (reset) {
+        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: home });
+        if (error) throw error;
+        return finish(
+          t(
+            "Bu adres kayıtlıysa şifreni belirlemek için e-postana gelen bağlantıyı aç.",
+            "If registered, open the link in your email to set a password.",
+          ),
+        );
+      }
+      const { error } = await auth.updateUser(password ? { password: pass } : { email }, {
+        emailRedirectTo: home,
+      });
+      if (error) throw error;
+      finish(
+        password
+          ? t("Yeni şifren kaydedildi.", "Your password has been saved.")
+          : t(
+              "Değişikliği onaylamak için iki adresini de kontrol et.",
+              "Check both inboxes to confirm the change.",
+            ),
+      );
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      fail(
+        code === "over_email_send_rate_limit"
+          ? t(
+              "E-posta sınırına ulaşıldı. Daha sonra tekrar dene.",
+              "Email limit reached. Try again later.",
+            )
+          : login
+            ? t(
+                "Giriş yapılamadı. Bilgilerini ve e-posta onayını kontrol et.",
+                "Check your credentials and email confirmation.",
+              )
+            : code === "same_password"
+              ? t("Farklı bir şifre seç.", "Choose a different password.")
+              : t(
+                  "İşlem tamamlanamadı. Bilgilerini kontrol edip tekrar dene.",
+                  "Could not continue. Check your details and try again.",
+                ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const back = member && session ? "/settings" : reset ? "/login" : "/";
+  return (
+    <main className="cine-access">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between py-6">
+        <Link to="/">
+          <Brand />
+        </Link>
+        <LangSwitch />
+      </header>
+      <div className="mx-auto my-auto w-full max-w-[440px] pb-10 pt-4">
+        <Link
+          className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+          to={back}
+        >
+          <ArrowLeft size={16} />
+          {t("Geri", "Back")}
+        </Link>
+        <section className="relative overflow-hidden rounded-3xl border bg-card p-6 shadow-2xl sm:p-9">
+          <div className="film-edge" aria-hidden />
+          <h1 className="font-display text-[32px] font-bold tracking-tight">{title}</h1>
+          {done ? (
+            <div role="status" className="mt-5 grid gap-5">
+              <MailCheck className="text-primary" />
+              {done}
+              <Link className="underline" to={member ? "/settings" : "/login"}>
+                {member ? t("Ayarlara dön", "Back to settings") : t("Giriş yap", "Sign in")}
+              </Link>
+            </div>
+          ) : member && !session ? (
+            <Link to="/forgot-password">
+              {t("Bağlantı geçersiz. Yeni bağlantı iste.", "Invalid link. Request another.")}
+            </Link>
+          ) : (
+            <>
+              <p className="mt-1 mb-6 text-sm leading-relaxed text-muted-foreground">{hint}</p>
+              <form onSubmit={submit} className="grid gap-4">
+                {!password && (
+                  <label>
+                    {login
+                      ? t("E-posta veya kullanıcı adı", "Email or username")
+                      : t("E-posta", "Email")}
+                    <span>
+                      {login ? <UserRound /> : <Mail />}
+                      <input
+                        required
+                        name="email"
+                        autoComplete={login ? "username" : "email"}
+                        type={login ? "text" : "email"}
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        maxLength={254}
+                      />
+                    </span>
+                  </label>
+                )}
+                {register && (
+                  <label>
+                    {t("Kullanıcı adı", "Username")}
+                    <span>
+                      <AtSign />
+                      <input
+                        name="username"
+                        required
+                        maxLength={24}
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                      />
+                    </span>
+                  </label>
+                )}
+                {!manage && !reset && (
+                  <>
+                    <label>
+                      {password ? t("Yeni şifre", "New password") : t("Şifre", "Password")}
+                      <span>
+                        <LockKeyhole />
+                        <input
+                          required
+                          name="password"
+                          minLength={login ? 1 : 8}
+                          maxLength={1024}
+                          type={shown ? "text" : "password"}
+                          autoComplete={login ? "current-password" : "new-password"}
+                          placeholder={
+                            register ? t("En az 8 karakter", "At least 8 characters") : undefined
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label={
+                            shown
+                              ? t("Şifreyi gizle", "Hide password")
+                              : t("Şifreyi göster", "Show password")
+                          }
+                          onClick={() => show(!shown)}
+                        >
+                          {shown ? <EyeOff /> : <Eye />}
+                        </button>
+                      </span>
+                    </label>
+                    {!login && (
+                      <label>
+                        {t("Şifre tekrarı", "Confirm password")}
+                        <span>
+                          <LockKeyhole />
+                          <input
+                            name="repeat"
+                            autoComplete="new-password"
+                            required
+                            type={shown ? "text" : "password"}
+                          />
+                        </span>
+                      </label>
+                    )}
+                  </>
+                )}
+                {login && (
+                  <Link
+                    to="/forgot-password"
+                    className="justify-self-end text-sm text-muted-foreground hover:text-foreground"
+                  >
+                    {t("Şifremi unuttum", "Forgot password?")}
+                  </Link>
+                )}
+                {error && (
+                  <p role="alert" className="text-sm text-rose-300">
+                    {error}
+                  </p>
+                )}
+                <Button className="mt-1 h-12 rounded-xl" disabled={busy} type="submit">
+                  {busy
+                    ? "…"
+                    : reset
+                      ? t("Bağlantı gönder", "Send link")
+                      : member
+                        ? t("Kaydet", "Save")
+                        : title}
+                  <ArrowRight />
+                </Button>
+              </form>
+              {(login || register) && (
+                <p className="mt-6 border-t pt-5 text-center text-sm text-muted-foreground">
+                  {login
+                    ? t("Hesabın yok mu?", "New here?")
+                    : t("Zaten hesabın var mı?", "Already a member?")}{" "}
+                  <Link
+                    to={login ? "/register" : "/login"}
+                    className="font-semibold text-foreground hover:underline"
+                  >
+                    {login ? t("Hesap oluştur", "Create account") : t("Giriş yap", "Sign in")}
+                  </Link>
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

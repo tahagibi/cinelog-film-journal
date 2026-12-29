@@ -93,32 +93,37 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           </Link>
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex flex-wrap items-center gap-x-2 gap-y-0 pr-9 sm:gap-y-2 sm:pr-0">
             <HoverMember review={review}>
               <Link
                 to="/u/$username"
                 params={{ username: review.authorUsername }}
-                className="flex min-w-0 items-center gap-2.5 rounded-sm"
+                className="flex min-w-0 items-center gap-2.5 rounded-sm max-sm:w-full"
               >
                 <MemberAvatar
                   name={review.authorName}
                   src={review.authorAvatarUrl}
                   className="size-9"
                 />
-                <span className="truncate text-[15px] font-semibold">{review.authorName}</span>
+                <span className="truncate text-[15px] font-semibold max-sm:self-start">
+                  {review.authorName}
+                </span>
                 <span className="hidden truncate text-sm text-muted-foreground sm:block">
                   @{review.authorUsername}
                 </span>
               </Link>
             </HoverMember>
-            <time dateTime={review.createdAt} className="shrink-0 text-xs text-muted-foreground">
+            <time
+              dateTime={review.createdAt}
+              className="shrink-0 text-xs text-muted-foreground max-sm:ml-[46px] max-sm:-mt-3"
+            >
               {lang === "tr"
                 ? new Date(review.createdAt).toLocaleDateString("tr-TR")
                 : timeAgo(review.createdAt)}
             </time>
             <ReviewOptions review={review} onManage={setAction} />
           </div>
-          <div className="mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <div className="mt-2 sm:mt-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 className="font-display text-[19px] font-semibold leading-snug">
               <Link
                 to="/film/$ref"

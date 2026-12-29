@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  redirect,
   Outlet,
   Link,
   createRootRouteWithContext,
@@ -75,7 +76,15 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   headers: () => ({ "Cache-Control": "private, no-store" }),
   ssr: false,
-  beforeLoad: async () => ({ session: await loadSession() }),
+  beforeLoad: async () => {
+    const recovery =
+      typeof window !== "undefined" &&
+      new URLSearchParams(location.hash.slice(1)).get("type") === "recovery";
+    const session = await loadSession();
+    if (recovery && session && location.pathname !== "/password")
+      throw redirect({ to: "/password", replace: true });
+    return { session };
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },

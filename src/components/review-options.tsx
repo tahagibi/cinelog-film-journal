@@ -77,7 +77,7 @@ export function ReviewOptions({
         )}
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="ml-auto cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
+          className="ml-auto max-sm:absolute max-sm:top-0 max-sm:right-0 cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
           aria-label={tr ? "İnceleme seçenekleri" : "Review options"}
         >
           •••

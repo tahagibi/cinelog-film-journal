@@ -1,3 +1,5 @@
+import { avatarSource } from "@/lib/avatar-source";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 function initials(name: string) {
@@ -14,6 +16,8 @@ export function MemberAvatar({
   src: string | null;
   className?: string;
 }) {
+  const url = avatarSource(src);
+  const [broken, setBroken] = useState<string | null>(null);
   return (
     <span
       className={cn(
@@ -21,8 +25,16 @@ export function MemberAvatar({
         className,
       )}
     >
-      {src ? (
-        <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+      {url && broken !== url ? (
+        <img
+          key={url}
+          src={url}
+          referrerPolicy="no-referrer"
+          onError={() => setBroken(url)}
+          alt=""
+          loading="lazy"
+          className="size-full object-cover"
+        />
       ) : (
         <span aria-hidden>{initials(name)}</span>
       )}

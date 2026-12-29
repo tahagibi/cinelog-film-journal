@@ -9,6 +9,14 @@ export async function loadSession() {
   if (!session) return null;
   const { id, email } = session.user;
   return {
-    user: { id, email: email ?? null, name: null as string | null, image: null as string | null },
+    user: {
+      id,
+      email: email ?? null,
+      name:
+        typeof session.user.user_metadata?.["username"] === "string"
+          ? (session.user.user_metadata["username"] as string)
+          : null,
+      image: null as string | null,
+    },
   };
 }

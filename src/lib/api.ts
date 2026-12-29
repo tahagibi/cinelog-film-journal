@@ -11,7 +11,7 @@ import {
   type Profile,
   type ReviewItem,
 } from "./types";
-import { suggestUsername } from "./username";
+import { USERNAME_PATTERN, suggestUsername } from "./username";
 
 function fail(error: { message: string } | null, fallback: string): never | void {
   if (error) {
@@ -36,7 +36,10 @@ export async function ensureProfile(user: {
       .upsert(
         {
           user_id: user.id,
-          username: suggestUsername(user.name ?? user.email, user.id, attempt),
+          username:
+            attempt === 0 && user.name && USERNAME_PATTERN.test(user.name)
+              ? user.name
+              : suggestUsername(user.name ?? user.email, user.id, attempt),
           display_name: (user.name ?? user.email?.split("@")[0] ?? "Film lover").slice(0, 60),
           avatar_url: user.image ?? null,
         },

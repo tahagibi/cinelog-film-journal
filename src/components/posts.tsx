@@ -596,27 +596,36 @@ export function PostCard({
           ? null
           : () => send("like", { post: post.id, liked: !post.liked })
       }
-      className="space-y-3 rounded-xl border bg-card p-4 [overflow-wrap:anywhere]"
+      className="space-y-2 rounded-xl border bg-card p-4 sm:space-y-3 [overflow-wrap:anywhere]"
     >
       <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <div className="grid min-w-0 flex-1 grid-cols-[36px_minmax(0,1fr)] items-center gap-x-2 sm:flex sm:flex-wrap sm:gap-2">
           <Link
-            className="flex min-w-0 items-center gap-2 text-sm"
+            className="contents min-w-0 items-center gap-2 text-sm sm:flex"
             to="/u/$username"
             params={{ username: post.author.username }}
           >
-            <MemberAvatar name={post.author.name} src={post.author.photo} className="size-9" />
-            <strong className="truncate">{post.author.name}</strong>
-            <span className="truncate text-muted-foreground">@{post.author.username}</span>
+            <MemberAvatar
+              name={post.author.name}
+              src={post.author.photo}
+              className="row-span-2 size-9"
+            />
+            <strong className="truncate text-sm leading-tight">{post.author.name}</strong>
+            <span className="hidden truncate text-muted-foreground sm:inline">
+              @{post.author.username}
+            </span>
           </Link>
           <time
             dateTime={post.created}
             title={new Date(post.created).toLocaleString(tr ? "tr-TR" : "en")}
-            className="text-xs text-muted-foreground"
+            className="flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground"
           >
-            {post.repost ? "↻ Repost · " : ""}
-            {new Date(post.created).toLocaleDateString(tr ? "tr-TR" : "en")}
-            {post.edited && (tr ? " · düzenlendi" : " · edited")}
+            <span className="max-w-[45%] truncate sm:hidden">@{post.author.username}</span>
+            <span className="truncate">
+              {post.repost ? "↻ Repost · " : ""}
+              {new Date(post.created).toLocaleDateString(tr ? "tr-TR" : "en")}
+              {post.edited && (tr ? " · düzenlendi" : " · edited")}
+            </span>
           </time>
         </div>
         {!embedded && (plain || !mine) && (
