@@ -73,9 +73,14 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   );
 }
 
+// Supabase removes the recovery fragment when it initializes.
+const recoveryReturn =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   headers: () => ({ "Cache-Control": "private, no-store" }),
-  ssr: false,
+  ssr: ({ location }) =>
+    ["/", "/login", "/register", "/forgot-password"].includes(location.pathname),
   beforeLoad: async () => {
     const recovery =
       typeof window !== "undefined" &&
@@ -108,10 +113,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      {
-        rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap",
-      },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
@@ -129,6 +130,26 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
+        <div
+          id="cine-loading"
+          style={{
+            background: "#0e0e12",
+            color: "#fafafa",
+            fontFamily: "Georgia,serif",
+            textAlign: "center",
+            paddingTop: "42vh",
+            minHeight: "100vh",
+          }}
+        >
+          <strong style={{ fontSize: 28 }}>CineLog</strong>
+          <div style={{ margin: "16px auto", height: 3, width: 64, background: "#c61030" }} />
+          <a href="/login?retry=1" style={{ color: "#ddd", fontSize: 14 }}>
+            Giriş yap · Sign in
+          </a>
+        </div>
+        <style>
+          {"#cine-loading:has(~ :not(script,style,link,template,noscript)){display:none}"}
+        </style>
         {children}
         <Scripts />
       </body>
@@ -136,13 +157,34 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+// The hosted font stylesheet must not block first paint.
 function RootComponent() {
+  useEffect(() => {
+    document.getElementById("cine-loading")?.setAttribute("hidden", "");
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap";
+    document.head.appendChild(link);
+    return () => link.remove();
+  }, []);
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
     let alive = true;
+
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!alive) return;
+      if (
+        session &&
+        window.location.pathname === "/" &&
+        (event === "INITIAL_SESSION" || event === "PASSWORD_RECOVERY" || event === "SIGNED_IN")
+      ) {
+        window.location.replace(
+          recoveryReturn || event === "PASSWORD_RECOVERY" ? "/password" : "/feed",
+        );
+        return;
+      }
       if (
         event === "SIGNED_OUT" ||
         (event === "SIGNED_IN" && session?.user.id && active && session.user.id !== active)

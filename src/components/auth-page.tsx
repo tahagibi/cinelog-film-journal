@@ -1,5 +1,5 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +22,8 @@ import "./auth-page.css";
 type Mode = "register" | "login" | "forgot-password" | "password" | "account-email";
 export function AuthPage({ mode }: { mode: Mode }) {
   const { lang } = useLang();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const t = (tr: string, en: string) => (lang === "tr" ? tr : en);
   const { session } = useRouteContext({ from: "__root__" });
   const [shown, show] = useState(false),
@@ -191,7 +193,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
           ) : (
             <>
               <p className="mt-1 mb-6 text-sm leading-relaxed text-muted-foreground">{hint}</p>
-              <form onSubmit={submit} className="grid gap-4">
+              <form method="post" onSubmit={submit} className="grid gap-4">
                 {!password && (
                   <label>
                     {login
@@ -286,7 +288,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                     {error}
                   </p>
                 )}
-                <Button className="mt-1 h-12 rounded-xl" disabled={busy} type="submit">
+                <Button className="mt-1 h-12 rounded-xl" disabled={!ready || busy} type="submit">
                   {busy
                     ? "…"
                     : reset
