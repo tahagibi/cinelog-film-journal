@@ -11,6 +11,7 @@ import {
   MailCheck,
   UserRound,
 } from "lucide-react";
+import { Poster } from "./poster";
 import { Brand } from "./brand";
 import { LangSwitch } from "./language";
 import { Button } from "./ui/button";
@@ -45,6 +46,13 @@ export function AuthPage({ mode }: { mode: Mode }) {
         : password
           ? t("Şifre belirle", "Set password")
           : t("E-postayı değiştir", "Change email");
+  const [lead, accent] = {
+    login: [t("Tekrar", "Welcome"), t("hoş geldin.", "back.")],
+    register: [t("Hesabını", "Create your"), t("oluştur.", "account.")],
+    "forgot-password": [t("Şifreni", "Reset your"), t("sıfırla.", "password.")],
+    password: [t("Yeni şifreni", "Set your new"), t("belirle.", "password.")],
+    "account-email": [t("E-postanı", "Change your"), t("değiştir.", "email.")],
+  }[mode];
   const hint = login
     ? t("Film günlüğüne kaldığın yerden devam et.", "Pick up where you left off.")
     : register
@@ -160,34 +168,58 @@ export function AuthPage({ mode }: { mode: Mode }) {
   }
   const back = member && session ? "/settings" : reset ? "/login" : "/";
   return (
-    <main className="cine-access">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between py-6">
+    <main className="cine-access grain" data-mode={mode}>
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5 sm:py-7">
         <Link to="/">
           <Brand />
         </Link>
         <LangSwitch />
       </header>
-      <div className="mx-auto my-auto w-full max-w-[440px] pb-10 pt-4">
-        <Link
-          className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-          to={back}
-        >
-          <ArrowLeft size={16} />
-          {t("Geri", "Back")}
-        </Link>
-        <section className="relative overflow-hidden rounded-3xl border bg-card p-6 shadow-2xl sm:p-9">
-          <div className="film-edge" aria-hidden />
-          <h1 className="font-display text-[32px] font-bold tracking-tight">{title}</h1>
+      <div className="access-layout mx-auto w-full max-w-6xl px-6">
+        <div className="access-posters" aria-hidden="true">
+          <Poster
+            src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg"
+            title=""
+            priority
+            className="absolute left-0 top-[12%] w-[42%] -rotate-6"
+          />
+          <Poster
+            src="https://image.tmdb.org/t/p/w500/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg"
+            title=""
+            priority
+            className="absolute right-0 top-[12%] w-[42%] rotate-6"
+          />
+          <Poster
+            src="https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"
+            title=""
+            priority
+            className="absolute left-1/2 top-0 w-[48%] -translate-x-1/2"
+          />
+        </div>
+        <section className="access-form">
+          <Link
+            className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            to={back}
+          >
+            <ArrowLeft size={16} />
+            {t("Geri", "Back")}
+          </Link>
+          <h1 className="font-display font-semibold">
+            {lead} <em>{accent}</em>
+          </h1>
           {done ? (
             <div role="status" className="mt-5 grid gap-5">
-              <MailCheck className="text-primary" />
+              <MailCheck className="text-primary" aria-hidden="true" />
               {done}
               <Link className="underline" to={member ? "/settings" : "/login"}>
                 {member ? t("Ayarlara dön", "Back to settings") : t("Giriş yap", "Sign in")}
               </Link>
             </div>
           ) : member && !session ? (
-            <Link to="/forgot-password">
+            <Link
+              className="mt-5 block text-soft underline underline-offset-4"
+              to="/forgot-password"
+            >
               {t("Bağlantı geçersiz. Yeni bağlantı iste.", "Invalid link. Request another.")}
             </Link>
           ) : (
@@ -288,7 +320,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
                     {error}
                   </p>
                 )}
-                <Button className="mt-1 h-12 rounded-xl" disabled={!ready || busy} type="submit">
+                <Button
+                  className="mt-1 h-12 rounded-xl text-base font-semibold"
+                  disabled={!ready || busy}
+                  type="submit"
+                >
                   {busy
                     ? "…"
                     : reset
@@ -300,7 +336,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 </Button>
               </form>
               {(login || register) && (
-                <p className="mt-6 border-t pt-5 text-center text-sm text-muted-foreground">
+                <p className="mt-5 text-center text-sm text-muted-foreground">
                   {login
                     ? t("Hesabın yok mu?", "New here?")
                     : t("Zaten hesabın var mı?", "Already a member?")}{" "}
