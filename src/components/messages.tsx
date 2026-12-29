@@ -611,11 +611,12 @@ function PrivatePhoto({ room, id }: { room: string; id: string }) {
   const q = useQuery({
     queryKey: ["private-image", userId, room, id],
     queryFn: () => get({ data: { room, message: id } }),
-    staleTime: Infinity,
+    enabled: !!userId,
+    staleTime: 60000,
     gcTime: 0,
-    retry: 1,
+    retry: false,
   });
-  return q.data ? (
+  return q.isSuccess && q.data ? (
     <img src={q.data} className="max-h-48 rounded" alt={tr ? "Fotoğraf" : "Photo"} />
   ) : q.isError ? (
     <button onClick={() => void q.refetch()}>{tr ? "Yeniden yükle" : "Retry"}</button>

@@ -1,3 +1,4 @@
+import { refreshAccess } from "@/lib/access-cache";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
@@ -41,16 +42,7 @@ export function FollowButton({
         }
       }
     },
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ["activity"] }),
-        qc.invalidateQueries({ queryKey: ["follows"] }),
-        qc.invalidateQueries({ queryKey: ["reviews"] }),
-        qc.invalidateQueries({ queryKey: ["counts"] }),
-        qc.invalidateQueries({ queryKey: ["suggested"] }),
-        qc.invalidateQueries({ queryKey: ["films-of"] }),
-        qc.invalidateQueries({ queryKey: ["discovery"] }),
-      ]),
+    onSuccess: () => refreshAccess(qc, "follow"),
     onError: (e) => toast.error(t(e.message)),
   });
   if (

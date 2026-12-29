@@ -20,6 +20,8 @@ function Member() {
     queryKey: ["profile", "member", username, userId],
     queryFn: () => getProfileByUsername(username),
     enabled: !!userId,
+    gcTime: 0,
+    refetchInterval: 60000,
   });
   return (
     <Page title={t("Profile")}>

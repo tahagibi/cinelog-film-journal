@@ -1,3 +1,4 @@
+import { refreshAccess } from "@/lib/access-cache";
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -50,27 +51,9 @@ export function useChat(interval = false) {
     mutationFn: ({ action, payload }: { action: string; payload: object }) =>
       write({ data: { ...payload, action } }),
     onSuccess: (_, v) =>
-      Promise.all(
-        (v.action === "block"
-          ? [
-              "blocks",
-              "post-likers",
-              "people",
-              "suggested",
-              "mention-options",
-              "follows",
-              "counts",
-              "requests",
-              "profile",
-              "chat",
-              "reviews",
-              "text-posts",
-              "activity",
-              "post-images",
-            ]
-          : ["chat"]
-        ).map((k) => qc.invalidateQueries({ queryKey: [k] })),
-      ),
+      v.action === "block"
+        ? refreshAccess(qc, "block")
+        : qc.invalidateQueries({ queryKey: ["chat"] }),
     onError: () =>
       toast.error(
         tr

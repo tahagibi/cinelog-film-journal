@@ -264,7 +264,12 @@ export async function thread(ctx: Context, id: string, limit: number) {
   const { c } = await authorized(ctx, id);
   const ids = Object.keys(c.people);
   if (!c.group || state(c, ctx.userId) === "active")
-    ids.push(...c.messages.slice(-limit).map((m) => m.by));
+    ids.push(
+      ...c.messages
+        .filter((m) => visible(c, ctx.userId, m))
+        .slice(-limit)
+        .map((m) => m.by),
+    );
   const people = await profiles(ctx, ids, true);
   const view = project(c, ctx.userId, people, limit);
   if (view.state === "active") {

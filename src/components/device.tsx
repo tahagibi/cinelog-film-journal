@@ -1,3 +1,4 @@
+import { refreshAccess } from "@/lib/access-cache";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -64,22 +65,7 @@ export function DeviceServices({ me }: { me: string }) {
         if (payload?.kind === "chat") schedule("chat");
         if (payload?.kind === "activity")
           schedule("activity", "stream-updates", "text-posts", "reviews");
-        if (payload?.kind === "block")
-          schedule(
-            "chat",
-            "profile",
-            "reviews",
-            "text-posts",
-            "activity",
-            "blocks",
-            "post-likers",
-            "people",
-            "suggested",
-            "mention-options",
-            "follows",
-            "counts",
-            "requests",
-          );
+        if (payload?.kind === "block") void refreshAccess(qc, "block");
       })
       .subscribe();
     const follows = supabase
@@ -92,7 +78,7 @@ export function DeviceServices({ me }: { me: string }) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "follows", filter: "follower_id=eq." + me },
-        () => schedule("activity", "counts", "follows"),
+        () => void refreshAccess(qc, "follow"),
       )
       .subscribe();
     return () => {

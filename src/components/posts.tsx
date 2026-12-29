@@ -1094,13 +1094,13 @@ function Gallery({ id, thumbnail = false }: { id: string; thumbnail?: boolean })
   }, []);
   const q = useQuery({
     queryKey: ["post-images", userId, id],
-    enabled: near,
+    enabled: near && !!userId,
     queryFn: () => load({ data: { id } }),
-    retry: 1,
-    gcTime: 30000,
+    retry: false,
+    gcTime: 0,
   });
   if (thumbnail)
-    return q.data?.[0] ? (
+    return q.isSuccess && q.data?.[0] ? (
       <img
         src={q.data[0]}
         loading="lazy"

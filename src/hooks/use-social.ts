@@ -1,3 +1,4 @@
+import { refreshAccess } from "@/lib/access-cache";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { community, type Social } from "@/lib/social";
@@ -19,12 +20,14 @@ export function useSocial(poll = false) {
   const change = useMutation({
     mutationFn: ({ action, payload }: { action: string; payload: object }) =>
       community<unknown>(action, payload),
-    onSuccess: () =>
-      Promise.all(
-        ["social", "posts", "reviews", "comments"].map((k) =>
-          qc.invalidateQueries({ queryKey: [k] }),
-        ),
-      ),
+    onSuccess: (_, v) =>
+      v.action === "block"
+        ? refreshAccess(qc, "block")
+        : Promise.all(
+            ["social", "posts", "reviews", "comments"].map((k) =>
+              qc.invalidateQueries({ queryKey: [k] }),
+            ),
+          ),
     onError: () => toast.error(tr ? "İşlem tamamlanamadı." : "Action failed."),
   });
   function send(action: string, payload: object = {}, done?: (result: unknown) => void) {

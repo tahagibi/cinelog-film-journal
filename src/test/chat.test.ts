@@ -226,8 +226,12 @@ import { liveTopic } from "@/lib/live.server";
 import { fileReport } from "@/lib/reports.server";
 it("hides both inboxes during a block and recovers on unblock", async () => {
   const room = await start(true);
-  await send(a, room, "hello");
+  await mutateChat(ctx(a), { action: "message", room, body: "hello", photo: "private" });
+  const message = (await thread(ctx(b), room, 10)).messages[0]!.id;
+  expect(await photo(ctx(b), room, message)).toBe("private");
   await mutateChat(ctx(b), { action: "block", user: a, enabled: true });
+  await expect(photo(ctx(b), room, message)).rejects.toThrow();
+  await expect(photo(ctx(a), room, message)).rejects.toThrow();
   expect(await excluded(a)).toContain(b);
   expect(await excluded(b)).toContain(a);
   expect(await ownBlocks(ctx(a))).toEqual([]);
@@ -237,6 +241,7 @@ it("hides both inboxes during a block and recovers on unblock", async () => {
   expect((await inbox(ctx(a), 0)).rooms).toEqual([]);
   expect((await inbox(ctx(b), 0)).rooms).toEqual([]);
   await mutateChat(ctx(b), { action: "block", user: a, enabled: false });
+  expect(await photo(ctx(b), room, message)).toBe("private");
   expect(await excluded(a)).not.toContain(b);
   expect((await inbox(ctx(a), 0)).rooms).toHaveLength(1);
 });

@@ -52,7 +52,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const blocked = useExclusions(me).includes(id);
   const muted = prefs.muted.includes(id);
   const links = useFollowLinks();
-  const counts = useQuery({ queryKey: ["counts", id], queryFn: () => profileCounts(id) });
+  const counts = useQuery({ queryKey: ["counts", id, me], queryFn: () => profileCounts(id) });
   const restricted = profile.is_private && !mine;
   const allowed =
     !restricted ||
@@ -82,7 +82,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
         )}
       </section>
     );
-  const shared = allowed ? showcase.data : null;
+  const shared = allowed && showcase.isSuccess ? showcase.data : null;
   const cover = mine ? prefs.cover || shared?.cover : shared?.cover;
   return (
     <div className="space-y-8">

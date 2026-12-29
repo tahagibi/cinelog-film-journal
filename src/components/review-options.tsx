@@ -29,7 +29,7 @@ export function HoverMember({ review: r, children }: { review: ReviewItem; child
     enabled: open,
   });
   const counts = useQuery({
-    queryKey: ["counts", r.userId],
+    queryKey: ["counts", r.userId, userId],
     queryFn: () => profileCounts(r.userId),
     enabled: open,
   });
