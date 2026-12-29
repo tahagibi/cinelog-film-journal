@@ -23,8 +23,9 @@ export default defineConfig(({ mode }) => {
       tanstackStart({ server: { entry: "server" } }),
       react(),
       nitro({
-        preset: "cloudflare_module",
+        preset: process.env["CF_PAGES"] === "1" ? "cloudflare_pages" : "cloudflare_module",
         cloudflare: {
+          deployConfig: process.env["CF_PAGES"] !== "1",
           wrangler: {
             name: "cinelog",
             keep_vars: true,
