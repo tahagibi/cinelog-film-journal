@@ -2,180 +2,199 @@ import { useState, cloneElement, type ReactElement } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useLang } from "@/lib/i18n";
 import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "./ui/dialog";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
-
-type Mode = "login" | "register" | "forgot" | "password";
+import "./auth-controls.css";
 type Child = { children: ReactElement<{ onClick?: () => void }> };
-
-function Account({
-  initial,
-  children,
-  open = false,
-}: {
-  initial: Mode;
-  children?: ReactElement;
-  open?: boolean;
-}) {
-  const tr = useLang().lang === "tr";
-  const [mode, set] = useState(initial);
-  const [busy, wait] = useState(false);
-  const [note, say] = useState("");
-  const labels = tr
-    ? {
-        login: "Giriş yap",
-        register: "Hesap oluştur",
-        forgot: "Sıfırlama bağlantısı gönder",
-        password: "Yeni şifre belirle",
-      }
-    : {
-        login: "Sign in",
-        register: "Create account",
-        forgot: "Send reset link",
-        password: "Set new password",
-      };
-  const change = (next: Mode) => {
-    say("");
-    set(next);
-  };
+function Entry({ children, manage = false }: Child & { manage?: boolean }) {
+  const { lang, setLang } = useLang(),
+    tr = lang === "tr";
+  const [email, setEmail] = useState(""),
+    [sent, setSent] = useState(false),
+    [busy, setBusy] = useState(false),
+    [note, setNote] = useState("");
+  const google = import.meta.env["VITE_GOOGLE_AUTH"] === "true";
+  const failed = () =>
+    setNote(
+      tr ? "İşlem tamamlanamadı. Lütfen yeniden dene." : "Unable to continue. Please try again.",
+    );
   return (
-    <Dialog
-      defaultOpen={open}
-      onOpenChange={(v) => {
-        if (!v) {
-          change(initial);
-          if (open) window.location.replace("/");
-        }
+    <Dialog.Root
+      onOpenChange={() => {
+        setSent(false);
+        setEmail("");
+        setNote("");
       }}
     >
-      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
-      <DialogContent className="max-w-sm rounded-2xl bg-card">
-        <DialogTitle className="font-display text-2xl">{labels[mode]}</DialogTitle>
-        <DialogDescription>
-          {mode === "password"
-            ? tr
-              ? "En az 8 karakter kullan."
-              : "Use at least 8 characters."
-            : tr
-              ? "CineLog için e-posta adresini kullan."
-              : "Use your email address for CineLog."}
-        </DialogDescription>
-        <form
-          key={mode}
-          className="space-y-4"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (busy) return;
-            const data = new FormData(e.currentTarget);
-            const email = String(data.get("email") ?? "").trim();
-            const password = String(data.get("password") ?? "");
-            const auth = supabase.auth;
-            const home = window.location.origin + "/";
-            wait(true);
-            say("");
-            try {
-              if (mode === "forgot") {
-                const { error } = await auth.resetPasswordForEmail(email, {
-                  redirectTo: home + "?reset=1",
-                });
-                if (error) throw error;
-                say(
-                  tr
-                    ? "Hesap varsa e-postana bağlantı gelecek."
-                    : "If the account exists, check your inbox.",
-                );
-                return;
-              }
-              if (mode === "password") {
-                const { error } = await auth.updateUser({ password });
-                if (error) throw error;
-              } else {
-                const { data, error } =
-                  mode === "login"
-                    ? await auth.signInWithPassword({ email, password })
-                    : await auth.signUp({ email, password, options: { emailRedirectTo: home } });
-                if (error) throw error;
-                if (!data.session) {
-                  say(
-                    tr ? "Devam etmek için e-postanı kontrol et." : "Check your email to continue.",
-                  );
-                  return;
+      <Dialog.Trigger asChild>{children}</Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="cine-entry">
+          <Dialog.Content aria-describedby={undefined} className="cine-entry-body">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (busy) return;
+                const params = new FormData(e.currentTarget);
+                const addr = email.trim();
+                setBusy(true);
+                setNote("");
+                try {
+                  const home = window.location.origin + "/";
+                  if (manage) {
+                    const { error } = await supabase.auth.updateUser(
+                      { email: addr },
+                      { emailRedirectTo: home },
+                    );
+                    if (error) throw error;
+                    setNote(
+                      tr
+                        ? "Değişikliği onaylamak için e-postalarını kontrol et."
+                        : "Check your inboxes to confirm the change.",
+                    );
+                  } else if (sent) {
+                    const { data, error } = await supabase.auth.verifyOtp({
+                      email: addr,
+                      type: "email",
+                      token: String(params.get("code")).trim(),
+                    });
+                    if (error || !data.session) throw Error();
+                    window.location.replace("/feed");
+                  } else {
+                    const { error } = await supabase.auth.signInWithOtp({
+                      email: addr,
+                      options: { emailRedirectTo: home },
+                    });
+                    if (error) throw error;
+                    setSent(true);
+                  }
+                } catch {
+                  failed();
+                } finally {
+                  setBusy(false);
                 }
-              }
-              window.location.replace("/feed");
-            } catch {
-              say(
-                mode === "login"
-                  ? tr
-                    ? "Giriş başarısız. E-posta ve şifreni kontrol et."
-                    : "Sign-in failed. Check your credentials."
-                  : tr
-                    ? "İşlem tamamlanamadı. Lütfen yeniden dene."
-                    : "Could not complete the request. Please retry.",
-              );
-            } finally {
-              wait(false);
-            }
-          }}
-        >
-          {mode !== "password" && (
-            <label className="grid gap-2 text-sm">
-              {tr ? "E-posta" : "Email"}
-              <Input required type="email" autoComplete="email" name="email" />
-            </label>
-          )}
-          {mode !== "forgot" && (
-            <label className="grid gap-2 text-sm">
-              {tr ? "Şifre" : "Password"}
-              <Input
-                required
-                type="password"
-                minLength={mode === "login" ? 1 : 8}
-                autoComplete={mode === "login" ? "current-password" : "new-password"}
-                name="password"
-              />
-            </label>
-          )}
-          {note && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {note}
-            </p>
-          )}
-          <Button className="w-full rounded-full" disabled={busy}>
-            {busy ? "…" : labels[mode]}
-          </Button>
-          {(mode === "login" || mode === "forgot") && (
-            <Button
-              type="button"
-              disabled={busy}
-              className="w-full"
-              variant="ghost"
-              onClick={() => change(mode === "login" ? "forgot" : "login")}
+              }}
             >
-              {mode === "forgot" ? labels.login : tr ? "Şifremi unuttum" : "Forgot password?"}
-            </Button>
-          )}
-        </form>
-      </DialogContent>
-    </Dialog>
+              <Dialog.Title>
+                {manage
+                  ? tr
+                    ? "E-postayı değiştir"
+                    : "Change email"
+                  : sent
+                    ? tr
+                      ? "E-postanı kontrol et"
+                      : "Check your email"
+                    : tr
+                      ? "Başlayalım"
+                      : "Get started"}
+              </Dialog.Title>
+              {!sent && !manage && google && (
+                <>
+                  <button
+                    className="provider"
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const { error } = await supabase.auth.signInWithOAuth({
+                          provider: "google",
+                          options: { redirectTo: window.location.origin + "/" },
+                        });
+                        if (error) throw error;
+                      } catch {
+                        failed();
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <span aria-hidden="true">G</span>
+                    {tr ? "Google ile devam et" : "Continue with Google"}
+                  </button>
+                  <div className="separator">{tr ? "VEYA" : "OR"}</div>
+                </>
+              )}
+              {sent ? (
+                <>
+                  <p>
+                    {tr
+                      ? "E-postandaki bağlantıyı aç veya gelen kodu gir."
+                      : "Open the link in your email or enter the code you received."}
+                  </p>
+                  <input
+                    key="code"
+                    name="code"
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    required
+                    pattern="[0-9]{6,10}"
+                    aria-label={tr ? "Kod" : "Code"}
+                    placeholder={tr ? "Kod" : "Code"}
+                  />
+                </>
+              ) : (
+                <input
+                  key="email"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder={tr ? "E-posta" : "Email"}
+                  aria-label={tr ? "E-posta" : "Email"}
+                  required
+                  readOnly={busy}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              )}
+              <button className="next" type="submit" disabled={busy || !email.trim()}>
+                {busy ? "…" : tr ? "Devam et" : "Continue"}
+              </button>
+              {note && <p role="alert">{note}</p>}
+              {sent && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setSent(false);
+                    setNote("");
+                  }}
+                >
+                  {tr ? "E-postayı değiştir" : "Change email"}
+                </button>
+              )}
+            </form>
+            <Dialog.Close className="exit" aria-label={tr ? "Geri" : "Back"}>
+              ‹
+            </Dialog.Close>
+            <label className="locale">
+              <select
+                aria-label="Language / Dil"
+                value={lang}
+                onChange={(e) => setLang(e.target.value === "tr" ? "tr" : "en")}
+              >
+                <option value="en">English</option>
+                <option value="tr">Türkçe</option>
+              </select>
+              <ChevronDown size={12} />
+            </label>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 export function SignInControls() {
   const { t } = useLang();
-  const reset =
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("reset");
   return (
     <div className="flex flex-wrap gap-3">
-      <Account initial="register">
+      <Entry>
         <Button size="lg">{t("Create account")}</Button>
-      </Account>
-      <Account initial="login">
+      </Entry>
+      <Entry>
         <Button size="lg" variant="outline">
           {t("Sign in")}
         </Button>
-      </Account>
-      {reset && <Account initial="password" open />}
+      </Entry>
     </div>
   );
 }
@@ -189,5 +208,5 @@ export function SignOutControl({ children }: Child) {
   });
 }
 export function ManageAccountControl({ children }: Child) {
-  return <Account initial="password">{children}</Account>;
+  return <Entry manage>{children}</Entry>;
 }

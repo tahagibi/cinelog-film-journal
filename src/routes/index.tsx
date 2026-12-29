@@ -18,8 +18,7 @@ export const Route = createFileRoute("/")({
   },
   ssr: false,
   beforeLoad: ({ context }) => {
-    if (context.session && !new URLSearchParams(window.location.search).has("reset"))
-      throw redirect({ to: "/feed" });
+    if (context.session) throw redirect({ to: "/feed" });
   },
   head: () =>
     pageHead(
