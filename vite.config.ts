@@ -23,7 +23,12 @@ export default defineConfig(({ mode }) => {
       tanstackStart({ server: { entry: "server" } }),
       react(),
       nitro({
-        preset: process.env["CF_PAGES"] === "1" ? "cloudflare_pages" : "cloudflare_module",
+        preset:
+          process.env["VERCEL"] === "1"
+            ? "vercel"
+            : process.env["CF_PAGES"] === "1"
+              ? "cloudflare_pages"
+              : "cloudflare_module",
         cloudflare: {
           deployConfig: process.env["CF_PAGES"] !== "1",
           wrangler: {
