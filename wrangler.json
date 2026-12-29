@@ -2,9 +2,13 @@
   "name": "cinelog-film-journal",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2025-11-01",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "vars": {
     "SUPABASE_URL": "https://ajfkumecrflihvrxrjxd.supabase.co",
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xNWopmr777BjMd8C7RiCiQ_P7Li_oVd"
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xNWopmr777BjMd8C7RiCiQ_P7Li_oVd",
+    "VITE_SUPABASE_URL": "https://ajfkumecrflihvrxrjxd.supabase.co",
+    "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_xNWopmr777BjMd8C7RiCiQ_P7Li_oVd"
   }
 }
