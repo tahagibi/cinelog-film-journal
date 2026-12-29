@@ -16,8 +16,10 @@ export const Route = createFileRoute("/")({
       ...(typeof description === "string" ? { error_description: description } : {}),
     };
   },
+  ssr: false,
   beforeLoad: ({ context }) => {
-    if (context.session) throw redirect({ to: "/feed" });
+    if (context.session && !new URLSearchParams(window.location.search).has("reset"))
+      throw redirect({ to: "/feed" });
   },
   head: () =>
     pageHead(

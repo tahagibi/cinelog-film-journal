@@ -1,3 +1,4 @@
+import { supabase } from "@/integrations/supabase/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -10,14 +11,10 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import { AuthSessionProvider } from "@lovable.dev/lovable-auth-js";
-
 import { Toaster } from "@/components/ui/sonner";
-import { loadSession } from "@/integrations/auth/session";
-import { lovable } from "@/integrations/lovable-client";
+import { loadSession } from "@/lib/session";
 import { LangProvider } from "@/components/language";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
@@ -44,10 +41,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -81,6 +74,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   headers: () => ({ "Cache-Control": "private, no-store" }),
+  ssr: false,
   beforeLoad: async () => ({ session: await loadSession() }),
   head: () => ({
     meta: [
@@ -134,17 +128,34 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient, session } = Route.useRouteContext();
+  const { queryClient } = Route.useRouteContext();
 
+  useEffect(() => {
+    let alive = true;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!alive) return;
+      if (
+        event === "SIGNED_OUT" ||
+        (event === "SIGNED_IN" && session?.user.id && active && session.user.id !== active)
+      ) {
+        queryClient.clear();
+        window.location.replace("/");
+      }
+      active = session?.user.id;
+    });
+    let active: string | undefined;
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, [queryClient]);
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthSessionProvider client={lovable.auth} session={session}>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <LangProvider>
-          <Outlet />
-        </LangProvider>
-        <Toaster />
-      </AuthSessionProvider>
+      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+      <LangProvider>
+        <Outlet />
+      </LangProvider>
+      <Toaster />
     </QueryClientProvider>
   );
 }

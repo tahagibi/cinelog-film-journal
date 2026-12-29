@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { lovable } from "@/integrations/lovable-client";
+import { useRouteContext } from "@tanstack/react-router";
 import { ensureProfile, myFollowLinks, pendingRequests } from "@/lib/api";
 
 /** The signed-in member: their id as soon as the session is known, their profile once loaded. */
 export function useMe() {
-  const { data: session } = lovable.auth.useSession();
+  const { session } = useRouteContext({ from: "__root__" });
   const user = session?.user ?? null;
   const profile = useQuery({
     queryKey: ["profile", "me", user?.id],
