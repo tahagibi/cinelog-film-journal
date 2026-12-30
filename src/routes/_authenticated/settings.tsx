@@ -1,3 +1,4 @@
+import { ConsoleLink } from "@/components/community-tools";
 import { SyncSetting } from "@/components/device";
 import { useServerFn } from "@tanstack/react-start";
 import { accountBackup } from "@/lib/text-posts.functions";
@@ -59,6 +60,7 @@ function Settings() {
   return (
     <Page title={t("Settings")}>
       <div className="max-w-2xl space-y-6">
+        <ConsoleLink />
         <nav className="flex flex-wrap gap-1 border-b pb-4" aria-label={t("Settings")}>
           {Object.entries(groups).map(([key, title]) => (
             <Button

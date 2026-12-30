@@ -1,3 +1,4 @@
+import { ActivityPing } from "./community-tools";
 import { DeviceServices } from "./device";
 import { useChat } from "@/hooks/use-chat";
 import { Brand } from "@/components/brand";
@@ -194,6 +195,7 @@ export function AppShell() {
         </header>
 
         <main id="main" className="pb-24 lg:pb-0 lg:pl-[220px]">
+          {userId && <ActivityPing key={"active-" + userId} />}
           {userId && <DeviceServices key={userId} me={userId} />}
           {profileError ? (
             <div

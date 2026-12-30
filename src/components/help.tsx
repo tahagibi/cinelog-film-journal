@@ -1,3 +1,4 @@
+import { FeedbackBox } from "./community-tools";
 import { useLang } from "@/lib/i18n";
 import { useLibrary } from "@/hooks/use-library";
 import { Button } from "./ui/button";
@@ -24,7 +25,7 @@ export function Help() {
         ],
         [
           "Verilerim nerede?",
-          "Profilin ve izleme kayıtların hesabındadır. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Kapak ve arşiv tercihlerini diğer cihazlara taşımak için her cihazda otomatik eşitlemeyi aç. Eşitlenmeyen verileri tarayıcıyı temizlediğinde kaybedebilirsin. Metin taslakları sekme kapanana kadar saklanır.",
+          "Profilin ve izleme kayıtların hesabındadır. Site ön plandayken son etkinlik zamanın üye istatistikleri için güncellenir. Yönetici e-posta adresini, kayıt, son giriş ve son etkinlik zamanını görebilir. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Kapak ve arşiv tercihlerini diğer cihazlara taşımak için her cihazda otomatik eşitlemeyi aç. Eşitlenmeyen verileri tarayıcıyı temizlediğinde kaybedebilirsin. Metin taslakları sekme kapanana kadar saklanır.",
         ],
         [
           "Kim neyi görebilir?",
@@ -54,7 +55,7 @@ export function Help() {
         ],
         [
           "Where is my data stored?",
-          "Your profile and primary viewing records belong to your account. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Enable automatic sync on each device for your cover and library preferences. Clearing browser data can remove unsynced items. Text drafts last for this tab.",
+          "Your profile and primary viewing records belong to your account. We update your last active time while the site is visible. The admin can see your email, registration date, last sign-in and last activity. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Enable automatic sync on each device for your cover and library preferences. Clearing browser data can remove unsynced items. Text drafts last for this tab.",
         ],
         [
           "Who can see my data?",
@@ -84,27 +85,7 @@ export function Help() {
           {tr ? "Gizlenen gönderileri geri getir" : "Restore hidden posts"}
         </Button>
       )}
-      <div className="flex flex-wrap gap-4">
-        {["feedback", "bug"].map((v, i) => (
-          <a
-            key={v}
-            className="underline"
-            href={
-              "https://github.com/tahagibi/cinelog-film-journal/issues/new?title=" +
-              encodeURIComponent("[CineLog] " + v + " ")
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            {(tr ? ["Geri bildirim", "Hata bildir"] : ["Feedback", "Report a bug"])[i]} ↗
-          </a>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {tr
-          ? "GitHub kayıtları herkese açık olabilir. Özel bilgi paylaşma."
-          : "GitHub issues may be public. Omit personal information."}
-      </p>
+      <FeedbackBox />
     </section>
   );
 }

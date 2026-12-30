@@ -1,0 +1,79 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
+import { afterEach, expect, it, vi } from "vitest";
+import { Route } from "@/routes/_authenticated/admin";
+import { FeedbackBox } from "@/components/community-tools";
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/community", () => ({ community: rpc }));
+vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "qa" }) }));
+vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
+vi.mock("@/components/app-shell", () => ({
+  Page: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  createFileRoute: () => (options: unknown) => ({ options }),
+}));
+afterEach(() => {
+  cleanup();
+  rpc.mockReset();
+});
+function open() {
+  const Component = Route.options.component as React.ComponentType;
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Component />
+    </QueryClientProvider>,
+  );
+}
+it("keeps account queries out of a non-owner session", async () => {
+  rpc.mockResolvedValue(false);
+  open();
+  expect(await screen.findByText("Bu sayfaya erişimin yok.")).toBeVisible();
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+it("shows owner accounts and supports reviewing a ticket", async () => {
+  rpc.mockImplementation(async (name, args) =>
+    name === "cl_is_owner"
+      ? true
+      : name === "cl_console"
+        ? {
+            stats: { total: 1, verified: 1, online: 1 },
+            items:
+              args.section_in === "accounts"
+                ? [{ id: "1", email: "test@example.invalid", username: "qa" }]
+                : [
+                    {
+                      id: "2",
+                      category: "bug",
+                      state: "new",
+                      body: "Mobil görünüm",
+                      reporter: "qa",
+                    },
+                  ],
+          }
+        : undefined,
+  );
+  open();
+  expect(await screen.findByText("test@example.invalid")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Geri bildirimler" }));
+  await screen.findByText("Mobil görünüm");
+  fireEvent.change(screen.getByLabelText("Kayıt durumu"), { target: { value: "reviewing" } });
+  await waitFor(() =>
+    expect(rpc).toHaveBeenCalledWith("cl_set_state", { ticket: "2", next_state: "reviewing" }),
+  );
+});
+it("submits a private bug report and clears the form only after success", async () => {
+  rpc.mockResolvedValue(undefined);
+  render(<FeedbackBox />);
+  fireEvent.click(screen.getByText("Hata bildir"));
+  const msg = screen.getByLabelText("Mesajın");
+  fireEvent.change(msg, { target: { value: "Arama ekranı açılmıyor" } });
+  fireEvent.click(screen.getByText("Gönder"));
+  await screen.findByText(/Mesajın yönetime ulaştı/);
+  expect(rpc).toHaveBeenCalledWith("cl_feedback", {
+    body_in: "Arama ekranı açılmıyor",
+    category_in: "bug",
+  });
+  expect(msg).toHaveValue("");
+});

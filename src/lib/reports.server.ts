@@ -1,4 +1,5 @@
-import { ready, put, RevisionConflict } from "./chat-storage.server";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportablePost } from "./text-posts.server";
 import { reportableMessage } from "./chat.server";
 import type { ReportData } from "./device.functions";
@@ -22,18 +23,11 @@ export async function fileReport(ctx: Parameters<typeof reportablePost>[0], data
     author = result.data.user_id;
   }
   if (!author || author === ctx.userId) throw Error("Unavailable");
-  await ready(true);
-  const path =
-    "reports/" +
-    ctx.userId +
-    "/" +
-    s.kind +
-    "." +
-    s.id +
-    (s.kind === "post" && s.reply ? "." + s.reply : "");
-  try {
-    await put(path, { ...data, author, created: new Date().toISOString() });
-  } catch (e) {
-    if (!(e instanceof RevisionConflict)) throw e;
-  }
+  const { error } = await (supabaseAdmin as unknown as SupabaseClient).rpc("cl_report", {
+    sender_in: ctx.userId,
+    author_in: author,
+    subject_in: s,
+    reason_in: data.reason,
+  });
+  if (error) throw Error("Report unavailable");
 }

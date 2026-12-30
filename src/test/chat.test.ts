@@ -40,7 +40,17 @@ const { objects, storage } = vi.hoisted(() => {
 });
 vi.mock("@/integrations/supabase/client.server", async () => {
   const { accessTable } = await import("./access-fake");
-  return { supabaseAdmin: { storage, from: accessTable } };
+  return {
+    supabaseAdmin: {
+      storage,
+      from: accessTable,
+      rpc: async (name: string, args: { sender_in: string; subject_in: { id: string } }) => {
+        if (name !== "cl_report") throw Error(name);
+        objects.set("reports/" + args.sender_in + "/" + args.subject_in.id, JSON.stringify(args));
+        return { error: null };
+      },
+    },
+  };
 });
 const a = "a",
   b = "b",
