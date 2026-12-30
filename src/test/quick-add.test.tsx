@@ -1,0 +1,74 @@
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, it, expect, vi } from "vitest";
+import { QuickAdd } from "@/components/picks";
+const m = vi.hoisted(() => ({
+  save: vi.fn(),
+  read: vi.fn(),
+  history: vi.fn(),
+  success: vi.fn(),
+  toast: vi.fn(),
+  ensure: vi.fn(),
+}));
+vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "me" }) }));
+vi.mock("@/hooks/use-library", () => ({ useLibrary: vi.fn() }));
+vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => m.ensure }));
+vi.mock("@/lib/films.functions", () => ({ ensureFilm: m.ensure }));
+vi.mock("@/lib/api", () => ({
+  getUserFilm: m.read,
+  saveUserFilm: m.save,
+  watchedHistory: m.history,
+}));
+vi.mock("sonner", () => ({
+  toast: Object.assign(m.toast, { success: m.success, error: vi.fn() }),
+}));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+const film = { ref: "tmdb-12", title: "Example", posterUrl: null, year: 2025 };
+function mount() {
+  m.ensure.mockResolvedValue({ id: "film" });
+  m.history.mockResolvedValue([]);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <QuickAdd film={film} />
+    </QueryClientProvider>,
+  );
+}
+it("logs today directly and restores the previous list on undo", async () => {
+  const today = new Date().toLocaleDateString("sv");
+  m.read
+    .mockResolvedValueOnce({ on_watchlist: true, watched: false })
+    .mockResolvedValueOnce({ watched: true, watched_on: today, on_watchlist: false });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  await waitFor(() => expect(m.success).toHaveBeenCalledTimes(1));
+  expect(m.save).toHaveBeenCalledWith("me", "film", {
+    watched: true,
+    watched_on: today,
+    on_watchlist: false,
+  });
+  m.success.mock.calls[0]![1].action.onClick();
+  await waitFor(() =>
+    expect(m.save).toHaveBeenLastCalledWith("me", "film", {
+      watched: false,
+      watched_on: null,
+      on_watchlist: true,
+    }),
+  );
+});
+it("never overwrites an existing watch date or rating", async () => {
+  m.read.mockResolvedValue({ watched: true, watched_on: "2020-02-02", rating: 5 });
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Zaten arşivinde"));
+  expect(m.save).not.toHaveBeenCalled();
+});
+it("keeps the plus action separate", async () => {
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: /İzleme listesine/ }));
+  await waitFor(() => expect(m.save).toHaveBeenCalledWith("me", "film", { on_watchlist: true }));
+});

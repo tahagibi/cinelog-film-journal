@@ -1,6 +1,6 @@
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Check, Plus, LoaderCircle } from "lucide-react";
 import { recommendationWhy } from "@/lib/recommend";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { useMe } from "@/hooks/use-me";
 import { useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { ensureFilm } from "@/lib/films.functions";
-import { getUserFilm, saveUserFilm } from "@/lib/api";
+import { getUserFilm, saveUserFilm, watchedHistory } from "@/lib/api";
 import type { FilmLite } from "@/lib/types";
 import { Button } from "./ui/button";
 export function HideWatched() {
@@ -34,54 +34,163 @@ export function HideWatched() {
     </button>
   );
 }
+const quickStyle =
+  "grid size-8 shrink-0 place-items-center rounded-full border bg-background/95 text-foreground shadow-sm transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-70";
 export function QuickAdd({ film }: { film: FilmLite }) {
   const { userId } = useMe(),
     tr = useLang().lang === "tr";
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"list" | "watched" | null>(null);
   const ensure = useServerFn(ensureFilm);
   const qc = useQueryClient();
+  // All posters share the same history request as the vault and the feed.
+  const { data: watched } = useQuery({
+    queryKey: ["vault", "history", userId, userId],
+    queryFn: () => watchedHistory(userId!),
+    enabled: !!userId,
+    select: (rows) =>
+      rows.some(
+        ({ film: f }) =>
+          f.ref === film.ref ||
+          f.tmdbRef === film.ref ||
+          (!!film.tmdbRef && f.tmdbRef === film.tmdbRef),
+      ),
+  });
   const label = tr ? "İzleme listesine ekle" : "Add to watchlist";
-  async function add() {
+  const seenLabel = watched
+    ? tr
+      ? "Zaten arşivinde"
+      : "Already in your vault"
+    : tr
+      ? "İzledim"
+      : "Mark as watched";
+  async function add(action: "list" | "watched") {
     if (!userId || busy) return;
-    setBusy(true);
+    setBusy(action);
+    const archive = action === "watched";
     try {
       const id = (await ensure({ data: { ref: film.ref } })).id;
-      if ((await getUserFilm(userId, id))?.on_watchlist) {
-        toast(tr ? "Zaten izleme listende" : "Already on your watchlist");
+      const previous = await getUserFilm(userId, id);
+      const refresh = () =>
+        Promise.all(
+          (archive
+            ? ["film", "artist", "audience", "user-film", "vault", "watchlist", "stats", "recs"]
+            : ["watchlist", "user-film"]
+          ).map((k) => qc.invalidateQueries({ queryKey: [k] })),
+        );
+      if (archive ? previous?.watched : previous?.on_watchlist) {
+        toast(
+          archive
+            ? tr
+              ? "Zaten arşivinde"
+              : "Already in your vault"
+            : tr
+              ? "Zaten izleme listende"
+              : "Already on your watchlist",
+        );
+        void refresh();
         return;
       }
-      const save = async (on_watchlist: boolean) => {
-        await saveUserFilm(userId, id, { on_watchlist });
-        await Promise.all(
-          ["watchlist", "user-film"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      const today = new Date().toLocaleDateString("sv");
+      await saveUserFilm(
+        userId,
+        id,
+        archive
+          ? { watched: true, watched_on: today, on_watchlist: false }
+          : { on_watchlist: true },
+      );
+      void refresh();
+      async function undo() {
+        if (!userId) return;
+        if (archive) {
+          const latest = await getUserFilm(userId, id);
+          if (
+            !latest?.watched ||
+            latest.watched_on !== today ||
+            latest.on_watchlist ||
+            (latest.rating ?? null) !== (previous?.rating ?? null)
+          ) {
+            toast(
+              tr
+                ? "Film kaydı değiştiği için geri alınamadı."
+                : "This film has changed since you saved it.",
+            );
+            return;
+          }
+        }
+        await saveUserFilm(
+          userId,
+          id,
+          archive
+            ? {
+                watched: false,
+                watched_on: previous?.watched_on ?? null,
+                on_watchlist: previous?.on_watchlist ?? false,
+              }
+            : { on_watchlist: false },
         );
-      };
-      await save(true);
-      toast.success(tr ? "İzleme listene eklendi" : "Added to watchlist", {
-        description: film.title,
-        action: {
-          label: tr ? "Geri al" : "Undo",
-          onClick: () =>
-            void save(false).catch(() => toast.error(tr ? "Kaydedilemedi" : "Could not save")),
+        await refresh();
+      }
+      toast.success(
+        archive
+          ? tr
+            ? "Arşivine eklendi"
+            : "Added to your vault"
+          : tr
+            ? "İzleme listene eklendi"
+            : "Added to watchlist",
+        {
+          description: film.title,
+          action: {
+            label: tr ? "Geri al" : "Undo",
+            onClick: () =>
+              void undo().catch(() => toast.error(tr ? "Kaydedilemedi" : "Could not save")),
+          },
         },
-      });
+      );
     } catch {
       toast.error(tr ? "Film eklenemedi" : "Could not add film");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   return (
-    <button
-      type="button"
-      disabled={busy || !userId}
-      className="absolute right-1 top-1 z-10 grid size-8 place-items-center rounded-full border bg-background/95 text-xl hover:bg-primary hover:text-primary-foreground md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-      aria-label={label + " · " + film.title}
-      title={label}
-      onClick={() => void add()}
+    <div
+      className="absolute right-1 top-1 z-10 flex flex-col gap-1.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+      data-card-control=""
     >
-      {busy ? "…" : "+"}
-    </button>
+      <button
+        type="button"
+        disabled={!!busy || !userId}
+        className={quickStyle}
+        aria-label={label + " · " + film.title}
+        title={label}
+        onClick={() => void add("list")}
+      >
+        {busy === "list" ? <LoaderCircle className="size-4 animate-spin" /> : <Plus size={17} />}
+      </button>
+      <button
+        type="button"
+        disabled={!!busy || !userId}
+        aria-pressed={!!watched}
+        className={
+          quickStyle +
+          " aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        }
+        aria-label={seenLabel + " · " + film.title}
+        title={seenLabel}
+        onClick={() =>
+          watched ? toast(tr ? "Zaten arşivinde" : "Already in your vault") : void add("watched")
+        }
+      >
+        {busy === "watched" ? (
+          <LoaderCircle className="size-4 animate-spin" />
+        ) : watched ? (
+          <Check size={17} />
+        ) : (
+          <Eye size={17} />
+        )}
+      </button>
+    </div>
   );
 }
 export function PickOptions({ film }: { film: FilmLite & { reason?: string | null } }) {
