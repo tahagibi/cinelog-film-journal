@@ -1,8 +1,7 @@
 import { OfficialMark } from "./official";
-import { useQuery } from "@tanstack/react-query";
+import { useDirectory } from "@/hooks/use-directory";
 import { useMe } from "@/hooks/use-me";
-import { useSearchTerm } from "@/hooks/use-search-term";
-import { searchProfiles } from "@/lib/api";
+
 import { useLang } from "@/lib/i18n";
 
 export function Mentions({
@@ -16,21 +15,16 @@ export function Mentions({
 }) {
   const { userId } = useMe();
   const tr = useLang().lang === "tr";
-  const typed = body.match(/(?:^|\s)@([\p{L}\p{N}_]{1,24})$/u)?.[1] ?? "";
-  const term = useSearchTerm(typed);
-  const result = useQuery({
-    queryKey: ["mention-options", userId, term],
-    enabled: !!userId && !!term && term === typed,
-    queryFn: () => searchProfiles(term),
-  });
-  if (!term || term !== typed || !result.data?.length) return null;
+  const typed = body.match(/(?:^|\s)@([\p{L}\p{N}_]{0,24})$/u)?.[1];
+  const { results } = useDirectory(userId, typed ?? "", typed !== undefined);
+  if (typed === undefined || !results.length) return null;
   return (
     <div
       className="space-y-1 rounded-lg border bg-card p-2"
       aria-label={tr ? "Kişi etiketle" : "Mention a member"}
     >
-      {result.data.slice(0, 5).map((person) => {
-        const next = body.slice(0, -typed.length) + person.username + " ";
+      {results.slice(0, 5).map((person) => {
+        const next = body.slice(0, body.length - typed.length) + person.username + " ";
         return (
           <button
             type="button"

@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { it, expect, vi } from "vitest";
-import { Messages } from "@/components/messages";
+import { ChatImage, Messages } from "@/components/messages";
 
 const chat = vi.hoisted(() => {
   const room = {
@@ -39,6 +39,18 @@ vi.mock("@/hooks/use-social", () => ({
 }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
 vi.mock("@/lib/api", () => ({
+  connections: async () => [],
+  memberPage: async (q: string) => ({
+    next: null,
+    items: [
+      {
+        user_id: q || "friend",
+        username: q || "friend",
+        display_name: q || "Friend",
+        avatar_url: null,
+      },
+    ],
+  }),
   searchProfiles: async (q: string) => [
     { user_id: q, username: q, display_name: q, avatar_url: null },
   ],
@@ -77,15 +89,15 @@ it("opens the requested conversation and hides the composer after the first requ
     );
     await flush();
     await flush();
-    const input = el.querySelector<HTMLInputElement>('input[placeholder="Mesaj yaz"]')!;
+    const input = el.querySelector<HTMLTextAreaElement>('textarea[placeholder="Mesaj yaz"]')!;
     expect(input).toBeTruthy();
     expect(el.textContent).not.toContain("Yeni sohbet");
-    expect(el.querySelector('[aria-label="Sesli ara"]')).toBeTruthy();
-    expect(el.querySelector('[aria-label="Görüntülü ara"]')).toBeTruthy();
+    expect(el.querySelector('[aria-label="Sesli ara"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Görüntülü ara"]')).toBeNull();
     expect(el.querySelector('[aria-label="Sohbet seçenekleri"]')).toBeTruthy();
     expect(el.textContent).not.toContain("Fotoğraf");
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
         input,
         "Selam",
       );
@@ -170,6 +182,8 @@ it.each([false, true])("starts a conversation using the plus menu (group=%s)", a
     expect(el.querySelector('input[placeholder="Grup adı"]')).toBeNull();
     click("Yeni sohbet");
     click(group ? "Grup oluştur" : "Yeni mesaj");
+    await wait();
+    expect(button("@friend")).toBeTruthy();
     if (group) enter("Grup adı", " Film gecesi ");
     await choose("ali");
     if (group) {
@@ -257,5 +271,20 @@ it("offers report and asks before blocking from a pending chat", async () => {
     el.remove();
     qc.clear();
     vi.unstubAllGlobals();
+  }
+});
+
+it("enlarges a photo in a closable viewer and supports zooming", async () => {
+  const { render, screen, fireEvent, cleanup } = await import("@testing-library/react/pure");
+  try {
+    render(<ChatImage tr src="/example.jpg" />);
+    fireEvent.click(screen.getByRole("button", { name: "Fotoğrafı büyüt" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Yakınlaştır" }));
+    expect(screen.getByRole("button", { name: "Küçült" })).toBeVisible();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  } finally {
+    cleanup();
   }
 });

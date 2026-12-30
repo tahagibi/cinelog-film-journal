@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "@/components/official";
@@ -58,18 +59,19 @@ function OwnerGate() {
 }
 function Dashboard({ tr, id }: { tr: boolean; id: string }) {
   const t = (a: string, b: string) => (tr ? a : b);
-  const [section, setSection] = useState<Section>("accounts"),
-    [page, setPage] = useState(0),
-    [query, setQuery] = useState(""),
-    [term, setTerm] = useState(""),
-    [filter, setFilter] = useState("all");
+  const [section, setSection] = useEntryState<Section>("admin.section." + id, "accounts"),
+    [page, setPage] = useEntryState("admin.page." + id, 0),
+    [query, setQuery] = useEntryState("admin.query." + id, ""),
+    [term, setTerm] = useState(query.trim()),
+    [filter, setFilter] = useEntryState("admin.filter." + id, "all");
   useEffect(() => {
+    if (term === query.trim()) return;
     const handle = setTimeout(() => {
       setTerm(query.trim());
       setPage(0);
     }, 300);
     return () => clearTimeout(handle);
-  }, [query]);
+  }, [query, term, setPage]);
   function select(key: Section, f = key === "accounts" ? "all" : "open") {
     setSection(key);
     setFilter(f);

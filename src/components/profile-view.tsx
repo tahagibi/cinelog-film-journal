@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
 import { ProfileTabs } from "./profile-tabs";
@@ -13,7 +14,7 @@ import { coverRatio } from "@/lib/cover-crop";
 import { Reposts } from "@/components/reposts";
 import { viewings } from "@/lib/journal";
 import { Connections } from "./connections";
-import { useState } from "react";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useLibrary } from "@/hooks/use-library";
 import { Shelf, More, LibraryGrid } from "./journal";
@@ -221,8 +222,8 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
             />
           ) : mine ? (
             <>
-              <Connections me={me} kind="followers" total={counts.data?.followers} />
-              <Connections me={me} kind="following" total={counts.data?.following} />
+              <Connections me={id} kind="followers" total={counts.data?.followers} />
+              <Connections me={id} kind="following" total={counts.data?.following} />
             </>
           ) : (
             <>
@@ -439,7 +440,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
   const mine = id === me;
   const { prefs } = useLibrary();
 
-  const [tab, setTab] = useState("posts");
+  const [tab, setTab] = useEntryState("profile-view.tab." + id, "posts");
   const access = useServerFn(likesAccess);
   const qc = useQueryClient();
   const accessKey = ["profile", "likes-access", me, id];
@@ -492,7 +493,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
     queryKey: ["vault", "history", me, id],
     queryFn: () => watchedHistory(id),
   });
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useEntryState("profile-view.year", new Date().getFullYear());
   const records = mine ? viewings(history.data ?? [], prefs.rewatches) : (history.data ?? []);
   const summary = wrapped(records, year);
   const previous = wrapped(records, year - 1);

@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
@@ -5,13 +6,13 @@ import { HideWatched, QuickAdd, PickOptions, RefreshPicks } from "@/components/p
 import { useLibrary } from "@/hooks/use-library";
 import { Shelf } from "@/components/journal";
 import { rotatePicks } from "@/lib/journal";
-import { useEffect } from "react";
+
 import { SearchBox } from "@/components/search";
 import { More } from "@/components/journal";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+
 import { Page } from "@/components/app-shell";
 import { People } from "@/components/people";
 import { Poster } from "@/components/poster";
@@ -49,16 +50,16 @@ function Discover() {
   const { prefs } = useLibrary();
   const seen = useSeen();
   const { genre: seed, q: term } = Route.useSearch();
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useEntryState("discover.offset", 0);
   const q = "";
-  const [sort, setSort] = useState("default");
-  const [surprise, setSurprise] = useState("");
+  const [sort, setSort] = useEntryState("discover.sort", "default");
+  const [surprise, setSurprise] = useEntryState("discover.surprise", "");
   const tr = lang === "tr";
-  const [category, setCategory] = useState<Category>("Trending");
-  const [genre, setGenre] = useState(seed ?? "");
-  useEffect(() => setGenre(seed ?? ""), [seed]);
-  const [year, setYear] = useState("");
-  const [minimum, setMinimum] = useState(0);
+  const [category, setCategory] = useEntryState<Category>("discover.category", "Trending");
+  const [genre, setGenre] = useEntryState("discover.genre", seed ?? "");
+
+  const [year, setYear] = useEntryState("discover.year", "");
+  const [minimum, setMinimum] = useEntryState("discover.minimum", 0);
   const searchFn = useServerFn(searchFilms);
   const recsFn = useServerFn(getRecommendations);
   const selectedGenre = Object.values(TMDB_GENRES).includes(genre) ? genre : "";

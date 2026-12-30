@@ -162,21 +162,47 @@
 }
 
 @keyframes card-like {
-  0% { opacity: 0; transform: scale(.35); }
-  38% { opacity: 1; transform: scale(1.2); }
-  70% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.35); }
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
 }
 @keyframes card-unlike {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(.2); }
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.2);
+  }
 }
-.card-like { animation: card-like 400ms ease-out both; }
-.card-unlike { animation: card-unlike 400ms ease-in both; }
+.card-like {
+  animation: card-like 400ms ease-out both;
+}
+.card-unlike {
+  animation: card-unlike 400ms ease-in both;
+}
 
 @keyframes page-appear {
-  from { opacity: .75; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.less-motion) main#main > div:first-child {
@@ -184,6 +210,28 @@
   }
 }
 @media (max-width: 480px) {
-  main#main { overflow-wrap: anywhere; }
-  main#main :is(input, select, textarea) { font-size: 1rem; max-width: 100%; }
+  main#main {
+    overflow-wrap: anywhere;
+  }
+  main#main :is(input, select, textarea) {
+    font-size: 1rem;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 1023px) {
+  body:has([data-chat-open]) {
+    overflow: hidden;
+  }
+  body:has([data-chat-open]) header:has(+ main#main),
+  body:has([data-chat-open]) main#main + nav {
+    display: none;
+  }
+  [data-chat-open] {
+    top: 0;
+    height: 100dvh;
+    z-index: 40;
+    background: var(--background);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
 }

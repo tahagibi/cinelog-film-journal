@@ -580,3 +580,25 @@ it("allows only the poll author to edit and delete and keeps votes on retained f
   await mutateChat(ctx(b), del);
   expect(await thread(ctx(a), room, 30)).toMatchObject({ messages: [], poll: null });
 });
+
+it("only the active group admin may delete the group, including outstanding invites", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await accept(b, room);
+  await send(a, room, "Hello");
+  const deletion = { action: "deleteGroup", room } as const;
+  for (const u of [b, c]) await expect(mutateChat(ctx(u), deletion)).rejects.toThrow();
+  await mutateChat(ctx(a), deletion);
+  for (const u of [a, b, c]) {
+    await expect(thread(ctx(u), room, 30)).rejects.toThrow();
+    expect((await inbox(ctx(u), 0)).rooms.some((r) => r.id === room)).toBe(false);
+  }
+  await expect(accept(c, room)).rejects.toThrow();
+  await expect(send(b, room, "late")).rejects.toThrow();
+  const direct = await start(true);
+  await expect(mutateChat(ctx(a), { ...deletion, room: direct })).rejects.toThrow();
+});

@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Bulletins } from "@/components/bulletins";
@@ -5,7 +6,7 @@ import { FilmName } from "@/components/film-name";
 import type { Entry } from "@/lib/timeline";
 import { useTimeline } from "@/hooks/use-timeline";
 import { Timeline } from "@/components/timeline";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Goal } from "@/components/diary";
 import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
 import { rotatePicks } from "@/lib/journal";
@@ -95,7 +96,7 @@ function Stream() {
     userId ?? "",
   ];
   const { prefs } = useLibrary();
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useEntryState("feed.offset", 0);
   const picks = rotatePicks(recs.data?.items ?? [], prefs.dismissed, offset, 6);
   const history = useQuery({
     queryKey: ["vault", "history", userId, userId],
@@ -158,8 +159,8 @@ function Stream() {
   const hasUpdates = fresh.data?.some(
     (date, i) => date && Date.parse(date) > Date.parse(current[i] ?? "1970-01-01"),
   );
-  const [rank, setRank] = useState("personal"),
-    [followingRank, setFollowingRank] = useState("latest");
+  const [rank, setRank] = useEntryState("feed.rank", "personal"),
+    [followingRank, setFollowingRank] = useEntryState("feed.followingRank", "latest");
   const order = explore ? rank : followingRank;
   const touch = useRef<number | null>(null);
   const fetching = sources.some((q) => q.isFetching);

@@ -578,6 +578,29 @@ async function updateChat(ctx: Context, a: ChatAction) {
   const { c, commit } = await authorized(ctx, a.room);
   const p = c.people[me]!,
     status = state(c, me);
+  if (a.action === "deleteGroup") {
+    requireAccess(c.group && c.admin === me && status === "active");
+    const members = Object.keys(c.people);
+    const paths = [
+      ...members.map((uid) => index(uid, c.id)),
+      ...c.messages.filter((m) => m.photo).map((m) => asset(c.id, m.id)),
+    ];
+    // Commit a tombstone first so stale writers and pending invitations cannot reopen it.
+    await commit({
+      ...c,
+      declined: true,
+      people: {},
+      messages: [],
+      votes: {},
+      poll: null,
+      films: [],
+      name: "",
+    });
+    for (let start = 0; start < paths.length; start += 12)
+      await Promise.allSettled(paths.slice(start, start + 12).map((path) => remove(path)));
+    await wake(members, "chat");
+    return c.id;
+  }
   let upload = "",
     erase = "";
   if (a.action === "answerRoom") {

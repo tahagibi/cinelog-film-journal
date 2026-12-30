@@ -91,6 +91,22 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     });
   };
   try {
+    await render({ ...post, id: "outer_hidden", spoiler: true });
+    expect(el.textContent).toContain("Source text");
+    expect(el.textContent).not.toContain("My text");
+    client.setQueryData(["text-posts", "me", "quote", "secret_1"], {
+      ...original,
+      id: "secret_1",
+      spoiler: true,
+    });
+    await render({ ...post, id: "outer_visible", quote: "secret_1" });
+    expect(el.textContent).toContain("My text");
+    expect(el.textContent).not.toContain("Source text");
+    const inlineReveal = Array.from(el.querySelectorAll("button")).find(
+      (b) => b.textContent === "Spoilerı göster",
+    )!;
+    await act(async () => inlineReveal.click());
+    expect(el.textContent).toContain("Source text");
     const { OFFICIAL } = await import("@/lib/official");
     await render(
       {

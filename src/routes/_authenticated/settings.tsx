@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ConsoleLink } from "@/components/community-tools";
 import { SyncSetting } from "@/components/device";
 import { useServerFn } from "@tanstack/react-start";
@@ -34,7 +35,7 @@ function Settings() {
   const { profile, profileError } = useMe();
   const { t, lang } = useLang();
   const tr = lang === "tr";
-  const [section, setSection] = useState("profile");
+  const [section, setSection] = useEntryState("settings.section", "profile");
   const groups: Record<string, string> = tr
     ? {
         profile: "Profil",

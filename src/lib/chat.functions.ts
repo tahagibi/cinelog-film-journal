@@ -50,6 +50,7 @@ const operation = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("removeMember"), room, user: uuid }),
   z.object({ action: z.literal("leave"), room }),
+  z.object({ action: z.literal("deleteGroup"), room }),
   z.object({
     action: z.literal("preference"),
     key: z.enum(["requests", "invites"]),
@@ -131,9 +132,8 @@ export type CallSignal = z.infer<typeof call>;
 export const signalChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => call.parse(d))
-  .handler(async ({ context, data }) => {
-    const { relayCall } = await import("./chat.server");
-    await relayCall(context, data);
+  .handler(async () => {
+    throw Error("Calling is disabled");
   });
 
 const status = z.object({

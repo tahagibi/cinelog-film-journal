@@ -1,3 +1,4 @@
+import { ImageSource } from "./image-source";
 import { MemberAvatar } from "./member-avatar";
 import { centered, coverRatio, coverFrame, avatarFrame, pictureCrop } from "@/lib/cover-crop";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
@@ -256,38 +257,33 @@ export function PictureInput({
           className="w-full rounded-lg object-cover"
         />
       )}
-      <label className="block space-y-2">
-        <span>{title}</span>
-        <input
-          type="file"
-          disabled={busy}
-          className="block w-full min-w-0 text-xs file:mr-2 file:rounded-md file:bg-muted file:p-2 file:text-foreground"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file) return;
-            setBusy(true);
-            try {
-              if (
-                !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-                file.size > 8 * 1024 * 1024
-              )
-                throw Error();
-              const bitmap = await createImageBitmap(file);
-              setEditor({ source: bitmap, blob: file, initial: centered });
-            } catch {
-              toast.error(
-                tr
-                  ? "En fazla 8 MB boyutunda JPG, PNG veya WebP seç."
-                  : "Choose a JPG, PNG or WebP up to 8 MB.",
-              );
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      </label>
+      <ImageSource
+        disabled={busy}
+        label={title}
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          try {
+            if (
+              !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+              file.size > 8 * 1024 * 1024
+            )
+              throw Error();
+            const bitmap = await createImageBitmap(file);
+            setEditor({ source: bitmap, blob: file, initial: centered });
+          } catch {
+            toast.error(
+              tr
+                ? "En fazla 8 MB boyutunda JPG, PNG veya WebP seç."
+                : "Choose a JPG, PNG or WebP up to 8 MB.",
+            );
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
       {value && (
         <div className="flex flex-wrap gap-2">
           <Button disabled={busy} type="button" size="sm" variant="outline" onClick={editExisting}>

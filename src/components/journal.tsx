@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { FilmName } from "@/components/film-name";
@@ -117,12 +118,12 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
     sort: string;
     score: number;
   }>(viewKey);
-  const [page, setPage] = useState(prior?.page ?? 1),
-    [term, setTerm] = useState(prior?.term ?? ""),
-    [genre, setGenre] = useState(prior?.genre ?? ""),
-    [year, setYear] = useState(prior?.year ?? ""),
-    [sort, setSort] = useState(prior?.sort ?? "recent"),
-    [score, setScore] = useState(prior?.score ?? 0),
+  const [page, setPage] = useEntryState("journal.page", prior?.page ?? 1),
+    [term, setTerm] = useEntryState("journal.term", prior?.term ?? ""),
+    [genre, setGenre] = useEntryState("journal.genre", prior?.genre ?? ""),
+    [year, setYear] = useEntryState("journal.year", prior?.year ?? ""),
+    [sort, setSort] = useEntryState("journal.sort", prior?.sort ?? "recent"),
+    [score, setScore] = useEntryState("journal.score", prior?.score ?? 0),
     [pending, setPending] = useState(false);
   useEffect(() => {
     qc.setQueryData(["library-state", userId, user, watchlist], {
@@ -186,7 +187,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
   useEffect(() => {
     if (q.data && page > 1 && (page - 1) * size >= count)
       setPage(Math.max(1, Math.ceil(count / size)));
-  }, [count, page, q.data]);
+  }, [count, page, q.data, setPage]);
   const pager = (
     <Pager
       page={page}

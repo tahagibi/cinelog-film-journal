@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { FilmName } from "@/components/film-name";
 import { ListVisibility } from "./showcase";
 import { closeMatch } from "@/lib/journal";
@@ -226,7 +227,7 @@ export function Collections() {
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState("");
   const [sorting, setSorting] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useEntryState("collections.search", "");
   const lists = prefs.lists.filter(
     (l) =>
       !search.trim() ||

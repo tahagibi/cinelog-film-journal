@@ -1,5 +1,8 @@
+import { useEntryState } from "@/hooks/use-entry-state";
+import { useMe } from "@/hooks/use-me";
+import { useExclusions } from "@/hooks/use-exclusions";
 import { OfficialMark } from "./official";
-import { useState } from "react";
+
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { connections } from "@/lib/api";
@@ -19,12 +22,14 @@ export function Connections({
   kind: "followers" | "following";
   total: number | undefined;
 }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
+  const { userId } = useMe();
+  const blocked = useExclusions(userId);
+  const [open, setOpen] = useEntryState("connections.open." + me + kind, false);
+  const [q, setQ] = useEntryState("connections.q." + me + kind, "");
   const { lang, t } = useLang();
   const tr = lang === "tr";
   const list = useInfiniteQuery({
-    queryKey: ["follows", "connections", me, kind, q],
+    queryKey: ["follows", "connections", userId, me, kind, q],
     enabled: open,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => connections(me, kind, pageParam, q),
@@ -41,7 +46,10 @@ export function Connections({
       <DialogTrigger className="-mx-1.5 -my-1 cursor-pointer rounded-md px-1.5 py-1 underline-offset-4 transition-colors hover:bg-accent hover:underline focus-visible:ring-2 focus-visible:ring-ring">
         <strong>{total ?? "–"}</strong> {t(kind)}
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent
+        className="w-[calc(100%-1.5rem)] grid-cols-1 rounded-2xl bg-card"
+        aria-describedby={undefined}
+      >
         <DialogTitle className="capitalize">{t(kind)}</DialogTitle>
         <Input
           type="search"
@@ -51,7 +59,11 @@ export function Connections({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <div key={q} className="max-h-[55dvh] overflow-y-auto divide-y">
+        <div
+          data-resume={"connections-" + kind}
+          key={q}
+          className="max-h-[55dvh] overflow-y-auto divide-y"
+        >
           {list.isPending ? (
             t("Loading")
           ) : list.isError ? (
@@ -66,10 +78,10 @@ export function Connections({
           ) : (
             list.data.pages
               .flatMap((p) => p.slice(0, 30))
+              .filter((person) => !blocked.includes(person.user_id))
               .map((person) => (
                 <div key={person.user_id} className="flex items-center gap-3 py-3">
                   <Link
-                    onClick={() => setOpen(false)}
                     className="flex min-w-0 flex-1 items-center gap-3"
                     to="/u/$username"
                     params={{ username: person.username }}
@@ -82,7 +94,9 @@ export function Connections({
                       <p className="truncate text-sm text-muted-foreground">@{person.username}</p>
                     </div>
                   </Link>
-                  <FollowButton targetId={person.user_id} name={person.display_name} />
+                  {userId !== person.user_id && (
+                    <FollowButton targetId={person.user_id} name={person.display_name} />
+                  )}
                 </div>
               ))
           )}

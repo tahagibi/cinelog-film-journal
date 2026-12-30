@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
@@ -35,9 +36,9 @@ export function SearchButton({
   onToggle?: (open: boolean) => void;
 }) {
   const tr = useLang().lang === "tr";
-  const [open, setOpen] = useState(false);
-  const href = useRouterState({ select: (s) => s.location.href });
-  useEffect(() => setOpen(false), [href]);
+  const [open, setOpen] = useEntryState("search.open." + compact, false);
+  useRouterState({ select: (s) => s.location.state.__TSR_key });
+
   useEffect(() => onToggle?.(open), [open, onToggle]);
   const title = tr ? "CineLog’da ara" : "Search CineLog";
   return (
@@ -62,6 +63,7 @@ export function SearchButton({
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
+        data-resume="search"
         overlayClassName={compact ? "top-14" : ""}
         className={
           compact
@@ -70,7 +72,7 @@ export function SearchButton({
         }
       >
         <DialogTitle>{title}</DialogTitle>
-        <SearchBox close={() => setOpen(false)} />
+        <SearchBox />
       </DialogContent>
     </Dialog>
   );
@@ -78,9 +80,12 @@ export function SearchButton({
 export function SearchBox({ close, initial = "" }: { close?: () => void; initial?: string }) {
   const { userId } = useMe();
   const { prefs, update } = useLibrary();
-  const [value, setValue] = useState(initial);
+  const [value, setValue] = useEntryState("search.value", initial);
   const q = useSearchTerm(value);
-  const [tab, setTab] = useState(initial.startsWith("#") ? 4 : initial.startsWith("@") ? 2 : 0);
+  const [tab, setTab] = useEntryState(
+    "search.tab",
+    initial.startsWith("#") ? 4 : initial.startsWith("@") ? 2 : 0,
+  );
   const { lang, t } = useLang();
   const tr = lang === "tr";
   const labels = tr
@@ -96,8 +101,8 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       ]
     : ["All", "Films", "People", "Posts", "Tags", "Lists", "Actors", "Directors"];
   const active = !value.trim() && !tab ? 1 : tab;
-  const [genre, setGenre] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [genre, setGenre] = useEntryState("search.genre", "");
+  const [expanded, setExpanded] = useEntryState("search.expanded", false);
   function choose(index: number) {
     if (index !== active) setGenre("");
     setTab(index);
@@ -319,8 +324,8 @@ function Results({
     getNextPageParam: (p, all) => (p.more ? all.length : undefined),
     enabled: !tab || tab === 3 || tab === 4,
   });
-  const [year, setYear] = useState(""),
-    [score, setScore] = useState(0);
+  const [year, setYear] = useEntryState("search.year." + tab + term, ""),
+    [score, setScore] = useEntryState("search.score." + tab + term, 0);
   const seen = useSeen();
   const hits = filterFilms(
     [...new Map(films.data?.pages.flatMap((p) => p.results).map((f) => [f.ref, f])).values()],

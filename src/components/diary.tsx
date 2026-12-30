@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { displayDate } from "@/lib/display-date";
 import { DatePicker } from "@/components/date-picker";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -249,8 +250,8 @@ export function Calendar({ rows }: { rows: VaultEntry[] }) {
   const locale = tr ? "tr-TR" : "en-US";
   const today = new Date().toLocaleDateString("sv");
   const current = today.slice(0, 7);
-  const [month, setMonth] = useState(current);
-  const [day, setDay] = useState("");
+  const [month, setMonth] = useEntryState("diary.month", current);
+  const [day, setDay] = useEntryState("diary.day", "");
   const [open, setOpen] = useState(false);
   const year = Number(month.slice(0, 4)),
     index = Number(month.slice(5)) - 1;

@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { displayDate } from "@/lib/display-date";
 import { ManageItem, OfficialMark } from "@/components/official";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
@@ -93,8 +94,8 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
   const tr = lang === "tr";
   const [spoiler, setSpoiler] = useState(false),
     [open, setOpen] = useState<string[]>([]),
-    [collapsed, setCollapsed] = useState<string[]>([]),
-    [latest, setLatest] = useState(false);
+    [collapsed, setCollapsed] = useEntryState<string[]>("review.collapsed." + id, []),
+    [latest, setLatest] = useEntryState("review.latest." + id, false);
   const parents = new Set(rows.map((r) => r.parent));
   const spoilerLabel = "[Spoiler]\n";
   const prefix = (target ? replyLink(target.id) : "") + (spoiler ? spoilerLabel : "");
@@ -238,7 +239,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
       ) : !rows.length ? (
         <EmptyState title={t("No comments yet")} />
       ) : (
-        <ol className="divide-y divide-border">
+        <ol className="space-y-3">
           {visibleThreads(rows, collapsed, latest).map((c) => (
             <li
               key={c.id}
@@ -246,8 +247,8 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
               style={{ marginInlineStart: Math.min(c.depth, 3) * 16 }}
               className={
                 c.depth
-                  ? "py-4 border-l-2 border-primary/40 pl-3 scroll-mt-24"
-                  : "py-4 scroll-mt-24"
+                  ? "rounded-2xl border-l-2 border-primary/40 bg-muted p-3 scroll-mt-24"
+                  : "rounded-2xl border border-border bg-muted p-3 scroll-mt-24"
               }
             >
               {c.parent && (

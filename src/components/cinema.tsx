@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
@@ -29,8 +30,8 @@ export function Artist({
   photo: string | null;
   role: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [sort, setSort] = useState("popular");
+  const [open, setOpen] = useEntryState("artist.open." + id + role, false);
+  const [sort, setSort] = useEntryState("artist.sort." + id + role, "popular");
   const { lang, t } = useLang();
   const tr = lang === "tr";
   const { userId } = useMe();
@@ -61,6 +62,7 @@ export function Artist({
       </DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
+        data-resume={"artist-" + id}
         className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
       >
         <DialogTitle className="font-display text-2xl">{name}</DialogTitle>
@@ -107,7 +109,7 @@ export function Artist({
                   key={f.ref}
                   to="/film/$ref"
                   params={{ ref: f.ref }}
-                  onClick={() => setOpen(false)}
+
                   className="min-w-0 text-xs"
                 >
                   <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />

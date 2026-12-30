@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
 import { BroadcastInbox } from "./broadcasts";
@@ -64,11 +65,11 @@ export function Notifications() {
     loading,
     result,
   } = useActivity(local && state.isError);
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useEntryState("inbox.kind", "");
   const [openPost, setOpenPost] = useState("");
-  const [date, setDate] = useState("");
-  const [unread, setUnread] = useState(false);
-  const [limit, setLimit] = useState(30);
+  const [date, setDate] = useEntryState("inbox.date", "");
+  const [unread, setUnread] = useEntryState("inbox.unread", false);
+  const [limit, setLimit] = useEntryState("inbox.limit", 30);
   const items = state.data?.notifications ?? activity;
   const matches = (posted: string, isUnread: boolean) =>
     (!kind || kind === "cinelog") &&

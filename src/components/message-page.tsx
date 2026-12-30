@@ -25,7 +25,7 @@ export function MessagePage({ room }: { room: string }) {
     resize();
     viewport.addEventListener("resize", resize);
     return () => viewport.removeEventListener("resize", resize);
-  }, []);
+  }, [room]);
   useEffect(() => {
     // A profile or shared link can enter a room without an inbox history entry.
     if (!room || router.state.location.state.cineLogInbox || preparing.current) return;
@@ -63,6 +63,7 @@ export function MessagePage({ room }: { room: string }) {
   return (
     <div
       ref={pane}
+      data-chat-open={room ? "" : undefined}
       className="fixed inset-x-0 top-14 h-[calc(100svh-7.5rem-env(safe-area-inset-bottom))] overflow-hidden px-2 py-2 sm:p-4 lg:top-0 lg:left-[220px] lg:h-svh lg:p-6"
     >
       <Messages initial={room} onRoomChange={change} />

@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { DatePicker } from "@/components/date-picker";
 import { getShowcase } from "@/lib/text-posts.functions";
 import { FilmName } from "@/components/film-name";
@@ -44,11 +45,11 @@ function FilmPage({ filmRef }: { filmRef: string }) {
   const tr = lang === "tr";
   const extraFn = useServerFn(getExtras);
   const { prefs, update } = useLibrary();
-  const [circle, setCircle] = useState(false);
+  const [circle, setCircle] = useEntryState("film.$ref.circle", false);
   const links = useFollowLinks();
   const friends =
     links.data?.filter((l) => l.status === "accepted").map((l) => l.following_id) ?? [];
-  const [popular, setPopular] = useState(false);
+  const [popular, setPopular] = useEntryState("film.$ref.popular", false);
   const extra = useQuery({
     queryKey: ["extras", filmRef, lang],
     queryFn: () => extraFn({ data: { ref: filmRef, language: tr ? "tr-TR" : "en-US" } }),

@@ -1,3 +1,5 @@
+import { Textarea } from "./ui/textarea";
+import { useEntryState } from "@/hooks/use-entry-state";
 import { Countdown, FilmVote, DeletePoll, EditPoll, PollPosters } from "./poll-tools";
 import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -25,8 +27,6 @@ import {
   Flag,
   Pin,
   PinOff,
-  PhoneOff,
-  Phone,
   Eye,
   EyeOff,
   Shield,
@@ -34,7 +34,7 @@ import {
   LogOut,
   Trash2,
 } from "lucide-react";
-import { CallControls } from "./call-controls";
+
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -45,7 +45,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Search, Send, Inbox, BellOff, Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
 import { MemberAvatar } from "./member-avatar";
-import { useExclusions } from "@/hooks/use-exclusions";
+
 import { Report } from "@/components/report";
 import { closeMatch } from "@/lib/journal";
 import { EmojiPicker } from "./emoji-picker";
@@ -56,8 +56,7 @@ import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useChat } from "@/hooks/use-chat";
-import { useSearchTerm } from "@/hooks/use-search-term";
-import { searchProfiles } from "@/lib/api";
+import { useDirectory } from "@/hooks/use-directory";
 import { votingOpen, pollRules, type Mode, type Room } from "@/lib/social";
 import type { FilmLite } from "@/lib/types";
 import { FilmPicker, Photo } from "./posts";
@@ -231,8 +230,20 @@ export function Messages({
   const [localRoom, choose] = useState(initial);
   const selected = onRoomChange ? initial : localRoom;
   const setSelected = onRoomChange ?? choose;
-  const [filter, setFilter] = useState(""),
-    [scope, setScope] = useState<"all" | "unread" | "requests">("all");
+  const [filter, setFilter] = useEntryState("messages.filter", ""),
+    [scope, setScope] = useEntryState<"all" | "unread" | "requests">("inbox.scope", "all");
+  const opened = useRef("");
+  useEffect(() => {
+    if (!selected) {
+      opened.current = "";
+      return;
+    }
+    if (state.data?.rooms.some((r) => r.id === selected)) opened.current = selected;
+    else if (opened.current === selected && state.data && !state.isFetching) {
+      opened.current = "";
+      setSelected("");
+    }
+  }, [state.data, state.isFetching, selected, setSelected]);
   if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
   if (!state.data) return <p>…</p>;
   const rooms = state.data.rooms;
@@ -268,7 +279,10 @@ export function Messages({
             />
           </div>
         )}
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+        <div
+          data-resume="inbox"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+        >
           {!!rooms.length && (
             <>
               <div className="relative">
@@ -391,6 +405,69 @@ export function Messages({
   );
 }
 
+function Invites({ r }: { r: Room }) {
+  const { tr, userId, send, busy } = useChat();
+  const [value, set] = useState("");
+  const { people, results, ready } = useDirectory(userId, value, true);
+  const choices = results.filter((person) => !r.members.some((m) => m.id === person.user_id));
+  return (
+    <div className="mb-4 space-y-2 border-b pb-3">
+      <Input
+        type="search"
+        maxLength={60}
+        placeholder={tr ? "Ad veya kullanıcı adı ara" : "Search by name or username"}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      />
+      <div className="max-h-[32dvh] space-y-1 overflow-y-auto overscroll-contain">
+        {!ready || people.isPending ? (
+          "…"
+        ) : people.isError ? (
+          <Button variant="ghost" onClick={() => void people.refetch()}>
+            {tr ? "Tekrar dene" : "Retry"}
+          </Button>
+        ) : choices.length === 0 && !people.hasNextPage ? (
+          <p className="text-sm text-muted-foreground">
+            {tr ? "Davet edilecek kişi bulunamadı." : "No matches."}
+          </p>
+        ) : (
+          choices.map((person) => (
+            <button
+              key={person.user_id}
+              type="button"
+              disabled={busy || r.members.length >= 10}
+              onClick={() =>
+                send("invite", { room: r.id, username: person.username }, () => set(""))
+              }
+              className="flex w-full items-center gap-2 rounded-xl p-2 text-left hover:bg-muted disabled:opacity-50"
+            >
+              <MemberAvatar name={person.display_name} src={person.avatar_url} />
+              <span className="min-w-0 flex-1">
+                <strong className="block truncate text-sm">{person.display_name}</strong>
+                <span className="block truncate text-xs text-muted-foreground">
+                  @{person.username}
+                </span>
+              </span>
+              <span className="rounded-full bg-primary px-3 py-1 text-xs text-primary-foreground">
+                {tr ? "Davet et" : "Invite"}
+              </span>
+            </button>
+          ))
+        )}
+        {people.hasNextPage && (
+          <Button
+            variant="ghost"
+            disabled={people.isFetching}
+            onClick={() => void people.fetchNextPage()}
+          >
+            {tr ? "Daha fazla göster" : "Load more"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NewChat({
   chat,
   onCreated,
@@ -405,17 +482,11 @@ function NewChat({
   const ids = Object.keys(members);
   const [name, setName] = useState(""),
     [value, setValue] = useState("");
-  const blocked = useExclusions(userId);
-  const term = useSearchTerm(value);
-  const searching = !!value.trim() && term === value.trim();
-  const people = useQuery({
-    queryKey: ["people", term, userId],
-    queryFn: () => searchProfiles(term),
-    enabled: searching,
-    retry: 1,
-  });
-  const results =
-    people.data?.filter((p) => p.user_id !== userId && !blocked.includes(p.user_id)) ?? [];
+  const {
+    people,
+    results,
+    ready: searching,
+  } = useDirectory(userId, value, group || step === "direct");
   const start = tr ? "Yeni sohbet" : "New chat",
     direct = tr ? "Yeni mesaj" : "New message",
     create = tr ? "Grup oluştur" : "Create group";
@@ -517,7 +588,7 @@ function NewChat({
               aria-label={search}
               onChange={(e) => setValue(e.target.value)}
             />
-            {value.trim() && (
+            {(group || step === "direct") && (
               <div className="max-h-[32dvh] overflow-y-auto space-y-1" aria-live="polite">
                 {!searching || people.isPending ? (
                   <p>{tr ? "Aranıyor…" : "Searching…"}</p>
@@ -555,6 +626,15 @@ function NewChat({
                       {members[p.user_id] && <Check className="ml-auto" />}
                     </Button>
                   ))
+                )}
+                {people.hasNextPage && (
+                  <Button
+                    variant="ghost"
+                    disabled={people.isFetching}
+                    onClick={() => void people.fetchNextPage()}
+                  >
+                    {tr ? "Daha fazla göster" : "Load more"}
+                  </Button>
                 )}
               </div>
             )}
@@ -627,6 +707,41 @@ function LiveRoom({ id, back }: { id: string; back: () => void }) {
     </Conversation>
   );
 }
+export function ChatImage({ src, tr }: { src: string; tr: boolean }) {
+  const [zoom, setZoom] = useState(false);
+  const title = tr ? "Fotoğraf" : "Photo";
+  return (
+    <Dialog onOpenChange={() => setZoom(false)}>
+      <DialogTrigger asChild>
+        <button
+          type="button"
+          className="block max-w-full cursor-zoom-in overflow-hidden rounded-xl"
+          aria-label={tr ? "Fotoğrafı büyüt" : "Enlarge photo"}
+        >
+          <img className="max-h-48 object-contain" src={src} alt={title} />
+        </button>
+      </DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        className="w-screen max-w-none grid-cols-1 border-none bg-background p-0 pt-12"
+      >
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        <div className="h-[calc(100dvh-3rem)] overflow-auto overscroll-contain">
+          <button
+            type="button"
+            aria-label={zoom ? (tr ? "Küçült" : "Zoom out") : tr ? "Yakınlaştır" : "Zoom in"}
+            onClick={() => setZoom(!zoom)}
+            className={
+              zoom ? "block w-[200%] cursor-zoom-out" : "block h-full w-full cursor-zoom-in"
+            }
+          >
+            <img src={src} alt={title} className={zoom ? "w-full" : "size-full object-contain"} />
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 function PrivatePhoto({ room, id }: { room: string; id: string }) {
   const { userId, tr } = useChat();
   const get = useServerFn(chatPhoto);
@@ -639,7 +754,7 @@ function PrivatePhoto({ room, id }: { room: string; id: string }) {
     retry: false,
   });
   return q.isSuccess && q.data ? (
-    <img src={q.data} className="max-h-48 rounded" alt={tr ? "Fotoğraf" : "Photo"} />
+    <ChatImage src={q.data} tr={tr} />
   ) : q.isError ? (
     <button onClick={() => void q.refetch()}>{tr ? "Yeniden yükle" : "Retry"}</button>
   ) : (
@@ -656,7 +771,7 @@ function Conversation({
   children?: React.ReactNode;
 }) {
   const { send, busy, tr, userId, local } = useChat();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const newest = r.messages.at(-1)?.id;
   const end = r.poll?.phase === "voting" && r.poll.end ? Date.parse(r.poll.end) : 0;
@@ -708,7 +823,7 @@ function Conversation({
     [photo, setPhoto] = useState(""),
     [reply, setReply] = useState<string | null>(null);
   const [film, setFilm] = useState<FilmLite | null>(null);
-  const [invite, setInvite] = useState("");
+
   const room = r.id;
   const { label, typing } = useChatStatus(r, local, tr);
   function editBody(value: string) {
@@ -717,13 +832,13 @@ function Conversation({
   }
   const [finding, setFinding] = useState(false);
   const [report, setReport] = useState(false);
-  const [confirming, setConfirming] = useState<"block" | "restrict" | "clear" | "leave" | null>(
-    null,
-  );
+  const [confirming, setConfirming] = useState<
+    "block" | "restrict" | "clear" | "leave" | "deleteGroup" | null
+  >(null);
   const clearThrough = useRef<string | null>(null);
   const menuTap = useTapMenu();
   const [panel, setPanel] = useState<"members" | "watchlist" | "poll" | null>(null);
-  const option = (key: "quietCalls" | "hideSeen" | "pinned" | "restricted") =>
+  const option = (key: "hideSeen" | "pinned" | "restricted") =>
     send("roomOption", { room, key, enabled: !r[key] });
   const confirmations = {
     block: [
@@ -735,14 +850,20 @@ function Conversation({
     restrict: [
       tr ? "Kısıtla" : "Restrict",
       tr
-        ? "Sohbet İstekler’e taşınır. Aramalar ve bildirimler durur. Yeni okundu bilgisi paylaşılmaz."
-        : "Moves this chat to Requests, silences calls and notifications and stops sharing new read receipts.",
+        ? "Sohbet İstekler’e taşınır. Bildirimler durur. Yeni okundu bilgisi paylaşılmaz."
+        : "Moves this chat to Requests, silences notifications and stops sharing new read receipts.",
     ],
     clear: [
       tr ? "Geçmişi benden temizle" : "Clear history for me",
       tr
         ? "Şu ana kadarki mesajlar ve ekleri yalnızca senin hesabından kaldırılır. Geri alınamaz. Diğer katılımcıların geçmişi korunur."
         : "This removes the current messages and attachments from your account only. This cannot be undone. Other participants keep their history.",
+    ],
+    deleteGroup: [
+      tr ? "Grubu sil" : "Delete group",
+      tr
+        ? "Tüm üyeler için mesajlar, fotoğraflar, oylamalar ve grup listesi silinecek. Bu işlem geri alınamaz."
+        : "This permanently removes the conversation, photos, polls and group list for everyone.",
     ],
     leave: [
       tr ? "Gruptan ayrıl" : "Leave group",
@@ -755,6 +876,7 @@ function Conversation({
     if (confirming === "block" && peer) send("block", { user: peer.id, enabled: true }, back);
     if (confirming === "restrict")
       send("roomOption", { room, key: "restricted", enabled: true }, back);
+    if (confirming === "deleteGroup") send("deleteGroup", { room });
     if (confirming === "leave") send("leave", { room }, back);
     if (confirming === "clear" && clearThrough.current)
       send("clearRoom", { room, through: clearThrough.current }, () => {
@@ -792,7 +914,7 @@ function Conversation({
   );
   const identity = "flex min-w-0 flex-1 items-center gap-2";
   return (
-    <section className="relative flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-3xl border bg-card p-2 sm:p-4">
+    <section className="relative flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden md:rounded-3xl md:border bg-card p-2 sm:p-4">
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-1 pb-3 pt-1">
         <Button
           aria-label={tr ? "Mesajlara dön" : "Back to messages"}
@@ -809,15 +931,6 @@ function Conversation({
           </Link>
         ) : (
           <div className={identity}>{portrait}</div>
-        )}
-        {!r.group && (
-          <CallControls
-            room={room}
-            name={title}
-            quiet={!!r.quietCalls}
-            enabled={local && r.state === "active" && !r.restricted}
-            tr={tr}
-          />
         )}
         <DropdownMenu {...menuTap.root}>
           <DropdownMenuTrigger {...menuTap.trigger} asChild>
@@ -911,16 +1024,6 @@ function Conversation({
             </DropdownMenuItem>
             {local && peer && r.state === "active" && !r.restricted && (
               <>
-                <DropdownMenuItem disabled={busy} onSelect={() => option("quietCalls")}>
-                  {r.quietCalls ? <Phone /> : <PhoneOff />}
-                  {r.quietCalls
-                    ? tr
-                      ? "Aramaları aç"
-                      : "Unmute calls"
-                    : tr
-                      ? "Aramaları sessize al"
-                      : "Mute calls"}
-                </DropdownMenuItem>
                 <DropdownMenuItem disabled={busy} onSelect={() => option("hideSeen")}>
                   {r.hideSeen ? <Eye /> : <EyeOff />}
                   {r.hideSeen
@@ -978,6 +1081,16 @@ function Conversation({
                 {tr ? "Geçmişi benden temizle" : "Clear history for me"}
               </DropdownMenuItem>
             )}
+            {r.group && r.state === "active" && r.admin === userId && (
+              <DropdownMenuItem
+                disabled={busy}
+                className="text-destructive focus:text-destructive"
+                onSelect={() => setConfirming("deleteGroup")}
+              >
+                <Trash2 />
+                {tr ? "Grubu sil" : "Delete group"}
+              </DropdownMenuItem>
+            )}
             {r.group && r.state === "active" && (
               <DropdownMenuItem
                 disabled={busy}
@@ -1021,8 +1134,8 @@ function Conversation({
       {r.restricted && (
         <p className="text-xs text-muted-foreground">
           {tr
-            ? "Kısıtlandı · Aramalar, bildirimler ve okundu bilgisi kapalı."
-            : "Restricted · Calls, notifications and read receipts are off."}
+            ? "Kısıtlandı · Bildirimler ve okundu bilgisi kapalı."
+            : "Restricted · Notifications and read receipts are off."}
         </p>
       )}
       {r.state === "waiting" && (
@@ -1081,28 +1194,7 @@ function Conversation({
               </DialogTitle>
               {panel === "members" ? (
                 <div>
-                  {r.admin === userId && (
-                    <form
-                      className="my-3 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (invite.trim())
-                          send("invite", { room, username: invite.trim().replace(/^@/, "") }, () =>
-                            setInvite(""),
-                          );
-                      }}
-                    >
-                      <Input
-                        placeholder="@username"
-                        value={invite}
-                        maxLength={25}
-                        onChange={(e) => setInvite(e.target.value)}
-                      />
-                      <Button disabled={busy || !invite.trim()}>
-                        {tr ? "Davet et" : "Invite"}
-                      </Button>
-                    </form>
-                  )}
+                  {r.admin === userId && <Invites r={r} />}
                   {r.members.map((m) => (
                     <div key={m.id} className="flex justify-between py-1">
                       @{m.username} <OfficialMark id={m.id} />
@@ -1169,6 +1261,7 @@ function Conversation({
         </p>
       )}
       <div
+        data-resume="messages"
         ref={log}
         role="log"
         aria-label={tr ? "Sohbet geçmişi" : "Chat history"}
@@ -1282,11 +1375,7 @@ function Conversation({
                     (local ? (
                       <PrivatePhoto id={m.id} room={room} />
                     ) : (
-                      <img
-                        className="max-h-48 rounded"
-                        src={m.photo}
-                        alt={tr ? "Fotoğraf" : "Photo"}
-                      />
+                      <ChatImage src={m.photo} tr={tr} />
                     ))}
                   {m.film && (
                     <Link
@@ -1440,8 +1529,15 @@ function Conversation({
           )}
           <div className="flex items-center gap-1 rounded-2xl border bg-background p-1.5 focus-within:border-primary/60">
             <EmojiPicker editor={input} body={body} max={2000} change={editBody} disabled={busy} />
-            <Input
-              className="min-w-0 flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
+            <Textarea
+              rows={1}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              className="min-h-9 max-h-[24dvh] min-w-0 flex-1 border-0 px-1 py-1.5 shadow-none focus-visible:ring-0"
               ref={input}
               disabled={busy}
               placeholder={tr ? "Mesaj yaz" : "Message"}
@@ -1450,10 +1546,10 @@ function Conversation({
               onBlur={() => typing(false)}
               onChange={(e) => editBody(e.target.value)}
             />
-            {r.state === "active" && !body.trim() && (
+            {r.state === "active" && (
               <>
                 <Photo processing={setProcessing} onChange={setPhoto} />
-                <FilmPicker pick={setFilm} />
+                {!body.trim() && <FilmPicker pick={setFilm} />}
               </>
             )}
             <Button

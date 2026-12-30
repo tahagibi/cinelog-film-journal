@@ -1,3 +1,5 @@
+import { useEntryState } from "@/hooks/use-entry-state";
+import { ImageSource } from "./image-source";
 import { useTapMenu } from "@/hooks/use-tap-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark, ManageItem } from "./official";
@@ -30,7 +32,6 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  ImagePlus,
   Heart,
   Repeat2,
   MessageCircle,
@@ -70,55 +71,46 @@ export function Photo({
 }) {
   const tr = useLang().lang === "tr";
   return (
-    <label className="relative flex cursor-pointer items-center gap-1 rounded-md p-2 hover:bg-muted focus-within:ring">
-      <ImagePlus size={18} />
-      <input
-        className="absolute inset-0 w-full cursor-pointer opacity-0"
-        aria-label={tr ? "Fotoğraf seç" : "Choose photo"}
-        type="file"
-        multiple={limit > 1}
-        accept="image/jpeg,image/png,image/webp"
-        onChange={async (e) => {
-          const files = Array.from(e.target.files ?? []);
-          if (!files.length) return;
-          if (files.length > limit)
-            toast.info(
-              tr
-                ? "En fazla " + limit + " fotoğraf daha ekleyebilirsin."
-                : "You can add " + limit + " more photos.",
+    <ImageSource
+      multiple={limit > 1}
+      onChange={async (e) => {
+        const files = Array.from(e.target.files ?? []);
+        if (!files.length) return;
+        if (files.length > limit)
+          toast.info(
+            tr
+              ? "En fazla " + limit + " fotoğraf daha ekleyebilirsin."
+              : "You can add " + limit + " more photos.",
+          );
+        processing?.(true);
+        e.target.value = "";
+        for (const file of files.slice(0, limit))
+          try {
+            if (
+              file.size > 8000000 ||
+              !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+            )
+              throw Error();
+            const image = await createImageBitmap(file);
+            const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.width * ratio));
+            canvas.height = Math.max(1, Math.round(image.height * ratio));
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw Error();
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            image.close();
+            const src = canvas.toDataURL("image/jpeg", 0.78);
+            if (src.length > 1400000) throw Error();
+            onChange(src);
+          } catch {
+            toast.error(
+              tr ? "Daha küçük bir JPG, PNG veya WebP seç." : "Choose a smaller JPEG, PNG or WebP.",
             );
-          processing?.(true);
-          e.target.value = "";
-          for (const file of files.slice(0, limit))
-            try {
-              if (
-                file.size > 8000000 ||
-                !["image/jpeg", "image/png", "image/webp"].includes(file.type)
-              )
-                throw Error();
-              const image = await createImageBitmap(file);
-              const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
-              const canvas = document.createElement("canvas");
-              canvas.width = Math.max(1, Math.round(image.width * ratio));
-              canvas.height = Math.max(1, Math.round(image.height * ratio));
-              const ctx = canvas.getContext("2d");
-              if (!ctx) throw Error();
-              ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-              image.close();
-              const src = canvas.toDataURL("image/jpeg", 0.78);
-              if (src.length > 1400000) throw Error();
-              onChange(src);
-            } catch {
-              toast.error(
-                tr
-                  ? "Daha küçük bir JPG, PNG veya WebP seç."
-                  : "Choose a smaller JPEG, PNG or WebP.",
-              );
-            }
-          processing?.(false);
-        }}
-      />
-    </label>
+          }
+        processing?.(false);
+      }}
+    />
   );
 }
 type FilmPickerProps =
@@ -163,7 +155,7 @@ export function FilmPicker({ pick, multi }: FilmPickerProps) {
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[85dvh] w-[calc(100%-1.5rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] rounded-2xl bg-card p-4"
+        className="max-h-[85dvh] w-[calc(100%-1.5rem)] min-w-0 grid-cols-[minmax(0,1fr)] overflow-hidden grid-rows-[auto_auto_minmax(0,1fr)_auto] rounded-2xl bg-card p-4"
         aria-describedby={undefined}
       >
         <DialogTitle>{t("Search films")}</DialogTitle>
@@ -174,7 +166,7 @@ export function FilmPicker({ pick, multi }: FilmPickerProps) {
           maxLength={100}
           onChange={(e) => setValue(e.target.value)}
         />
-        <div className="space-y-1 overflow-y-auto overscroll-contain">
+        <div className="min-w-0 space-y-1 overflow-x-hidden overflow-y-auto overscroll-contain">
           {films.isError
             ? t("Search failed.")
             : !films.data
@@ -212,7 +204,9 @@ export function FilmPicker({ pick, multi }: FilmPickerProps) {
                         src={f.posterUrl}
                         className="w-10 shrink-0"
                       />
-                      <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
+                      </span>
                       {multi &&
                         (selected.some((v) => v.ref === f.ref) ||
                           multi.existing.includes(f.ref)) && (
@@ -222,17 +216,17 @@ export function FilmPicker({ pick, multi }: FilmPickerProps) {
                   ))}
         </div>
         {multi && (
-          <div className="space-y-2 border-t pt-3">
-            <div className="flex gap-1 overflow-x-auto">
+          <div className="min-w-0 space-y-2 border-t pt-3">
+            <div className="flex max-h-[18dvh] flex-wrap gap-1 overflow-y-auto overscroll-contain">
               {selected.map((f) => (
                 <button
                   key={f.ref}
                   type="button"
                   disabled={multi.busy}
                   onClick={() => select((old) => old.filter((v) => v.ref !== f.ref))}
-                  className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs"
+                  className="flex max-w-full min-w-0 items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs"
                 >
-                  {f.title} ×
+                  <span className="truncate">{f.title}</span> ×
                 </button>
               ))}
             </div>
@@ -395,7 +389,7 @@ function DraftComposer({
           }}
           rows={body ? 4 : 2}
           disabled={busy}
-          className="min-h-12 resize-y border-none bg-transparent md:text-base shadow-none focus:min-h-28 transition-[min-height]"
+          className="min-h-12 border-none bg-transparent md:text-base shadow-none "
           maxLength={500}
           value={body}
           onChange={(e) => edit({ ...draft, body: e.target.value })}
@@ -629,7 +623,7 @@ export function PostCard({
   embedded?: boolean;
 }) {
   const { send: rpc, tr, busy: sending, userId } = useSocial();
-  const commentEditor = useRef<HTMLInputElement>(null);
+  const commentEditor = useRef<HTMLTextAreaElement>(null);
   const menuTap = useTapMenu();
   const plain = post.id.includes("_");
   const writer = useTextWriter(tr);
@@ -640,7 +634,7 @@ export function PostCard({
   }
   const { prefs, update } = useLibrary();
   const [reveal, setReveal] = useState(false),
-    [comments, setComments] = useState(expanded),
+    [comments, setComments] = useEntryState("comments." + post.id, expanded),
     [spoiler, setSpoiler] = useState(false),
     [body, setBody] = useState(""),
     [parent, setParent] = useState<string | null>(null);
@@ -874,7 +868,6 @@ export function PostCard({
         </>
       )}
       {!embedded &&
-        (!post.spoiler || reveal) &&
         (post.quote ? (
           <Quote id={post.quote} />
         ) : post.review ? (
@@ -1010,7 +1003,15 @@ export function PostCard({
                         );
                     }}
                   >
-                    <Input
+                    <Textarea
+                      rows={1}
+                      className="min-h-10 min-w-0 flex-1 rounded-xl bg-muted"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          e.currentTarget.form?.requestSubmit();
+                        }
+                      }}
                       ref={commentEditor}
                       maxLength={2000}
                       value={body}
@@ -1315,6 +1316,7 @@ function Quote({ id, original }: { id: string; original?: Post }) {
   const load = useServerFn(readText);
   const { prefs } = useLibrary();
   const blocked = useExclusions(userId);
+  const [uncovered, uncover] = useState("");
   const isPost = !!original || id.includes("_");
   const q = useQuery({
     queryKey: isPost ? ["text-posts", userId, "quote", id] : ["reviews", "detail", id, userId],
@@ -1355,7 +1357,8 @@ function Quote({ id, original }: { id: string; original?: Post }) {
     );
   const review = "filmTitle" in source ? source : null;
   const post = "author" in source ? source : null;
-  const hidden = review?.containsSpoilers || post?.spoiler;
+  const revealKey = JSON.stringify([id, post?.body, post?.photoCount, post?.created]);
+  const hidden = review?.containsSpoilers || (post?.spoiler && uncovered !== revealKey);
   const created = new Date(review?.createdAt ?? post?.created ?? "");
   const summary = (
     <div className="flex min-w-0 gap-3 p-3 text-sm [overflow-wrap:anywhere]">
@@ -1382,13 +1385,26 @@ function Quote({ id, original }: { id: string; original?: Post }) {
         )}
         {review?.containsSpoilers ? (
           <QuotedSpoiler key={id + ":" + review.body} body={review.body} />
+        ) : hidden ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="relative z-10 mt-2 rounded-full"
+            onClick={(e) => {
+              e.stopPropagation();
+              uncover(revealKey);
+            }}
+          >
+            {tr ? "Spoilerı göster" : "Reveal spoiler"}
+          </Button>
         ) : (
-          <p className="mt-1.5 line-clamp-3 whitespace-pre-wrap leading-5">
-            {hidden
-              ? tr
-                ? "Spoiler içeriyor"
-                : "Contains spoilers"
-              : source.body || (tr ? "Fotoğraf" : "Photo")}
+          <p
+            className={
+              "mt-1.5 whitespace-pre-wrap leading-5 " + (post?.spoiler ? "" : "line-clamp-3")
+            }
+          >
+            {source.body || (tr ? "Fotoğraf" : "Photo")}
           </p>
         )}
         {!hidden && post?.poll && (
@@ -1414,6 +1430,20 @@ function Quote({ id, original }: { id: string; original?: Post }) {
   );
   const style =
     "block min-w-0 rounded-xl border border-border bg-background/60 transition-colors hover:border-muted-foreground/60 hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring";
+  if (post?.spoiler)
+    return (
+      <div data-card-control className={style + " relative isolate"}>
+        {summary}
+        {id.includes("_") && (
+          <Link
+            aria-label={tr ? "Gönderiyi aç" : "Open post"}
+            className="absolute inset-0 z-[1] rounded-xl"
+            to="/feed"
+            search={{ tab: "post", post: id }}
+          />
+        )}
+      </div>
+    );
   if (review?.containsSpoilers)
     return (
       <div data-card-control className={style + " relative isolate"}>
@@ -1533,7 +1563,7 @@ function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => v
   const [shown, setShown] = useState(false);
   const ids = { post: post.id, comment: row.id };
   return (
-    <div className="text-sm">
+    <div className="mt-2 space-y-2 rounded-2xl border border-border bg-muted px-3 py-3 text-sm [overflow-wrap:anywhere]">
       <Link
         className="flex gap-2 items-center font-semibold"
         to="/u/$username"
