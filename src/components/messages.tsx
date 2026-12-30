@@ -66,6 +66,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { ErrorNote } from "./states";
+import { SharedWatchlist, WatchlistCard } from "./shared-watchlist";
 import { Poster } from "./poster";
 
 export function SendFilm({ film }: { film: FilmLite }) {
@@ -122,6 +123,7 @@ function ChatRow({
     r.preview ??
     (last
       ? {
+          watchlistAdded: last.watchlistAdded,
           pollStart: last.pollStart,
           shared: !!last.shared,
           mine: last.author.id === me,
@@ -143,6 +145,12 @@ function ChatRow({
       ? preview.sender + ": "
       : "";
   const text =
+    (preview?.watchlistAdded && preview.film ? (
+      <>
+        {tr ? "Ortak listeye eklendi · " : "Added to watchlist · "}
+        <FilmName inline filmRef={preview.filmRef ?? undefined} title={preview.film} />
+      </>
+    ) : null) ||
     (preview?.pollStart ? (tr ? "Film oylaması başladı" : "Film poll started") : preview?.body) ||
     (preview?.shared ? (tr ? "Gönderi paylaşıldı" : "Shared a post") : null) ||
     (preview?.film ? (
@@ -1314,7 +1322,15 @@ function Conversation({
       >
         {children}
         {visible.map((m) =>
-          m.pollStart ? (
+          m.watchlistAdded && m.film ? (
+            <WatchlistCard
+              key={m.id}
+              message={m}
+              film={m.film}
+              tr={tr}
+              open={() => setPanel("watchlist")}
+            />
+          ) : m.pollStart ? (
             <div
               key={m.id}
               id={"message-" + m.id}
@@ -1638,38 +1654,14 @@ function Group({
               placeholder={tr ? "Ortak listede ara" : "Search group list"}
             />
           )}
-          {[false, true].map((watched) => (
-            <section key={String(watched)}>
-              <h3 className="my-2 text-xs text-muted-foreground">
-                {watched ? (tr ? "İzlendi" : "Watched") : tr ? "Sıradakiler" : "Up next"}
-              </h3>
-              {r.films
-                .filter(
-                  (f) => f.watched === watched && (!filter.trim() || closeMatch(f.title, filter)),
-                )
-                .map((f) => (
-                  <div key={f.ref} className="flex flex-wrap items-center gap-2 py-1">
-                    <Link
-                      to="/film/$ref"
-                      params={{ ref: f.ref }}
-                      className="flex items-center gap-2"
-                    >
-                      <Poster filmRef={f.ref} className="w-10" title={f.title} src={f.posterUrl} />
-                      <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
-                    </Link>
-                    <small>@{f.by}</small>
-                    <Button
-                      disabled={busy}
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => send("watched", { room, ref: f.ref, watched: !watched })}
-                    >
-                      {watched ? "↶" : "✓"}
-                    </Button>
-                  </div>
-                ))}
-            </section>
-          ))}
+          <SharedWatchlist
+            films={r.films}
+            members={r.members}
+            tr={tr}
+            filter={filter}
+            busy={busy}
+            toggle={(f) => send("watched", { room, ref: f.ref, watched: !f.watched })}
+          />
         </div>
       ) : (
         <div>

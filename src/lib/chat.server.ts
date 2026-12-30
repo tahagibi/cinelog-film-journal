@@ -154,6 +154,7 @@ function project(
   }
   const messages: Message[] = limit
     ? entries.slice(-limit).map((m) => ({
+        ...(m.watchlistAdded ? { watchlistAdded: true } : {}),
         ...(m.pollStart ? { pollStart: m.pollStart } : {}),
         id: m.id,
         created: m.created,
@@ -174,6 +175,7 @@ function project(
     ...(latest
       ? {
           preview: {
+            ...(latest.watchlistAdded ? { watchlistAdded: true } : {}),
             ...(latest.pollStart
               ? { pollStart: { id: latest.pollStart.id, count: latest.pollStart.count } }
               : {}),
@@ -216,7 +218,12 @@ function project(
         ? 1
         : entries.filter((m) => m.by !== me && m.seq > p.read).length,
     messages,
-    films: active && limit ? c.films.filter((f) => !retiredFilm(f.ref)) : [],
+    films:
+      active && limit
+        ? c.films
+            .filter((f) => !retiredFilm(f.ref))
+            .map((f) => ({ ...f, username: people.get(f.by)?.username ?? null }))
+        : [],
     poll:
       active && limit && c.poll && (options.length || !c.poll.options.length)
         ? { ...c.poll, options, choice: options.find((o) => o.ref === c.votes[me])?.ref ?? null }
@@ -299,6 +306,7 @@ export async function thread(ctx: Context, id: string, limit: number) {
         .slice(-limit)
         .map((m) => m.by),
     );
+  if (c.group && state(c, ctx.userId) === "active") ids.push(...c.films.map((f) => f.by));
   const [people, blocked] = await Promise.all([
     profiles(ctx, ids, true),
     c.group && !c.groupPhoto ? excluded(ctx.userId) : new Set<string>(),
@@ -436,7 +444,22 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
     }
   } else if (a.action === "groupFilm") {
     requireAccess(!c.films.some((f) => f.ref === a.ref));
-    c.films.push({ ...(await film(ctx, a.ref)), by: me, watched: false });
+    const added = await film(ctx, a.ref);
+    c.films.push({ ...added, by: me, watched: false });
+    // One room revision for both the list item and its timeline event.
+    c.changed = new Date().toISOString();
+    c.messages.push({
+      id: crypto.randomUUID(),
+      seq: ++c.seq,
+      by: me,
+      created: c.changed,
+      watchlistAdded: true,
+      body: "",
+      film: added,
+      reply: null,
+      photo: false,
+      reactions: {},
+    });
   } else if (a.action === "watched") {
     const f = c.films.find((f) => f.ref === a.ref);
     requireAccess(f);
@@ -716,7 +739,7 @@ async function updateChat(ctx: Context, a: ChatAction) {
     c.changed = new Date().toISOString();
   } else if (a.action === "deleteMessage" || a.action === "react") {
     const msg = c.messages.find((m) => m.id === a.message);
-    requireAccess(msg && !msg.pollStart && visible(c, me, msg));
+    requireAccess(msg && !msg.pollStart && !msg.watchlistAdded && visible(c, me, msg));
     if (a.action === "deleteMessage") {
       requireAccess(msg.by === me);
       if (msg.photo) erase = asset(c.id, msg.id);

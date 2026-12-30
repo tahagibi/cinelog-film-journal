@@ -52,6 +52,7 @@ export type SharedPost =
       poster: string | null;
     };
 export type Message = {
+  watchlistAdded?: boolean;
   pollStart?: { id: string; count: number; films?: (FilmLite & { votes?: number })[] };
   shared?: SharedPost;
   delivered?: boolean;
@@ -65,7 +66,7 @@ export type Message = {
   reply: string | null;
   reactions: string[];
 };
-export type GroupFilm = FilmLite & { by: string; watched: boolean };
+export type GroupFilm = FilmLite & { username?: string | null; by: string; watched: boolean };
 export type Mode = "closed" | "open" | "approval";
 export type Poll = {
   id: string;
@@ -87,6 +88,7 @@ export type Room = {
   portraits?: Record<string, string | null>;
   peer?: Member;
   preview?: {
+    watchlistAdded?: boolean;
     pollStart?: { id: string; count: number };
     shared?: boolean;
     mine: boolean;

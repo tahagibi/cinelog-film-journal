@@ -72,7 +72,7 @@ function ctx(userId: string, follow = false, privacy?: "pending" | "accepted" | 
                 : ids.map((id) => ({
                     is_private: !!privacy,
                     user_id: id,
-                    username: id,
+                    username: id === "b" ? "moviebuff" : id,
                     display_name: id,
                     avatar_url: "/" + id + ".jpg",
                   })),
@@ -204,12 +204,29 @@ it("supports group films and one changeable vote per accepted member", async () 
   const poll = (await thread(ctx(b), room, 30)).poll!.id;
   await mutateChat(ctx(a), { action: "suggest", room, poll, ref: "one" });
   await mutateChat(ctx(b), { action: "suggest", room, poll, ref: "two" });
-  expect((await thread(ctx(b), room, 30)).messages).toHaveLength(0);
+  const view = await thread(ctx(a), room, 30);
+  expect(view.films[0]?.username).toBe("moviebuff");
+  expect(view.messages).toMatchObject([
+    {
+      watchlistAdded: true,
+      author: { username: "moviebuff" },
+      film: { ref: "film", title: "Film" },
+    },
+  ]);
+  expect((await inbox(ctx(a), 0)).rooms[0]?.preview).toMatchObject({
+    watchlistAdded: true,
+    film: "Film",
+  });
+  expect((await thread(ctx(c), room, 30)).messages).toHaveLength(0);
+  await expect(mutateChat(ctx(b), { action: "groupFilm", room, ref: "film" })).rejects.toThrow();
+  await mutateChat(ctx(a), { action: "watched", room, ref: "film", watched: true });
+  expect((await thread(ctx(a), room, 30)).messages).toHaveLength(1);
   await mutateChat(ctx(a), { action: "startVote", room, poll, duration: 5 });
   await expect(
     mutateChat(ctx(a), { action: "startVote", room, poll, duration: 5 }),
   ).rejects.toThrow();
   expect((await thread(ctx(b), room, 30)).messages).toMatchObject([
+    { watchlistAdded: true },
     { pollStart: { id: poll, count: 2 } },
   ]);
   await expect(mutateChat(ctx(c), { action: "vote", room, poll, ref: "two" })).rejects.toThrow();
