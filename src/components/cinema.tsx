@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
@@ -69,7 +70,7 @@ export function Artist({
         {q.isError ? (
           <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
         ) : q.isPending ? (
-          t("Loading")
+          <CineLoading compact />
         ) : !person ? (
           tr ? (
             "Kişi bilgisi alınamadı."

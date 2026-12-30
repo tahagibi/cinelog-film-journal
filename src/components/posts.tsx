@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ImageSource } from "./image-source";
 import { useTapMenu } from "@/hooks/use-tap-menu";
@@ -167,53 +168,54 @@ export function FilmPicker({ pick, multi }: FilmPickerProps) {
           onChange={(e) => setValue(e.target.value)}
         />
         <div className="min-w-0 space-y-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-          {films.isError
-            ? t("Search failed.")
-            : !films.data
-              ? t("Loading")
-              : !films.data.results.length
-                ? t("No films found")
-                : films.data.results.map((f) => (
-                    <button
-                      type="button"
-                      key={f.ref}
-                      disabled={
-                        !!multi &&
-                        (multi.busy ||
-                          multi.existing.includes(f.ref) ||
-                          (selected.length >= multi.max && !selected.some((v) => v.ref === f.ref)))
-                      }
-                      aria-pressed={multi ? selected.some((v) => v.ref === f.ref) : undefined}
-                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-muted aria-pressed:bg-primary/20 disabled:opacity-40"
-                      onClick={() => {
-                        if (multi) {
-                          select((old) =>
-                            old.some((v) => v.ref === f.ref)
-                              ? old.filter((v) => v.ref !== f.ref)
-                              : [...old, f],
-                          );
-                          return;
-                        }
-                        pick(f);
-                        setOpen(false);
-                      }}
-                    >
-                      <Poster
-                        filmRef={f.ref}
-                        title={f.title}
-                        src={f.posterUrl}
-                        className="w-10 shrink-0"
-                      />
-                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
-                      </span>
-                      {multi &&
-                        (selected.some((v) => v.ref === f.ref) ||
-                          multi.existing.includes(f.ref)) && (
-                          <span className="ml-auto text-destructive">✓</span>
-                        )}
-                    </button>
-                  ))}
+          {films.isError ? (
+            t("Search failed.")
+          ) : !films.data ? (
+            <CineLoading compact />
+          ) : !films.data.results.length ? (
+            t("No films found")
+          ) : (
+            films.data.results.map((f) => (
+              <button
+                type="button"
+                key={f.ref}
+                disabled={
+                  !!multi &&
+                  (multi.busy ||
+                    multi.existing.includes(f.ref) ||
+                    (selected.length >= multi.max && !selected.some((v) => v.ref === f.ref)))
+                }
+                aria-pressed={multi ? selected.some((v) => v.ref === f.ref) : undefined}
+                className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-muted aria-pressed:bg-primary/20 disabled:opacity-40"
+                onClick={() => {
+                  if (multi) {
+                    select((old) =>
+                      old.some((v) => v.ref === f.ref)
+                        ? old.filter((v) => v.ref !== f.ref)
+                        : [...old, f],
+                    );
+                    return;
+                  }
+                  pick(f);
+                  setOpen(false);
+                }}
+              >
+                <Poster
+                  filmRef={f.ref}
+                  title={f.title}
+                  src={f.posterUrl}
+                  className="w-10 shrink-0"
+                />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
+                </span>
+                {multi &&
+                  (selected.some((v) => v.ref === f.ref) || multi.existing.includes(f.ref)) && (
+                    <span className="ml-auto text-destructive">✓</span>
+                  )}
+              </button>
+            ))
+          )}
         </div>
         {multi && (
           <div className="min-w-0 space-y-2 border-t pt-3">
@@ -939,7 +941,7 @@ export function PostCard({
           </div>
           {comments && (
             <div data-card-control className="space-y-2">
-              {plain && discussion.isPending && <p>…</p>}
+              {plain && discussion.isPending && <CineLoading compact />}
               {plain && discussion.isError && (
                 <button onClick={() => void discussion.refetch()}>
                   {tr ? "Tekrar dene" : "Retry"}

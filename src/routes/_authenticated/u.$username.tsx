@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Page } from "@/components/app-shell";
@@ -31,7 +32,7 @@ function Member() {
           onRetry={() => void member.refetch()}
         />
       ) : member.isPending || !userId ? (
-        t("Loading")
+        <CineLoading inline />
       ) : member.data ? (
         <ProfileView profile={member.data} me={userId} />
       ) : (

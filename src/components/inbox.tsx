@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
@@ -88,7 +89,7 @@ export function Notifications() {
       (!date || new Date(n.created).toLocaleDateString("sv-SE") === date),
   );
 
-  if (local && !items.length && (loading || result.isPending)) return <p>…</p>;
+  if (local && !items.length && (loading || result.isPending)) return <CineLoading inline />;
   return (
     <section className="space-y-3">
       <Button
@@ -302,8 +303,10 @@ function StoredReview({ id, me }: { id: string; me: string }) {
   const q = useQuery({ queryKey: ["reviews", "detail", id, me], queryFn: () => getReview(id) });
   return q.data ? (
     <ReviewCard review={q.data} />
+  ) : q.isPending ? (
+    <CineLoading compact />
   ) : (
-    <p>{t(q.isPending ? "Loading" : "Review unavailable")}</p>
+    <p>{t("Review unavailable")}</p>
   );
 }
 
@@ -439,13 +442,17 @@ export function Preferences({ section }: { section: string }) {
                     ),
                 )}
               {section === "messages" && !options && (
-                <p>
-                  {chat.state.isError
-                    ? tr
-                      ? "Mesaj ayarları yüklenemedi"
-                      : "Message settings unavailable"
-                    : "…"}
-                </p>
+                <div>
+                  {chat.state.isError ? (
+                    tr ? (
+                      "Mesaj ayarları yüklenemedi"
+                    ) : (
+                      "Message settings unavailable"
+                    )
+                  ) : (
+                    <CineLoading compact />
+                  )}
+                </div>
               )}
               {section === "messages" && options && (
                 <fieldset className="space-y-2 border-t pt-3" disabled={chat.busy}>

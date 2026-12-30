@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -308,7 +309,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
           onRetry={() => void links.refetch()}
         />
       ) : links.isPending ? (
-        t("Loading")
+        <CineLoading compact />
       ) : (
         <EmptyState title={t("Private account")}>
           {t("Follow this member to see their films and reviews.")}
@@ -389,7 +390,7 @@ function Statistics({ me }: { me: string }) {
       <ErrorNote message={t("Could not load your stats.")} onRetry={() => void stats.refetch()} />
     );
   const s = stats.data;
-  if (!s) return <p>{t("Loading")}…</p>;
+  if (!s) return <CineLoading compact />;
   return (
     <section>
       <h2 className={heading}>{t("Film statistics")}</h2>
@@ -695,7 +696,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           {personal.isError ? (
             <ErrorNote message={t("Could not load reviews.")} />
           ) : !personal.data ? (
-            t("Loading")
+            <CineLoading compact />
           ) : personal.data.pages[0]?.length ? (
             personal.data.pages
               .flatMap((p) => p.slice(0, 30))

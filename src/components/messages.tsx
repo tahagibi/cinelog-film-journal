@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { Textarea } from "./ui/textarea";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { Countdown, FilmVote, DeletePoll, EditPoll, PollPosters } from "./poll-tools";
@@ -254,7 +255,7 @@ export function Messages({
     }
   }, [state.data, state.isFetching, selected, setSelected]);
   if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
-  if (!state.data) return <p>…</p>;
+  if (!state.data) return <CineLoading inline />;
   const rooms = state.data.rooms;
   const visible = rooms.filter(
     (r) =>
@@ -430,7 +431,7 @@ function Invites({ r }: { r: Room }) {
       />
       <div className="max-h-[32dvh] space-y-1 overflow-y-auto overscroll-contain">
         {!ready || people.isPending ? (
-          "…"
+          <CineLoading compact />
         ) : people.isError ? (
           <Button variant="ghost" onClick={() => void people.refetch()}>
             {tr ? "Tekrar dene" : "Retry"}
@@ -705,7 +706,7 @@ function LiveRoom({ id, back }: { id: string; back: () => void }) {
         />
       </>
     );
-  if (!q.data) return <p>…</p>;
+  if (!q.data) return <CineLoading inline />;
   return (
     <Conversation room={q.data} back={back}>
       {(q.data.total ?? 0) > limit && limit < 10000 && (
@@ -767,7 +768,7 @@ function PrivatePhoto({ room, id }: { room: string; id: string }) {
   ) : q.isError ? (
     <button onClick={() => void q.refetch()}>{tr ? "Yeniden yükle" : "Retry"}</button>
   ) : (
-    <span>…</span>
+    <CineLoading compact />
   );
 }
 function Conversation({

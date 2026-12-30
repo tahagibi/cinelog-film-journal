@@ -235,3 +235,159 @@
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   }
 }
+
+.cine-wait {
+  --cover-width: min(29vw, 16dvh, 138px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--foreground);
+  isolation: isolate;
+  width: 100%;
+  overflow: hidden;
+}
+.cine-screen {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 34rem 27rem at 50% 47%,
+      color-mix(in oklch, var(--primary) 9%, transparent),
+      transparent
+    ),
+    var(--background);
+}
+.cine-panel {
+  min-height: 55svh;
+  --cover-width: min(23vw, 14svh, 100px);
+}
+.cine-stack {
+  position: relative;
+  width: var(--cover-width);
+  aspect-ratio: 2/3;
+  margin-bottom: calc(var(--cover-width) * 0.38);
+}
+.cine-stack::before {
+  content: "";
+  position: absolute;
+  inset: 80% -45% -4%;
+  border-radius: 100%;
+  background: var(--primary);
+  opacity: 0.36;
+  filter: blur(22px);
+}
+.cine-stack > span {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--cover-width) * 0.075);
+  background: var(--card) center/cover no-repeat;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 10px 24px color-mix(in oklch, var(--background) 80%, transparent);
+}
+.cine-stack > span:first-child {
+  transform: translate(-69%, 7%) rotate(-10deg) scale(0.88);
+}
+.cine-stack > span:last-child {
+  transform: translate(69%, 7%) rotate(10deg) scale(0.88);
+}
+.cine-stack > span:nth-child(2) {
+  z-index: 1;
+}
+.cine-wait .font-display {
+  font-size: clamp(28px, 4.5vh, 38px);
+  letter-spacing: -0.035em;
+}
+.cine-wait svg {
+  width: clamp(31px, 5vh, 42px);
+  height: auto;
+}
+.cine-progress {
+  width: clamp(120px, 40vw, 184px);
+  margin-top: 1.3rem;
+  height: 3px;
+  border-radius: 1rem;
+  background: var(--border);
+  overflow: hidden;
+}
+.cine-progress::after {
+  content: "";
+  display: block;
+  width: 46%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--primary), var(--destructive));
+  animation: cine-roll 1.1s ease-in-out infinite alternate;
+}
+@keyframes cine-roll {
+  to {
+    transform: translateX(118%);
+  }
+}
+.cine-small {
+  --cover-width: 32px;
+  padding: 1rem 0;
+}
+.cine-small .font-display {
+  font-size: 17px;
+}
+.cine-small svg {
+  width: 19px;
+}
+.cine-small .cine-progress {
+  margin-top: 0.6rem;
+  width: 84px;
+  height: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cine-progress::after {
+    animation: none;
+    transform: translateX(59%);
+  }
+}
+
+/* A local backdrop remains visible while each remote poster downloads. */
+.cine-stack > span:first-child {
+  --cine-art:
+    linear-gradient(168deg, transparent 47%, var(--background) 48%),
+    repeating-linear-gradient(105deg, transparent 0 6%, var(--background) 7% 8%),
+    linear-gradient(var(--card), var(--destructive) 40%, var(--gold) 50%);
+}
+.cine-stack > span:nth-child(2) {
+  --cine-art:
+    radial-gradient(
+      circle at 50% 40%,
+      var(--background) 0 23%,
+      var(--soft) 24%,
+      var(--destructive) 25%,
+      transparent 38%
+    ),
+    repeating-radial-gradient(
+      circle at 50% 40%,
+      transparent 0 4%,
+      color-mix(in oklch, var(--soft) 16%, transparent) 4.5% 5%
+    ),
+    linear-gradient(var(--background), var(--primary) 42%, var(--background) 80%);
+}
+.cine-stack > span:last-child {
+  --cine-art:
+    linear-gradient(155deg, transparent 56%, var(--background) 57%),
+    radial-gradient(circle at 59% 43%, var(--gold) 0 20%, transparent 21%),
+    linear-gradient(var(--background), var(--primary) 58%, var(--card));
+}
+.cine-retry {
+  position: absolute;
+  bottom: 6svh;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  color: var(--soft);
+  visibility: hidden;
+  animation: cine-reveal 0s 12s forwards;
+}
+@keyframes cine-reveal {
+  to {
+    visibility: visible;
+  }
+}

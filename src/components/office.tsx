@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState, useResumePages } from "@/hooks/use-entry-state";
 import { ResumeDetails } from "@/components/resume-details";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -76,10 +77,10 @@ function Inspect({ item, close }: { item: ManageTarget; close: () => void }) {
             </p>
             {row.id !== userId && <AccountControl row={row} />}
           </div>
+        ) : account.isPending ? (
+          <CineLoading compact />
         ) : (
-          <p>
-            {account.isPending ? "…" : tr ? "Bağlı giriş hesabı bulunamadı." : "No linked account."}
-          </p>
+          <p>{tr ? "Bağlı giriş hesabı bulunamadı." : "No linked account."}</p>
         )}
         <Trash target={item.target} done={close} />
       </DialogContent>
@@ -407,7 +408,7 @@ function Catalog({ mode }: { mode: CatalogMode }) {
           {tr ? "Yeniden dene" : "Retry"}
         </Button>
       ) : isFetching ? (
-        <p role="status">…</p>
+        <CineLoading compact />
       ) : !rows.length && !hasNextPage ? (
         <p className="text-sm text-muted-foreground">{tr ? "Kayıt yok." : "No entries."}</p>
       ) : null}
@@ -505,7 +506,7 @@ function NotificationComposer() {
           {tr ? "Tekrar dene" : "Retry"}
         </Button>
       ) : board.isPending ? (
-        "…"
+        <CineLoading compact />
       ) : !history.length ? (
         <p className="text-sm text-muted-foreground">
           {tr ? "Henüz bildirim göndermedin." : "No notifications sent yet."}

@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { displayDate } from "@/lib/display-date";
 import { BadgeContext } from "@/lib/badge-context";
@@ -20,6 +21,7 @@ export function MemberGate({ children }: { children: React.ReactNode }) {
   const badges = useMemo(() => new Set(ids), [ids]);
   if (data && !data.blocked)
     return <BadgeContext.Provider value={badges}>{children}</BadgeContext.Provider>;
+  if (!data && !isError) return <CineLoading />;
   const lock = data?.blocked ? data.restriction : null;
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-24">
@@ -42,7 +44,7 @@ export function MemberGate({ children }: { children: React.ReactNode }) {
           )}
         </>
       ) : (
-        <p role="status">{isError ? (tr ? "Bağlantı kurulamadı." : "Connection failed.") : "…"}</p>
+        <p role="status">{tr ? "Bağlantı kurulamadı." : "Connection failed."}</p>
       )}
       {(isError || lock) && (
         <div className="flex gap-2">

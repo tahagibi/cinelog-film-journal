@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { OfficialMark } from "./official";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -66,7 +67,7 @@ export function People({
       {people.isError ? (
         <ErrorNote message={t("Search failed.")} onRetry={() => void people.refetch()} />
       ) : !people.data || term !== (query || value.trim()) ? (
-        <p role="status">{t("Loading")}…</p>
+        <CineLoading compact />
       ) : !visible.length ? (
         <p className="text-sm text-muted-foreground">
           {t(term ? "No people found" : "No suggestions yet")}

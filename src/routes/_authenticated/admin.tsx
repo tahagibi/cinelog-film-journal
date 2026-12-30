@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -37,19 +38,18 @@ function OwnerGate() {
   const owner = useOwner();
   const tr = useLang().lang === "tr";
   const { userId } = useMe();
+  if (owner.isPending) return <CineLoading inline />;
   if (!owner.data || owner.error)
     return (
       <Page title="CineLog">
         <p role="status">
-          {owner.isPending
-            ? "…"
-            : owner.error
-              ? tr
-                ? "Yetki kontrol edilemedi."
-                : "Access check failed."
-              : tr
-                ? "Bu sayfaya erişimin yok."
-                : "Access denied."}
+          {owner.error
+            ? tr
+              ? "Yetki kontrol edilemedi."
+              : "Access check failed."
+            : tr
+              ? "Bu sayfaya erişimin yok."
+              : "Access denied."}
         </p>
         <Link className="underline" to="/settings">
           {tr ? "Ayarlara dön" : "Settings"}
@@ -327,7 +327,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
             {t("İşlem tamamlanamadı. Yenileyip tekrar dene.", "Request failed. Refresh and retry.")}
           </p>
         ) : null}
-        {result.isPending ? <p role="status">{t("Yükleniyor…", "Loading…")}</p> : null}
+        {result.isPending ? <CineLoading compact /> : null}
         {data && !data.items.length ? (
           <div
             role="status"

@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
@@ -221,7 +222,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           />
         </div>
       ) : (
-        <p role="status">…</p>
+        <CineLoading compact />
       )}
       {!value.trim() && !expanded && (
         <>
@@ -365,7 +366,7 @@ function Results({
     q.isError && !q.isFetchNextPageError ? (
       <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
     ) : q.isPending ? (
-      <p>{t("Loading")}…</p>
+      <CineLoading compact />
     ) : q.hasNextPage && !!tab && expanded ? (
       <More
         load={() => void q.fetchNextPage()}

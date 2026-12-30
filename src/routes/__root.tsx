@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { supabase } from "@/integrations/supabase/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -6,11 +7,12 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { loadSession } from "@/lib/session";
@@ -130,26 +132,9 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <div
-          id="cine-loading"
-          style={{
-            background: "#0e0e12",
-            color: "#fafafa",
-            fontFamily: "Georgia,serif",
-            textAlign: "center",
-            paddingTop: "42vh",
-            minHeight: "100vh",
-          }}
-        >
-          <strong style={{ fontSize: 28 }}>CineLog</strong>
-          <div style={{ margin: "16px auto", height: 3, width: 64, background: "#c61030" }} />
-          <a href="/login?retry=1" style={{ color: "#ddd", fontSize: 14 }}>
-            Giriş yap · Sign in
-          </a>
-        </div>
-        <style>
-          {"#cine-loading:has(~ :not(script,style,link,template,noscript)){display:none}"}
-        </style>
+        <noscript>
+          <style>{".cine-screen {display:none}"}</style>JavaScript is required · JavaScript gerekli
+        </noscript>
         {children}
         <Scripts />
       </body>
@@ -159,8 +144,12 @@ function RootShell({ children }: { children: ReactNode }) {
 
 // The hosted font stylesheet must not block first paint.
 function RootComponent() {
+  const landing = useRouterState({ select: (s) => s.location.pathname === "/" });
+  // The public HTML cannot know whether the browser has a session.
+  const [checking, setChecking] = useState(landing);
+  const waiting = checking && landing;
+
   useEffect(() => {
-    document.getElementById("cine-loading")?.setAttribute("hidden", "");
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href =
@@ -192,6 +181,7 @@ function RootComponent() {
         queryClient.clear();
         window.location.replace("/");
       }
+      if (event === "INITIAL_SESSION" || !session) setChecking(false);
       active = session?.user.id;
     });
     let active: string | undefined;
@@ -204,7 +194,16 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <LangProvider>
-        <Outlet />
+        {waiting ? (
+          <>
+            <CineLoading />
+            <div hidden>
+              <Outlet />
+            </div>
+          </>
+        ) : (
+          <Outlet />
+        )}
       </LangProvider>
       <Toaster />
     </QueryClientProvider>

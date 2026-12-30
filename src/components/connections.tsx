@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { useMe } from "@/hooks/use-me";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -65,7 +66,7 @@ export function Connections({
           className="max-h-[55dvh] overflow-y-auto divide-y"
         >
           {list.isPending ? (
-            t("Loading")
+            <CineLoading compact />
           ) : list.isError ? (
             <ErrorNote
               message={t("Could not load who you follow.")}

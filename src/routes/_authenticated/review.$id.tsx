@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { displayDate } from "@/lib/display-date";
 import { ManageItem, OfficialMark } from "@/components/official";
@@ -16,7 +17,7 @@ import { toast } from "sonner";
 import { Page } from "@/components/app-shell";
 import { MemberAvatar } from "@/components/member-avatar";
 import { ReviewCard } from "@/components/review-card";
-import { EmptyState, ErrorNote, ReviewSkeleton } from "@/components/states";
+import { EmptyState, ErrorNote } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useMe } from "@/hooks/use-me";
@@ -49,7 +50,7 @@ function ReviewPage() {
             onRetry={() => void review.refetch()}
           />
         ) : review.isPending ? (
-          <ReviewSkeleton />
+          <CineLoading inline />
         ) : !review.data || blocked.includes(review.data.userId) || !userId ? (
           <EmptyState title={t("Review unavailable")} />
         ) : (
@@ -235,7 +236,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
           onRetry={() => void comments.refetch()}
         />
       ) : !comments.data ? (
-        <p>{t("Loading")}…</p>
+        <CineLoading compact />
       ) : !rows.length ? (
         <EmptyState title={t("No comments yet")} />
       ) : (

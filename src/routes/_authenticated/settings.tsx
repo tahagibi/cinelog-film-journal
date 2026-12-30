@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ConsoleLink } from "@/components/community-tools";
 import { SyncSetting } from "@/components/device";
@@ -82,7 +83,7 @@ function Settings() {
           ) : profile ? (
             <Editor privacyOnly={section === "privacy"} key={profile.user_id} profile={profile} />
           ) : (
-            t("Loading")
+            <CineLoading inline />
           )}
         </div>
         {section === "appearance" && (

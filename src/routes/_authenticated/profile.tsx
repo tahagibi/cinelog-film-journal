@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { createFileRoute } from "@tanstack/react-router";
 import { Page } from "@/components/app-shell";
 import { ProfileView } from "@/components/profile-view";
@@ -20,7 +21,7 @@ function MyProfile() {
       ) : profile && userId ? (
         <ProfileView profile={profile} me={userId} />
       ) : (
-        t("Loading")
+        <CineLoading inline />
       )}
     </Page>
   );

@@ -1,3 +1,4 @@
+import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { DatePicker } from "@/components/date-picker";
@@ -186,7 +187,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
         />
       </Page>
     );
-  if (film.isPending) return <Page title={t("Loading")}>{null}</Page>;
+  if (film.isPending) return <CineLoading inline />;
   const f = film.data;
   if (!f)
     return (
@@ -510,7 +511,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
             onRetry={() => void reviews.refetch()}
           />
         ) : on && reviews.isPending ? (
-          t("Loading")
+          <CineLoading compact />
         ) : reviews.data?.pages[0]?.items.length ? (
           reviews.data.pages
             .flatMap((page) => page.items)
