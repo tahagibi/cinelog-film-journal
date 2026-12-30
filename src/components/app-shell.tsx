@@ -138,7 +138,10 @@ function MemberShell() {
         </a>
 
         {/* Desktop sidebar */}
-        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col overflow-y-auto border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex">
+        <aside
+          data-resume="sidebar"
+          className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col overflow-y-auto border-r border-border bg-background/80 px-6 pb-6 pt-[38px] lg:flex"
+        >
           <Wordmark />
           <nav aria-label={t("Main")} className="mt-[58px] flex flex-col gap-[5px]">
             {NAV.map((item) => (

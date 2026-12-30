@@ -10,7 +10,7 @@ import { Bulletins, OfficialAlerts, BadgeNotice } from "./bulletins";
 import { useChat } from "@/hooks/use-chat";
 import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
-import { useState } from "react";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSocial } from "@/hooks/use-social";
@@ -66,7 +66,7 @@ export function Notifications() {
     result,
   } = useActivity(local && state.isError);
   const [kind, setKind] = useEntryState("inbox.kind", "");
-  const [openPost, setOpenPost] = useState("");
+  const [openPost, setOpenPost] = useEntryState("inbox.openPost", "");
   const [date, setDate] = useEntryState("inbox.date", "");
   const [unread, setUnread] = useEntryState("inbox.unread", false);
   const [limit, setLimit] = useEntryState("inbox.limit", 30);
@@ -253,7 +253,7 @@ export function Saved({ pins = false, shared }: { pins?: boolean; shared?: strin
   const { prefs, update } = useLibrary();
   const tr = useLang().lang === "tr";
   const items = shared ?? (pins ? prefs.pins : prefs.saved);
-  const [limit, setLimit] = useState(10);
+  const [limit, setLimit] = useEntryState("pins.limit", 10);
   return (
     <section className="max-w-3xl space-y-3">
       {!items.length && <EmptyState title={tr ? "Kaydedilen gönderi yok" : "Nothing saved yet"} />}

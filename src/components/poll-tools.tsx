@@ -63,10 +63,12 @@ export function FilmVote({ p, film, room, send, busy, tr }: Ballot & { film: str
 }
 
 export function PollPosters({
+  resumeId,
   films,
   tr,
   active,
 }: {
+  resumeId?: string;
   films: (FilmLite & { votes?: number })[];
   tr: boolean;
   active?: Omit<Ballot, "tr"> | undefined;
@@ -115,6 +117,7 @@ export function PollPosters({
               const el = e.currentTarget;
               if (el.clientWidth) set(Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
             }}
+            data-resume={resumeId}
             className="flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
           >
             {films.map((f) => (

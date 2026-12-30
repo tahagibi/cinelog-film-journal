@@ -500,7 +500,7 @@ export function Shelf({ title, items }: { title: string; items: FilmLite[] }) {
   return (
     <section className="my-8 min-w-0">
       <h2 className="mb-4 font-display text-xl font-semibold">{title}</h2>
-      <ul className="flex snap-x gap-4 overflow-x-auto pb-3">
+      <ul data-resume={"shelf-" + title} className="flex snap-x gap-4 overflow-x-auto pb-3">
         {items.map((f) => (
           <li key={f.ref} className="w-28 shrink-0 snap-start sm:w-36">
             <Link to="/film/$ref" params={{ ref: f.ref }}>

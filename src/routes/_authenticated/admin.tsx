@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
@@ -350,7 +351,8 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
         <div className="space-y-3">
           {data?.items.slice(0, 20).map((row) =>
             "email" in row ? (
-              <details
+              <ResumeDetails
+                resumeId={"account." + row.id}
                 className="rounded-xl border bg-card p-4 text-sm [overflow-wrap:anywhere]"
                 key={row.id}
               >
@@ -435,7 +437,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                   )}
                   {row.id !== id && <AccountControl row={row} />}
                 </div>
-              </details>
+              </ResumeDetails>
             ) : (
               <article
                 key={row.id}

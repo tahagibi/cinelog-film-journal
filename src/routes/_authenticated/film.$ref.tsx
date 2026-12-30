@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { DatePicker } from "@/components/date-picker";
 import { getShowcase } from "@/lib/text-posts.functions";
@@ -389,7 +390,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               first={log.data?.watched_on ?? log.data?.created_at.slice(0, 10) ?? today}
             />
           )}
-          <details className="space-y-3 rounded-xl border bg-card px-4 py-3">
+          <ResumeDetails resumeId="note" className="space-y-3 rounded-xl border bg-card px-4 py-3">
             <summary className="cursor-pointer text-sm font-medium">
               <LockKeyhole className="inline size-4 mr-2" />
               {t("Private note")}
@@ -447,7 +448,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
                 {!note.trim() && savedNote.data ? t("Delete") : t("Save note")}
               </Button>
             </div>
-          </details>
+          </ResumeDetails>
         </div>
       </div>
       {id && prefs.lists.some((l) => l.films.some((item) => item.ref === id)) && (

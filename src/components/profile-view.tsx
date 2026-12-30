@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
@@ -260,7 +261,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
         <Shelf title={tr ? "Favori filmler" : "Favourite films"} items={shared.favorites} />
       )}
       {shared && !!shared.lists.length && (
-        <details className="rounded-xl border p-4">
+        <ResumeDetails resumeId="profile-lists" className="rounded-xl border p-4">
           <summary className="cursor-pointer">
             {tr ? "Paylaşılan listeler" : "Shared lists"} · {shared.lists.length}
           </summary>
@@ -297,7 +298,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               )}
             </div>
           ))}
-        </details>
+        </ResumeDetails>
       )}
       {allowed ? (
         <Activity key={id} id={id} me={me} pins={shared?.pins ?? []} />

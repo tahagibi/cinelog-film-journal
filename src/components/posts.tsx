@@ -835,6 +835,7 @@ export function PostCard({
       ) : (
         <>
           <CardText
+            resumeId={"post." + post.id}
             key={post.body}
             body={post.body}
             tr={tr}

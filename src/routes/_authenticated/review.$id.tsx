@@ -78,17 +78,17 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
       p.slice(0, 30).filter((c) => !blocked.includes(c.user_id)),
     ) ?? [],
   );
-  const located = useRef("");
+  const [located, markLocated] = useEntryState("located." + id, "");
   useEffect(() => {
     const hash = location.hash;
-    if (!/^#comment-[a-f0-9-]{36}$/i.test(hash) || located.current === hash) return;
+    if (!/^#comment-[a-f0-9-]{36}$/i.test(hash) || located === hash) return;
     const el = document.getElementById(hash.slice(1));
     if (el) {
-      located.current = hash;
+      markLocated(hash);
       el.scrollIntoView({ block: "center" });
     } else if (comments.hasNextPage && !comments.isFetching && !comments.isError)
       void comments.fetchNextPage();
-  }, [comments]);
+  }, [comments, located, markLocated]);
   const [reply, setReply] = useState<string | null>(null);
   const target = rows.find((r) => r.id === reply);
   const tr = lang === "tr";

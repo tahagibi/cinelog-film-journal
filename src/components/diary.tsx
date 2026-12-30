@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { displayDate } from "@/lib/display-date";
 import { DatePicker } from "@/components/date-picker";
@@ -33,7 +34,7 @@ export function Rewatch({ id, first }: { id: string; first: string }) {
   const dates = prefs.rewatches[id] ?? [];
   const save = (next: string[]) => update({ rewatches: { ...prefs.rewatches, [id]: next } });
   return (
-    <details className="rounded-xl border p-3 text-sm">
+    <ResumeDetails resumeId={"log-date." + id} className="rounded-xl border p-3 text-sm">
       <summary className="cursor-pointer font-medium">
         {tr ? "Tekrar izledim" : "Log a rewatch"} · {dates.length + 1} {tr ? "izleme" : "viewings"}
       </summary>
@@ -65,7 +66,7 @@ export function Rewatch({ id, first }: { id: string; first: string }) {
           </Button>
         </div>
       ))}
-    </details>
+    </ResumeDetails>
   );
 }
 
@@ -282,7 +283,7 @@ export function Calendar({ rows }: { rows: VaultEntry[] }) {
   const nav =
     "grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-border bg-background/50 transition-colors hover:border-primary/50 hover:bg-primary/10 disabled:cursor-default disabled:opacity-30";
   return (
-    <details className="group/calendar mb-5 rounded-2xl border bg-card">
+    <ResumeDetails resumeId="calendar" className="group/calendar mb-5 rounded-2xl border bg-card">
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 hover:bg-white/[.025] [&::-webkit-details-marker]:hidden">
         <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
           <CalendarDays className="size-5" />
@@ -464,7 +465,7 @@ export function Calendar({ rows }: { rows: VaultEntry[] }) {
               {tr ? "Bu ay kayıt yok." : "No viewings this month."}
             </div>
           ) : (
-            <div className="max-h-80 divide-y overflow-y-auto">
+            <div data-resume="calendar" className="max-h-80 divide-y overflow-y-auto">
               {shown.map((r, i) => (
                 <Link
                   key={r.film.ref + "-" + i}
@@ -491,6 +492,6 @@ export function Calendar({ rows }: { rows: VaultEntry[] }) {
           )}
         </section>
       </div>
-    </details>
+    </ResumeDetails>
   );
 }

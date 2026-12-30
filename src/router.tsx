@@ -18,15 +18,18 @@ export const getRouter = () => {
 
   if (typeof window !== "undefined" && typeof ResizeObserver !== "undefined") {
     // TanStack restores immediately. Retry clipped positions while async lists grow.
-    const positions = new Map<string, { y: number; panels: Map<string, number> }>();
+    type Offset = { x: number; y: number };
+    const positions = new Map<string, { y: number; panels: Map<string, Offset> }>();
     let cancel = () => {};
     router.subscribe("onBeforeNavigate", ({ fromLocation }) => {
       cancel();
       const key = fromLocation?.state.__TSR_key;
       if (!key) return;
-      const panels = new Map<string, number>();
+      const panels = new Map<string, Offset>();
       document.querySelectorAll<HTMLElement>("[data-resume]").forEach((el) => {
-        if (el.scrollTop) panels.set(el.dataset["resume"]!, el.scrollTop);
+        const name = el.dataset["resume"]!;
+        if (el.scrollTop || el.scrollLeft || name === "messages")
+          panels.set(name, { x: el.scrollLeft, y: el.scrollTop });
       });
       if (positions.size >= 80) positions.delete(positions.keys().next().value!);
       positions.set(key, { y: window.scrollY, panels });
@@ -48,8 +51,10 @@ export const getRouter = () => {
           const name = el.dataset["resume"]!,
             goal = pending.get(name);
           if (goal === undefined) return;
-          el.scrollTop = goal;
-          if (Math.abs(el.scrollTop - goal) < 2) pending.delete(name);
+          resize.observe(el);
+          el.scrollTo({ top: goal.y, left: goal.x, behavior: "instant" });
+          if (Math.abs(el.scrollTop - goal.y) < 2 && Math.abs(el.scrollLeft - goal.x) < 2)
+            pending.delete(name);
         });
         if (!y && !pending.size) cancel();
       };
@@ -64,12 +69,14 @@ export const getRouter = () => {
         cancelAnimationFrame(frame);
         clearTimeout(timeout);
         resize.disconnect();
+        document.removeEventListener("load", schedule, true);
         mutation.disconnect();
         events.forEach((event) => window.removeEventListener(event, cancel, true));
       };
       events.forEach((event) =>
         window.addEventListener(event, cancel, { capture: true, passive: true }),
       );
+      document.addEventListener("load", schedule, true);
       resize.observe(document.body);
       mutation.observe(document.body, { childList: true, subtree: true });
       timeout = window.setTimeout(cancel, 6000);

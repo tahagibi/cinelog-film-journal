@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { displayDate } from "@/lib/display-date";
 import { BadgeContext } from "@/lib/badge-context";
 import { useMemo } from "react";
@@ -113,14 +114,14 @@ export function Bulletins({ archive = false }: { archive?: boolean }) {
         <p role="alert">{tr ? "Kapatılamadı. Tekrar dene." : "Could not dismiss. Retry."}</p>
       )}
       {archive && !!rest.length && (
-        <details>
+        <ResumeDetails resumeId="archive">
           <summary className="mb-3 cursor-pointer text-sm">
             {tr ? "Önceki duyurular" : "Earlier announcements"} · {rest.length}
           </summary>
           {rest.map((item) => (
             <Bulletin key={item.id} {...item} />
           ))}
-        </details>
+        </ResumeDetails>
       )}
     </>
   );
@@ -208,12 +209,12 @@ export function OfficialAlerts({
     <>
       {links[0]}
       {list.length > 1 && (
-        <details>
+        <ResumeDetails resumeId="official-archive">
           <summary className="mb-2 cursor-pointer text-sm">
             {tr ? "Önceki CineLog bildirimleri" : "Earlier CineLog notices"}
           </summary>
           {links.slice(1)}
-        </details>
+        </ResumeDetails>
       )}
     </>
   );

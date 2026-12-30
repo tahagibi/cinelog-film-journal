@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { OfficialMark } from "./official";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { together } from "@/lib/journal";
@@ -5,7 +6,7 @@ import { More } from "./journal";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useSearchTerm } from "@/hooks/use-search-term";
-import { useState } from "react";
+
 import { FollowButton } from "@/components/follow-button";
 import { MemberAvatar } from "@/components/member-avatar";
 import { ErrorNote } from "@/components/states";
@@ -25,7 +26,7 @@ export function People({
 }) {
   const { t } = useLang();
   const { userId } = useMe();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useEntryState("people.query." + searchable, "");
   const debounced = useSearchTerm(value);
   const term = query || debounced;
   const people = useInfiniteQuery({

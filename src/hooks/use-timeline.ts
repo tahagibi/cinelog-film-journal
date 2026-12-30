@@ -1,3 +1,4 @@
+import { useResumePages } from "@/hooks/use-entry-state";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useSocial } from "@/hooks/use-social";
 import { mergeTimeline, type Entry } from "@/lib/timeline";
@@ -86,6 +87,9 @@ export function useTimeline({
     getNextPageParam: (last, pages) => (last.length === 30 ? pages.length : undefined),
     enabled: !!state.data && !visitor,
   });
+  const scope = JSON.stringify([userId, visitor, likes, author, stream]);
+  useResumePages("reviews." + scope, list);
+  useResumePages("posts." + scope, text);
   const sources = [
     list,
     text,

@@ -1,5 +1,6 @@
+import { useEntryState, useResumePages } from "@/hooks/use-entry-state";
 import { OfficialMark } from "./official";
-import { useState } from "react";
+
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,7 +14,7 @@ import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from "./ui/drawer";
 type Props = { target: string; count: number; tr: boolean; viewer: string | null | undefined };
 export function PostLikes(props: Props) {
   const { count, tr } = props;
-  const [panel, setPanel] = useState<"sheet" | "modal" | null>(null);
+  const [panel, setPanel] = useEntryState<"sheet" | "modal" | null>("likes." + props.target, null);
   const close = () => setPanel(null);
   const title = (
     <span className="flex items-center gap-2.5 border-b px-5 pb-4 pt-5 pr-14 text-base font-semibold">
@@ -63,7 +64,7 @@ export function PostLikes(props: Props) {
             >
               <X size={17} />
             </DrawerClose>
-            <People {...props} close={close} />
+            <People {...props} />
           </DrawerContent>
         </Drawer>
       )}
@@ -79,7 +80,7 @@ export function PostLikes(props: Props) {
             className="flex max-h-[min(76dvh,38rem)] max-w-[26rem] flex-col gap-0 overflow-hidden rounded-3xl bg-card p-0 pb-2 sm:rounded-3xl [&>button]:top-5 [&>button]:rounded-full [&>button]:bg-secondary [&>button]:p-2"
           >
             <DialogTitle>{title}</DialogTitle>
-            <People {...props} close={close} />
+            <People {...props} />
           </DialogContent>
         </Dialog>
       )}
@@ -87,7 +88,7 @@ export function PostLikes(props: Props) {
   );
 }
 
-function People({ target, tr, viewer, close }: Props & { close: () => void }) {
+function People({ target, tr, viewer }: Props) {
   const load = useServerFn(getPostLikers);
   const q = useInfiniteQuery({
     queryKey: ["post-likers", viewer, target],
@@ -98,9 +99,13 @@ function People({ target, tr, viewer, close }: Props & { close: () => void }) {
     gcTime: 0,
     refetchInterval: 30000,
   });
+  useResumePages("likes." + target, q);
   const people = [...new Map(q.data?.pages.flatMap((p) => p.items).map((p) => [p.id, p])).values()];
   return (
-    <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-1">
+    <div
+      data-resume={"likes." + target}
+      className="min-h-0 overflow-y-auto overscroll-contain px-3 py-1"
+    >
       {q.isPending ? (
         <div role="status" className="grid h-32 place-items-center text-muted-foreground">
           <LoaderCircle
@@ -134,7 +139,6 @@ function People({ target, tr, viewer, close }: Props & { close: () => void }) {
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:text-primary"
                   to="/u/$username"
                   params={{ username: person.username }}
-                  onClick={close}
                 >
                   <MemberAvatar
                     src={person.photo}

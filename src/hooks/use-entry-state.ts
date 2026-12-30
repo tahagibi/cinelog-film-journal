@@ -32,3 +32,23 @@ export function useEntryState<T>(field: string, initial: T): [T, Dispatch<SetSta
   );
   return [state.value, update];
 }
+
+// Re-fetch evicted pages under current access rules. Keep only the depth, never the rows.
+export function useResumePages(
+  field: string,
+  query: {
+    data: { pages: readonly unknown[] } | undefined;
+    hasNextPage: boolean;
+    isFetching: boolean;
+    isError: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  },
+) {
+  const [depth, remember] = useEntryState("pages." + field, 1);
+  const { data, hasNextPage, isFetching, isError, fetchNextPage } = query;
+  const count = data?.pages.length ?? 0;
+  useEffect(() => {
+    if (count > depth) remember(count);
+    else if (count && count < depth && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [count, depth, hasNextPage, isFetching, isError, fetchNextPage, remember]);
+}

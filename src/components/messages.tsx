@@ -49,7 +49,7 @@ import { MemberAvatar } from "./member-avatar";
 import { Report } from "@/components/report";
 import { closeMatch } from "@/lib/journal";
 import { EmojiPicker } from "./emoji-picker";
-import { useRef } from "react";
+import { useRef, useLayoutEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { readChat, chatPhoto } from "@/lib/chat.functions";
 import { useState, useEffect } from "react";
@@ -657,7 +657,7 @@ function NewChat({
 function LiveRoom({ id, back }: { id: string; back: () => void }) {
   const { userId, tr, send } = useChat();
   const load = useServerFn(readChat);
-  const [limit, setLimit] = useState(30);
+  const [limit, setLimit] = useEntryState("chat.limit." + id, 30);
   const q = useQuery({
     queryKey: ["chat", userId, "room", id, limit],
     placeholderData: (previous, query) =>
@@ -788,8 +788,8 @@ function Conversation({
   }, [end]);
   const voting = r.poll && votingOpen(r.poll, Date.now());
 
-  const [search, setSearch] = useState(""),
-    [kind, setKind] = useState("all"),
+  const [search, setSearch] = useEntryState("chat.search." + r.id, ""),
+    [kind, setKind] = useEntryState("chat.kind." + r.id, "all"),
     [processing, setProcessing] = useState(false);
   const followBottom = useRef(true);
   const [jump, setJump] = useState(false);
@@ -814,7 +814,7 @@ function Conversation({
       (entry?.photo ? (tr ? "Fotoğraf" : "Photo") : tr ? "Mesaj bulunamadı" : "Message unavailable")
     );
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = log.current;
     if (el && followBottom.current) el.scrollTop = el.scrollHeight;
     else if (el) setJump(true);
@@ -830,14 +830,17 @@ function Conversation({
     setBody(value);
     typing(!!value.trim());
   }
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useEntryState("chat.find." + r.id, false);
   const [report, setReport] = useState(false);
   const [confirming, setConfirming] = useState<
     "block" | "restrict" | "clear" | "leave" | "deleteGroup" | null
   >(null);
   const clearThrough = useRef<string | null>(null);
   const menuTap = useTapMenu();
-  const [panel, setPanel] = useState<"members" | "watchlist" | "poll" | null>(null);
+  const [panel, setPanel] = useEntryState<"members" | "watchlist" | "poll" | null>(
+    "chat.panel." + r.id,
+    null,
+  );
   const option = (key: "hideSeen" | "pinned" | "restricted") =>
     send("roomOption", { room, key, enabled: !r[key] });
   const confirmations = {
@@ -1179,6 +1182,7 @@ function Conversation({
           >
             <DialogContent
               aria-describedby={undefined}
+              data-resume="chat-tools"
               className="max-h-[82dvh] w-[calc(100%-1.5rem)] grid-cols-1 overflow-y-auto overscroll-contain rounded-3xl bg-card p-5"
             >
               <DialogTitle className="pr-6 font-display text-xl">
@@ -1294,6 +1298,7 @@ function Conversation({
                 </div>
               </div>
               <PollPosters
+                resumeId={"poll-" + m.pollStart.id}
                 tr={tr}
                 active={
                   voting && r.poll?.id === m.pollStart.id
@@ -1577,7 +1582,7 @@ function Group({
   close: () => void;
 }) {
   const { send, tr, userId, busy } = useChat();
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useEntryState("chat.filter." + r.id, "");
   const [mode, setMode] = useState<Mode>("approval");
   const [duration, setDuration] = useState(60);
   const room = r.id,

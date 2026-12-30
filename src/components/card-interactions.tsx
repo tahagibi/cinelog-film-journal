@@ -1,3 +1,4 @@
+import { useEntryState } from "@/hooks/use-entry-state";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Heart } from "lucide-react";
@@ -96,12 +97,14 @@ export function InteractiveCard({
 }
 
 export function CardText({
+  resumeId,
   body,
   tr,
   full = false,
   hidden = false,
   className = "",
 }: {
+  resumeId?: string;
   body: string;
   tr: boolean;
   full?: boolean;
@@ -109,7 +112,7 @@ export function CardText({
   className?: string;
 }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useEntryState("expanded." + resumeId, false);
   const [clipped, setClipped] = useState(false);
   useEffect(() => {
     const el = ref.current;

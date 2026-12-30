@@ -200,6 +200,21 @@ export function AuthPage({ mode }: { mode: Mode }) {
           <Link
             className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
             to={back}
+            replace
+            onClick={(event) => {
+              if (
+                !password &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.altKey &&
+                !event.shiftKey &&
+                event.button === 0 &&
+                window.history.state?.__TSR_index > 0
+              ) {
+                event.preventDefault();
+                window.history.back();
+              }
+            }}
           >
             <ArrowLeft size={16} />
             {t("Geri", "Back")}

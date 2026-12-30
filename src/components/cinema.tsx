@@ -2,7 +2,7 @@ import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
-import { useState } from "react";
+
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -84,7 +84,12 @@ export function Artist({
                 <p className="mb-2 text-sm text-muted-foreground">
                   {[person.born, person.place].filter(Boolean).join(" · ")}
                 </p>
-                <p className="max-h-48 overflow-auto whitespace-pre-line text-sm">{person.bio}</p>
+                <p
+                  data-resume={"artist-bio-" + id}
+                  className="max-h-48 overflow-auto whitespace-pre-line text-sm"
+                >
+                  {person.bio}
+                </p>
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,7 +143,7 @@ export function Credits({ info }: { info: Info }) {
     enabled: !!userId && !!info.parts.length,
   });
   const seen = new Set(history.data?.map((entry) => entry.film.tmdbRef));
-  const [remaining, setRemaining] = useState(false);
+  const [remaining, setRemaining] = useEntryState("credits.remaining", false);
 
   const { lang } = useLang();
   const tr = lang === "tr";

@@ -1,3 +1,4 @@
+import { ResumeDetails } from "@/components/resume-details";
 import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
 import { Link } from "@tanstack/react-router";
 import { useLang } from "@/lib/i18n";
@@ -78,12 +79,12 @@ export function BroadcastInbox({ items }: { items: Broadcast[] }) {
         <p role="alert">{tr ? "Okundu bilgisi kaydedilemedi." : "Could not mark as read."}</p>
       )}
       {rows.length > 1 && (
-        <details>
+        <ResumeDetails resumeId="broadcasts">
           <summary className="mb-2 cursor-pointer text-sm">
             {tr ? "Önceki CineLog mesajları" : "Earlier CineLog messages"} · {rows.length - 1}
           </summary>
           {rows.slice(1)}
-        </details>
+        </ResumeDetails>
       )}
     </>
   );

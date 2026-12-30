@@ -1,3 +1,5 @@
+import { useEntryState, useResumePages } from "@/hooks/use-entry-state";
+import { ResumeDetails } from "@/components/resume-details";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { toast } from "sonner";
 import { NotificationCard } from "./broadcasts";
@@ -304,8 +306,8 @@ function EmptyTrash({ userId }: { userId: string | null | undefined }) {
 function Catalog({ mode }: { mode: CatalogMode }) {
   const tr = useLang().lang === "tr",
     { userId } = useMe();
-  const [q, set] = useState(""),
-    [term, search] = useState("");
+  const [q, set] = useEntryState("office.q." + mode, ""),
+    [term, search] = useState(q.trim());
   useEffect(() => {
     const timer = setTimeout(() => search(q.trim()), 350);
     return () => clearTimeout(timer);
@@ -318,6 +320,7 @@ function Catalog({ mode }: { mode: CatalogMode }) {
     gcTime: 0,
     retry: 1,
   });
+  useResumePages("office." + mode + "." + term, result);
   const rows = result.data?.pages.flatMap((p) => p.rows) ?? [];
   const { hasNextPage, isFetching, fetchNextPage, isError } = result;
   useEffect(() => {
@@ -418,9 +421,9 @@ function Catalog({ mode }: { mode: CatalogMode }) {
 }
 export function Office() {
   const tr = useLang().lang === "tr";
-  const [tab, go] = useState<CatalogMode | "compose" | "notify">("compose");
+  const [tab, go] = useEntryState<CatalogMode | "compose" | "notify">("office.tab", "compose");
   return (
-    <details className="rounded-2xl border bg-card p-4">
+    <ResumeDetails resumeId="office" className="rounded-2xl border bg-card p-4">
       <summary className="cursor-pointer font-medium">
         <FolderSearch className="mr-2 inline size-4" />
         {tr ? "Resmî hesap ve içerik yönetimi" : "Official account & content"}
@@ -444,7 +447,7 @@ export function Office() {
       ) : (
         <Catalog key={tab} mode={tab} />
       )}
-    </details>
+    </ResumeDetails>
   );
 }
 

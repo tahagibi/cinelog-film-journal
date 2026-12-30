@@ -141,6 +141,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
           </div>
           <div className="relative mt-2">
             <CardText
+              resumeId={"review." + review.id}
               key={review.body}
               body={review.body}
               tr={tr}

@@ -226,7 +226,7 @@ export function Collections() {
   const [title, setTitle] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [deleting, setDeleting] = useState("");
-  const [sorting, setSorting] = useState("");
+  const [sorting, setSorting] = useEntryState("collections.sorting", "");
   const [search, setSearch] = useEntryState("collections.search", "");
   const lists = prefs.lists.filter(
     (l) =>
@@ -431,7 +431,7 @@ export function Collections() {
                     {tr ? "Bitti" : "Done"}
                   </Button>
                 </div>
-                <div className="max-h-80 divide-y overflow-y-auto">
+                <div data-resume="sorting" className="max-h-80 divide-y overflow-y-auto">
                   {l.films.map((f, index) => (
                     <div key={f.ref} className="flex items-center gap-1 py-2 text-sm">
                       <span className="w-5 text-xs text-muted-foreground">{index + 1}</span>
@@ -503,7 +503,10 @@ export function Collections() {
                 </div>
               </div>
             ) : (
-              <ul className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-4 pt-1">
+              <ul
+                data-resume={"collection-" + l.name}
+                className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-4 pt-1"
+              >
                 {l.films.map((f) => (
                   <li key={f.ref} className="w-24 shrink-0 snap-start sm:w-28">
                     <Link
