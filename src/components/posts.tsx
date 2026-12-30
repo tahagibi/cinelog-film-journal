@@ -1,3 +1,4 @@
+import { useTapMenu } from "@/hooks/use-tap-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark, ManageItem } from "./official";
 import { PostLikes } from "./post-likes";
@@ -120,7 +121,19 @@ export function Photo({
     </label>
   );
 }
-export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
+type FilmPickerProps =
+  | { pick: (f: FilmLite) => void; multi?: never }
+  | {
+      pick?: never;
+      multi: {
+        max: number;
+        existing: string[];
+        busy: boolean;
+        save: (refs: string[], done: () => void) => void;
+      };
+    };
+export function FilmPicker({ pick, multi }: FilmPickerProps) {
+  const [selected, select] = useState<FilmLite[]>([]);
   const [open, setOpen] = useState(false),
     [value, setValue] = useState("");
   const { t, lang } = useLang();
@@ -135,13 +148,24 @@ export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
     enabled: open,
   });
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (multi?.busy) return;
+        setOpen(v);
+        select([]);
+        setValue("");
+      }}
+    >
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          + Film
+        <Button disabled={multi?.busy} size="sm" variant="outline">
+          {multi ? (lang === "tr" ? "+ Film seç" : "+ Select films") : "+ Film"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-auto" aria-describedby={undefined}>
+      <DialogContent
+        className="max-h-[85dvh] w-[calc(100%-1.5rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] rounded-2xl bg-card p-4"
+        aria-describedby={undefined}
+      >
         <DialogTitle>{t("Search films")}</DialogTitle>
         <Input
           aria-label={t("Search films")}
@@ -150,31 +174,87 @@ export function FilmPicker({ pick }: { pick: (f: FilmLite) => void }) {
           maxLength={100}
           onChange={(e) => setValue(e.target.value)}
         />
-        {films.isError
-          ? t("Search failed.")
-          : !films.data
-            ? t("Loading")
-            : !films.data.results.length
-              ? t("No films found")
-              : films.data.results.map((f) => (
-                  <button
-                    type="button"
-                    key={f.ref}
-                    className="flex cursor-pointer items-center gap-3 text-left hover:bg-muted"
-                    onClick={() => {
-                      pick(f);
-                      setOpen(false);
-                    }}
-                  >
-                    <Poster
-                      filmRef={f.ref}
-                      title={f.title}
-                      src={f.posterUrl}
-                      className="w-10 shrink-0"
-                    />
-                    <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
-                  </button>
-                ))}
+        <div className="space-y-1 overflow-y-auto overscroll-contain">
+          {films.isError
+            ? t("Search failed.")
+            : !films.data
+              ? t("Loading")
+              : !films.data.results.length
+                ? t("No films found")
+                : films.data.results.map((f) => (
+                    <button
+                      type="button"
+                      key={f.ref}
+                      disabled={
+                        !!multi &&
+                        (multi.busy ||
+                          multi.existing.includes(f.ref) ||
+                          (selected.length >= multi.max && !selected.some((v) => v.ref === f.ref)))
+                      }
+                      aria-pressed={multi ? selected.some((v) => v.ref === f.ref) : undefined}
+                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2 text-left hover:bg-muted aria-pressed:bg-primary/20 disabled:opacity-40"
+                      onClick={() => {
+                        if (multi) {
+                          select((old) =>
+                            old.some((v) => v.ref === f.ref)
+                              ? old.filter((v) => v.ref !== f.ref)
+                              : [...old, f],
+                          );
+                          return;
+                        }
+                        pick(f);
+                        setOpen(false);
+                      }}
+                    >
+                      <Poster
+                        filmRef={f.ref}
+                        title={f.title}
+                        src={f.posterUrl}
+                        className="w-10 shrink-0"
+                      />
+                      <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
+                      {multi &&
+                        (selected.some((v) => v.ref === f.ref) ||
+                          multi.existing.includes(f.ref)) && (
+                          <span className="ml-auto text-destructive">✓</span>
+                        )}
+                    </button>
+                  ))}
+        </div>
+        {multi && (
+          <div className="space-y-2 border-t pt-3">
+            <div className="flex gap-1 overflow-x-auto">
+              {selected.map((f) => (
+                <button
+                  key={f.ref}
+                  type="button"
+                  disabled={multi.busy}
+                  onClick={() => select((old) => old.filter((v) => v.ref !== f.ref))}
+                  className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs"
+                >
+                  {f.title} ×
+                </button>
+              ))}
+            </div>
+            <Button
+              className="w-full"
+              disabled={multi.busy || !selected.length || selected.length > multi.max}
+              onClick={() =>
+                multi.save(
+                  selected.map((f) => f.ref),
+                  () => {
+                    setOpen(false);
+                    setValue("");
+                    select([]);
+                  },
+                )
+              }
+            >
+              {multi.busy ? "…" : lang === "tr" ? "Oylamaya ekle" : "Add to poll"} ·{" "}
+              {selected.length}/{multi.max}
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -550,6 +630,7 @@ export function PostCard({
 }) {
   const { send: rpc, tr, busy: sending, userId } = useSocial();
   const commentEditor = useRef<HTMLInputElement>(null);
+  const menuTap = useTapMenu();
   const plain = post.id.includes("_");
   const writer = useTextWriter(tr);
   const busy = sending || writer.isPending;
@@ -673,8 +754,9 @@ export function PostCard({
           </time>
         </div>
         {!embedded && (plain || !mine) && (
-          <DropdownMenu>
+          <DropdownMenu {...menuTap.root}>
             <DropdownMenuTrigger
+              {...menuTap.trigger}
               className="shrink-0 cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
               aria-label={tr ? "Gönderi seçenekleri" : "Post options"}
             >

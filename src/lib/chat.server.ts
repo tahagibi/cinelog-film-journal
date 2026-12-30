@@ -418,12 +418,23 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
       return;
     }
     requireAccess(p.phase === "draft");
-    if (a.action === "suggest") {
+    if (a.action === "addPollFilms") {
+      const refs = new Set(a.refs);
+      requireAccess(
+        owner &&
+          refs.size === a.refs.length &&
+          approved.length + refs.size <= 10 &&
+          p.options.length + refs.size <= 60 &&
+          !p.options.some((o) => refs.has(o.ref)),
+      );
+      const films = await Promise.all(a.refs.map((ref) => film(ctx, ref)));
+      p.options.push(...films.map((f) => ({ ...f, by: me, votes: 0, approved: true })));
+    } else if (a.action === "suggest") {
       requireAccess(
         (owner || p.mode !== "closed") &&
           approved.length < 10 &&
           p.options.length < 60 &&
-          !p.options.some((o) => o.ref === a.ref || (p.mode === "open" && o.by === me)),
+          !p.options.some((o) => o.ref === a.ref || (!owner && p.mode === "open" && o.by === me)),
       );
       p.options.push({
         ...(await film(ctx, a.ref)),

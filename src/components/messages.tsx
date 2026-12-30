@@ -1,3 +1,4 @@
+import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
@@ -14,6 +15,8 @@ import {
   AlertDialogCancel,
 } from "./ui/alert-dialog";
 import {
+  ListVideo,
+  Vote,
   Ellipsis,
   Bell,
   UserRound,
@@ -214,10 +217,18 @@ function ChatRow({
   );
 }
 
-export function Messages({ initial = "" }: { initial?: string }) {
+export function Messages({
+  initial = "",
+  onRoomChange,
+}: {
+  initial?: string;
+  onRoomChange?: (id: string) => void;
+}) {
   const chat = useChat();
   const { state, send, reason, tr, local } = chat;
-  const [selected, setSelected] = useState(initial);
+  const [localRoom, choose] = useState(initial);
+  const selected = onRoomChange ? initial : localRoom;
+  const setSelected = onRoomChange ?? choose;
   const [filter, setFilter] = useState(""),
     [scope, setScope] = useState<"all" | "unread" | "requests">("all");
   if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
@@ -235,8 +246,13 @@ export function Messages({ initial = "" }: { initial?: string }) {
   );
   const room = rooms.find((r) => r.id === selected);
   return (
-    <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,310px)_minmax(0,1fr)]">
-      <div className={room ? "hidden md:block min-w-0 space-y-3" : "min-w-0 space-y-3"}>
+    <div className="mx-auto grid h-full max-w-[1140px] grid-cols-1 grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+      <div
+        className={
+          (room ? "hidden md:flex " : "flex ") +
+          "min-h-0 min-w-0 flex-col gap-3 rounded-3xl border bg-card/50 p-3"
+        }
+      >
         <h1 className="font-display text-[28px] font-semibold">{tr ? "Mesajlar" : "Messages"}</h1>
         {!room && (
           <div className="flex items-center gap-2">
@@ -250,7 +266,7 @@ export function Messages({ initial = "" }: { initial?: string }) {
             />
           </div>
         )}
-        <div className="space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
           {!!rooms.length && (
             <>
               <div className="relative">
@@ -351,7 +367,7 @@ export function Messages({ initial = "" }: { initial?: string }) {
         </div>
       </div>
       {room ? (
-        <div className="min-w-0 space-y-2">
+        <div className="min-h-0 min-w-0">
           {local ? (
             <LiveRoom key={room.id} id={room.id} back={() => setSelected("")} />
           ) : (
@@ -689,7 +705,8 @@ function Conversation({
     null,
   );
   const clearThrough = useRef<string | null>(null);
-  const memberPanel = useRef<HTMLDetailsElement>(null);
+  const menuTap = useTapMenu();
+  const [panel, setPanel] = useState<"members" | "watchlist" | "poll" | null>(null);
   const option = (key: "quietCalls" | "hideSeen" | "pinned" | "restricted") =>
     send("roomOption", { room, key, enabled: !r[key] });
   const confirmations = {
@@ -759,8 +776,8 @@ function Conversation({
   );
   const identity = "flex min-w-0 flex-1 items-center gap-2";
   return (
-    <section className="min-w-0 flex flex-col gap-3 rounded-2xl border bg-card p-2 sm:p-4">
-      <div className="sticky top-14 z-10 flex items-center border-b border-border bg-card pb-2 pt-1 lg:top-0">
+    <section className="relative flex h-full min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-3xl border bg-card p-2 sm:p-4">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-1 pb-3 pt-1">
         <Button
           aria-label={tr ? "Mesajlara dön" : "Back to messages"}
           variant="ghost"
@@ -786,8 +803,8 @@ function Conversation({
             tr={tr}
           />
         )}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <DropdownMenu {...menuTap.root}>
+          <DropdownMenuTrigger {...menuTap.trigger} asChild>
             <Button
               variant="ghost"
               size="icon"
@@ -841,17 +858,20 @@ function Conversation({
               </DropdownMenuItem>
             )}
             {r.group && r.state === "active" && (
-              <DropdownMenuItem
-                onSelect={() => {
-                  if (memberPanel.current) {
-                    memberPanel.current.open = true;
-                    memberPanel.current.scrollIntoView({ block: "center" });
-                  }
-                }}
-              >
-                <Users />
-                {tr ? "Grup üyeleri" : "Group members"}
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onSelect={() => setPanel("poll")}>
+                  <Vote className="text-destructive" />
+                  {tr ? "Film oylaması" : "Film poll"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPanel("watchlist")}>
+                  <ListVideo />
+                  {tr ? "Ortak izleme listesi" : "Group watchlist"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPanel("members")}>
+                  <Users />
+                  {tr ? "Grup üyeleri" : "Group members"}
+                </DropdownMenuItem>
+              </>
             )}
             <DropdownMenuSeparator />
             {local && !r.restricted && (
@@ -1022,46 +1042,82 @@ function Conversation({
       )}
       {r.group && r.state === "active" && (
         <>
-          <details ref={memberPanel}>
-            <summary className="cursor-pointer">
-              {tr ? "Üyeler" : "Members"} · {r.members.length}
-            </summary>
-            {r.admin === userId && (
-              <form
-                className="my-3 flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (invite.trim())
-                    send("invite", { room, username: invite.trim().replace(/^@/, "") }, () =>
-                      setInvite(""),
-                    );
-                }}
-              >
-                <Input
-                  placeholder="@username"
-                  value={invite}
-                  maxLength={25}
-                  onChange={(e) => setInvite(e.target.value)}
-                />
-                <Button disabled={busy || !invite.trim()}>{tr ? "Davet et" : "Invite"}</Button>
-              </form>
-            )}
-            {r.members.map((m) => (
-              <div key={m.id} className="flex justify-between py-1">
-                @{m.username} <OfficialMark id={m.id} />
-                {r.admin === userId && m.id !== userId && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => send("removeMember", { room, user: m.id })}
-                  >
-                    {tr ? "Çıkar" : "Remove"}
-                  </Button>
-                )}
-              </div>
-            ))}
-          </details>
-          <Group room={r} />
+          <Dialog
+            open={panel !== null}
+            onOpenChange={(v) => {
+              if (!v) setPanel(null);
+            }}
+          >
+            <DialogContent
+              aria-describedby={undefined}
+              className="max-h-[82dvh] w-[calc(100%-1.5rem)] grid-cols-1 overflow-y-auto overscroll-contain rounded-3xl bg-card p-5"
+            >
+              <DialogTitle className="pr-6 font-display text-xl">
+                {panel === "members"
+                  ? (tr ? "Grup üyeleri" : "Group members") + " · " + r.members.length
+                  : panel === "watchlist"
+                    ? tr
+                      ? "Ortak izleme listesi"
+                      : "Group watchlist"
+                    : tr
+                      ? "Bu akşam ne izleyelim?"
+                      : "What shall we watch?"}
+              </DialogTitle>
+              {panel === "members" ? (
+                <div>
+                  {r.admin === userId && (
+                    <form
+                      className="my-3 flex gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (invite.trim())
+                          send("invite", { room, username: invite.trim().replace(/^@/, "") }, () =>
+                            setInvite(""),
+                          );
+                      }}
+                    >
+                      <Input
+                        placeholder="@username"
+                        value={invite}
+                        maxLength={25}
+                        onChange={(e) => setInvite(e.target.value)}
+                      />
+                      <Button disabled={busy || !invite.trim()}>
+                        {tr ? "Davet et" : "Invite"}
+                      </Button>
+                    </form>
+                  )}
+                  {r.members.map((m) => (
+                    <div key={m.id} className="flex justify-between py-1">
+                      @{m.username} <OfficialMark id={m.id} />
+                      {r.admin === userId && m.id !== userId && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => send("removeMember", { room, user: m.id })}
+                        >
+                          {tr ? "Çıkar" : "Remove"}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                panel && <Group room={r} panel={panel} />
+              )}
+            </DialogContent>
+          </Dialog>
+          {r.poll && (
+            <button
+              type="button"
+              className="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-left text-xs font-medium"
+              onClick={() => setPanel("poll")}
+            >
+              <Vote className="size-4 text-destructive" />
+              {tr ? "Film oylaması" : "Film poll"} · {r.poll.options.length} {tr ? "film" : "films"}
+              <span className="ml-auto">{tr ? "Aç →" : "View →"}</span>
+            </button>
+          )}
         </>
       )}
       {!r.messages.length && r.state === "active" && (
@@ -1098,12 +1154,15 @@ function Conversation({
       )}
       <div
         ref={log}
+        role="log"
+        aria-label={tr ? "Sohbet geçmişi" : "Chat history"}
+        tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
           followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
           if (followBottom.current) setJump(false);
         }}
-        className="h-[clamp(10rem,calc(100dvh-21rem),46rem)] space-y-4 overflow-y-auto overscroll-contain px-1 py-2"
+        className="min-h-0 flex-1 touch-pan-y space-y-4 overflow-y-auto overscroll-contain px-1 py-3 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]"
       >
         {children}
         {visible.map((m) => (
@@ -1271,6 +1330,7 @@ function Conversation({
         <Button
           size="sm"
           variant="outline"
+          className="absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card shadow-lg"
           onClick={() => {
             if (log.current) log.current.scrollTop = log.current.scrollHeight;
             setJump(false);
@@ -1317,7 +1377,7 @@ function Conversation({
               <img src={photo} alt="" className="h-16" />×
             </button>
           )}
-          <div className="flex items-center rounded-full border bg-background px-1 py-1 focus-within:border-primary">
+          <div className="flex items-center gap-1 rounded-2xl border bg-background p-1.5 focus-within:border-primary/60">
             <EmojiPicker editor={input} body={body} max={2000} change={editBody} disabled={busy} />
             <Input
               className="min-w-0 flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
@@ -1350,7 +1410,7 @@ function Conversation({
   );
 }
 
-function Group({ room: r }: { room: Room }) {
+function Group({ room: r, panel }: { room: Room; panel: "watchlist" | "poll" }) {
   const { send, tr, userId, busy } = useChat();
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<Mode>("approval");
@@ -1367,173 +1427,192 @@ function Group({ room: r }: { room: Room }) {
   const best = Math.max(0, ...(rules?.approved.map((o) => o.votes) ?? []));
   return (
     <div className="space-y-3">
-      <details>
-        <summary className="cursor-pointer">
-          {tr ? "Ortak izleme listesi" : "Group watchlist"} · {r.films.length}
-        </summary>
-        <FilmPicker pick={(f) => send("groupFilm", { room, ref: f.ref })} />
-        {r.films.length > 3 && (
-          <Input
-            type="search"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={tr ? "Ortak listede ara" : "Search group list"}
-          />
-        )}
-        {[false, true].map((watched) => (
-          <section key={String(watched)}>
-            <h3 className="my-2 text-xs text-muted-foreground">
-              {watched ? (tr ? "İzlendi" : "Watched") : tr ? "Sıradakiler" : "Up next"}
-            </h3>
-            {r.films
-              .filter(
-                (f) => f.watched === watched && (!filter.trim() || closeMatch(f.title, filter)),
-              )
-              .map((f) => (
-                <div key={f.ref} className="flex flex-wrap items-center gap-2 py-1">
-                  <Link to="/film/$ref" params={{ ref: f.ref }} className="flex items-center gap-2">
-                    <Poster filmRef={f.ref} className="w-10" title={f.title} src={f.posterUrl} />
-                    <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
-                  </Link>
-                  <small>@{f.by}</small>
-                  <Button
-                    disabled={busy}
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => send("watched", { room, ref: f.ref, watched: !watched })}
-                  >
-                    {watched ? "↶" : "✓"}
-                  </Button>
-                </div>
-              ))}
-          </section>
-        ))}
-      </details>
-      <details open={!!p && !rules?.ended}>
-        <summary className="cursor-pointer font-display text-lg">
-          {tr ? "Bu akşam ne izleyelim?" : "What shall we watch?"}
-        </summary>
-        {p && rules && (
-          <div className="my-3 space-y-2">
-            <p className="text-xs text-muted-foreground">
-              {sum} {tr ? "oy" : "votes"}{" "}
-              {rules.ended && best > 0 && rules.approved.filter((o) => o.votes === best).length > 1
-                ? tr
-                  ? "· Berabere"
-                  : "· Tie"
-                : ""}{" "}
-              {p.end &&
-                !rules.ended &&
-                " · " +
-                  Math.ceil((Date.parse(p.end) - now) / 60000) +
-                  (tr ? " dk kaldı" : " min left")}
-            </p>
-            {p.end && <small>{displayDate(p.end, tr, "stamp")}</small>}
-            {p.options.map((o) => (
-              <div key={o.ref} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-                <Poster filmRef={o.ref} className="w-10" title={o.title} src={o.posterUrl} />
-                <span>
-                  {rules.ended && best > 0 && o.votes === best ? "🏆 " : ""}
-                  <Link to="/film/$ref" params={{ ref: o.ref }}>
-                    <FilmName filmRef={o.ref} title={o.title} />
-                  </Link>
-                </span>
+      {panel === "watchlist" ? (
+        <div className="space-y-3">
+          <FilmPicker pick={(f) => send("groupFilm", { room, ref: f.ref })} />
+          {r.films.length > 3 && (
+            <Input
+              type="search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={tr ? "Ortak listede ara" : "Search group list"}
+            />
+          )}
+          {[false, true].map((watched) => (
+            <section key={String(watched)}>
+              <h3 className="my-2 text-xs text-muted-foreground">
+                {watched ? (tr ? "İzlendi" : "Watched") : tr ? "Sıradakiler" : "Up next"}
+              </h3>
+              {r.films
+                .filter(
+                  (f) => f.watched === watched && (!filter.trim() || closeMatch(f.title, filter)),
+                )
+                .map((f) => (
+                  <div key={f.ref} className="flex flex-wrap items-center gap-2 py-1">
+                    <Link
+                      to="/film/$ref"
+                      params={{ ref: f.ref }}
+                      className="flex items-center gap-2"
+                    >
+                      <Poster filmRef={f.ref} className="w-10" title={f.title} src={f.posterUrl} />
+                      <FilmName filmRef={f.ref} title={f.title} inline /> · {f.year}
+                    </Link>
+                    <small>@{f.by}</small>
+                    <Button
+                      disabled={busy}
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => send("watched", { room, ref: f.ref, watched: !watched })}
+                    >
+                      {watched ? "↶" : "✓"}
+                    </Button>
+                  </div>
+                ))}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div>
+          {p && rules && (
+            <div className="my-3 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                {sum} {tr ? "oy" : "votes"}{" "}
                 {rules.ended &&
-                  best > 0 &&
-                  o.votes === best &&
-                  !r.films.some((f) => f.ref === o.ref) && (
+                best > 0 &&
+                rules.approved.filter((o) => o.votes === best).length > 1
+                  ? tr
+                    ? "· Berabere"
+                    : "· Tie"
+                  : ""}{" "}
+                {p.end &&
+                  !rules.ended &&
+                  " · " +
+                    Math.ceil((Date.parse(p.end) - now) / 60000) +
+                    (tr ? " dk kaldı" : " min left")}
+              </p>
+              {p.end && <small>{displayDate(p.end, tr, "stamp")}</small>}
+              {p.options.map((o) => (
+                <div
+                  key={o.ref}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border p-2"
+                >
+                  <Poster filmRef={o.ref} className="w-10" title={o.title} src={o.posterUrl} />
+                  <span>
+                    {rules.ended && best > 0 && o.votes === best ? "🏆 " : ""}
+                    <Link to="/film/$ref" params={{ ref: o.ref }}>
+                      <FilmName filmRef={o.ref} title={o.title} />
+                    </Link>
+                  </span>
+                  {rules.ended &&
+                    best > 0 &&
+                    o.votes === best &&
+                    !r.films.some((f) => f.ref === o.ref) && (
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => send("groupFilm", { room, ref: o.ref })}
+                      >
+                        {tr ? "Ortak listeye ekle" : "Add to group list"}
+                      </Button>
+                    )}
+                  {o.approved ? (
+                    <span className="text-xs">
+                      {o.votes} · {sum ? Math.round((o.votes / sum) * 100) : 0}%
+                    </span>
+                  ) : (
+                    <small>{tr ? "Onay bekliyor" : "Pending"}</small>
+                  )}
+                  {rules.canVote && o.approved && (
                     <Button
                       size="sm"
                       disabled={busy}
-                      onClick={() => send("groupFilm", { room, ref: o.ref })}
+                      variant={p.choice === o.ref ? "default" : "outline"}
+                      onClick={() => send("vote", { room, poll: p.id, ref: o.ref })}
                     >
-                      {tr ? "Ortak listeye ekle" : "Add to group list"}
+                      {p.choice === o.ref ? "✓" : tr ? "Oy ver" : "Vote"}
                     </Button>
                   )}
-                {o.approved ? (
-                  <span className="text-xs">
-                    {o.votes} · {sum ? Math.round((o.votes / sum) * 100) : 0}%
-                  </span>
-                ) : (
-                  <small>{tr ? "Onay bekliyor" : "Pending"}</small>
-                )}
-                {rules.canVote && o.approved && (
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    variant={p.choice === o.ref ? "default" : "outline"}
-                    onClick={() => send("vote", { room, poll: p.id, ref: o.ref })}
-                  >
-                    {p.choice === o.ref ? "✓" : tr ? "Oy ver" : "Vote"}
-                  </Button>
-                )}
-                {rules.owner && p.phase === "draft" && (
-                  <>
-                    {!o.approved && (
+                  {rules.owner && p.phase === "draft" && (
+                    <>
+                      {!o.approved && (
+                        <Button
+                          size="sm"
+                          disabled={rules.approved.length >= 10 || busy}
+                          onClick={() => send("approveOption", { room, poll: p.id, ref: o.ref })}
+                        >
+                          {tr ? "Onayla" : "Approve"}
+                        </Button>
+                      )}
                       <Button
                         size="sm"
-                        disabled={rules.approved.length >= 10 || busy}
-                        onClick={() => send("approveOption", { room, poll: p.id, ref: o.ref })}
+                        variant="ghost"
+                        onClick={() => send("removeOption", { room, poll: p.id, ref: o.ref })}
                       >
-                        {tr ? "Onayla" : "Approve"}
+                        ×
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => send("removeOption", { room, poll: p.id, ref: o.ref })}
-                    >
-                      ×
-                    </Button>
-                  </>
-                )}
-              </div>
-            ))}
-            {rules.canSuggest && (
-              <FilmPicker pick={(f) => send("suggest", { room, poll: p.id, ref: f.ref })} />
-            )}
-            {rules.owner && p.phase === "draft" && (
-              <div className="flex flex-wrap gap-2">
-                <ChoiceMenu
-                  aria-label={tr ? "Oylama süresi" : "Poll duration"}
+                    </>
+                  )}
+                </div>
+              ))}
+              {rules.canSuggest &&
+                (rules.owner ? (
+                  <FilmPicker
+                    multi={{
+                      max: Math.min(10 - rules.approved.length, 60 - p.options.length),
+                      existing: p.options.map((o) => o.ref),
+                      busy,
+                      save: (refs, done) => send("addPollFilms", { room, poll: p.id, refs }, done),
+                    }}
+                  />
+                ) : (
+                  <FilmPicker pick={(f) => send("suggest", { room, poll: p.id, ref: f.ref })} />
+                ))}
+              {rules.owner && p.phase === "draft" && (
+                <div className="flex flex-wrap gap-2">
+                  <p className="w-full text-xs text-muted-foreground">
+                    {tr ? "Başlatmak için 2–10 film seç." : "Select 2–10 films to start."}
+                  </p>
+                  <ChoiceMenu
+                    aria-label={tr ? "Oylama süresi" : "Poll duration"}
 
-                  value={duration}
-                  onValueChange={(choice) => setDuration(+choice)}
-                >
-                  {[5, 15, 30, 60, 180, 1440].map((n) => (
-                    <option key={n} value={n}>
-                      {n} {tr ? "dk" : "min"}
-                    </option>
-                  ))}
-                </ChoiceMenu>
-                <Button
-                  disabled={!rules.canStart || busy}
-                  onClick={() => send("startVote", { room, poll: p.id, duration })}
-                >
-                  {tr ? "Başlat" : "Start"} (2–10)
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-        {(!p || rules?.ended) && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            <ChoiceMenu
-              aria-label={tr ? "Öneri modu" : "Suggestion mode"}
+                    value={duration}
+                    onValueChange={(choice) => setDuration(+choice)}
+                  >
+                    {[5, 15, 30, 60, 180, 1440].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {tr ? "dk" : "min"}
+                      </option>
+                    ))}
+                  </ChoiceMenu>
+                  <Button
+                    disabled={!rules.canStart || busy}
+                    onClick={() => send("startVote", { room, poll: p.id, duration })}
+                  >
+                    {tr ? "Oylamayı başlat" : "Start vote"} · {rules.approved.length}/10
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {(!p || rules?.ended) && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              <ChoiceMenu
+                aria-label={tr ? "Öneri modu" : "Suggestion mode"}
 
-              value={mode}
-              onValueChange={(choice) => setMode(choice as Mode)}
-            >
-              <option value="approval">{tr ? "Onaylı" : "Approval"}</option>
-              <option value="open">{tr ? "Açık · Kişi başına 1" : "Open · One each"}</option>
-              <option value="closed">{tr ? "Kapalı" : "Closed"}</option>
-            </ChoiceMenu>
-            <Button disabled={busy} onClick={() => send("poll", { room, mode })}>
-              {tr ? "Anket oluştur" : "Create poll"}
-            </Button>
-          </div>
-        )}
-      </details>
+                value={mode}
+                onValueChange={(choice) => setMode(choice as Mode)}
+              >
+                <option value="approval">{tr ? "Onaylı" : "Approval"}</option>
+                <option value="open">{tr ? "Açık · Üye başına 1" : "Open · One per member"}</option>
+                <option value="closed">{tr ? "Kapalı" : "Closed"}</option>
+              </ChoiceMenu>
+              <Button disabled={busy} onClick={() => send("poll", { room, mode })}>
+                {tr ? "Anket oluştur" : "Create poll"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -238,6 +238,9 @@ it("offers report and asks before blocking from a pending chat", async () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 20));
       });
+    expect(document.querySelector('[role="log"]')?.classList.contains("overflow-y-auto")).toBe(
+      true,
+    );
     await menu();
     await click("Şikâyet et", '[role="menuitem"]');
     expect(document.querySelector('[role="dialog"] button[aria-haspopup="menu"]')).toBeTruthy();

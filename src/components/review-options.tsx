@@ -1,3 +1,4 @@
+import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ManageItem } from "./official";
 import { Report } from "@/components/report";
 import { Flag, Pencil, Trash2 } from "lucide-react";
@@ -67,6 +68,7 @@ export function ReviewOptions({
     { prefs, update } = useLibrary();
   const links = useFollowLinks();
   const muted = prefs.muted.includes(r.userId);
+  const menuTap = useTapMenu();
   const [reporting, setReporting] = useState(false);
   const hide = prefs.hiddenReviews.includes(r.id);
   return (
@@ -76,8 +78,9 @@ export function ReviewOptions({
         !links.data.some((l) => l.following_id === r.userId) && (
           <FollowButton targetId={r.userId} name={r.authorName} />
         )}
-      <DropdownMenu>
+      <DropdownMenu {...menuTap.root}>
         <DropdownMenuTrigger
+          {...menuTap.trigger}
           className="ml-auto max-sm:absolute max-sm:top-0 max-sm:right-0 cursor-pointer rounded-lg px-2 py-1 hover:bg-muted"
           aria-label={tr ? "İnceleme seçenekleri" : "Review options"}
         >

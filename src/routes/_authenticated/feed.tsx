@@ -10,7 +10,7 @@ import { Goal } from "@/components/diary";
 import { QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
 import { rotatePicks } from "@/lib/journal";
 import { weeklyFilms, watchedHistory } from "@/lib/api";
-import { Messages } from "@/components/messages";
+import { MessagePage } from "@/components/message-page";
 import { Notifications, Saved } from "@/components/inbox";
 import { Page } from "@/components/app-shell";
 import { Compose, PostCard, Posts } from "@/components/posts";
@@ -76,12 +76,7 @@ function Feed() {
         <Notifications />
       </Page>
     );
-  if (tab === "messages")
-    return (
-      <div className="mx-auto max-w-[1060px] px-3 pt-3 sm:px-8 sm:pt-6">
-        <Messages key={room ?? ""} initial={room ?? ""} />
-      </div>
-    );
+  if (tab === "messages") return <MessagePage room={room ?? ""} />;
   return <Stream />;
 }
 function Stream() {

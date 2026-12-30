@@ -71,6 +71,7 @@ describe("Poll controls", () => {
     options: ["a", "b"].map((by) => ({ ...entry(by, 4).film, by, votes: 0, approved: true })),
   };
   it("restricts closed nominations to the organiser and limits open nominations", () => {
+    expect(pollRules({ ...poll, mode: "open" }, "a", 0).canSuggest).toBe(true);
     expect(pollRules({ ...poll, mode: "closed" }, "b", 0).canSuggest).toBe(false);
     expect(pollRules({ ...poll, mode: "open" }, "b", 0).canSuggest).toBe(false);
     expect(pollRules({ ...poll, mode: "open" }, "c", 0).canSuggest).toBe(true);

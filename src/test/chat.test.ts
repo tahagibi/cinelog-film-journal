@@ -503,3 +503,33 @@ it("removes just the reported message after checking its author", async () => {
   expect((await thread(ctx(b), room, 30)).messages.map((m) => m.id)).not.toContain(id);
   expect((await thread(ctx(b), room, 30)).messages).toHaveLength(1);
 });
+it("allows batch picks by the poll owner and one open suggestion per member", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await accept(b, room);
+  await mutateChat(ctx(a), { action: "poll", room, mode: "open" });
+  const poll = (await thread(ctx(a), room, 30)).poll!.id;
+  const batch = { room, poll, action: "addPollFilms" } as const;
+  await expect(mutateChat(ctx(b), { ...batch, refs: ["one", "two"] })).rejects.toThrow();
+  await expect(mutateChat(ctx(a), { ...batch, refs: ["one", "one"] })).rejects.toThrow();
+  await mutateChat(ctx(a), { ...batch, refs: ["one", "two"] });
+  await mutateChat(ctx(a), { room, poll, action: "suggest", ref: "three" });
+  await mutateChat(ctx(b), { room, poll, action: "suggest", ref: "four" });
+  await expect(
+    mutateChat(ctx(b), { room, poll, action: "suggest", ref: "five" }),
+  ).rejects.toThrow();
+  await expect(
+    mutateChat(ctx(a), { ...batch, refs: Array.from({ length: 7 }, (_, i) => String(i)) }),
+  ).rejects.toThrow();
+  await mutateChat(ctx(a), { room, poll, action: "startVote", duration: 5 });
+  expect((await thread(ctx(b), room, 30)).poll?.options.map((o) => o.ref)).toEqual([
+    "one",
+    "two",
+    "three",
+    "four",
+  ]);
+});

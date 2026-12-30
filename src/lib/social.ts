@@ -167,7 +167,7 @@ export function pollRules(p: Poll, me: string, now: number) {
   const canSuggest =
     draft &&
     (owner || p.mode !== "closed") &&
-    (p.mode !== "open" || !p.options.some((o) => o.by === me)) &&
+    (owner || p.mode !== "open" || !p.options.some((o) => o.by === me)) &&
     approved.length < 10;
   return {
     approved,

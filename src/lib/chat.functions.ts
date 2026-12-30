@@ -59,6 +59,12 @@ const operation = z.discriminatedUnion("action", [
   z.object({ action: z.literal("groupFilm"), room, ref }),
   z.object({ action: z.literal("watched"), room, ref, watched: z.boolean() }),
   z.object({ action: z.literal("poll"), room, mode: z.enum(["approval", "closed", "open"]) }),
+  z.object({
+    action: z.literal("addPollFilms"),
+    room,
+    poll: uuid,
+    refs: z.array(ref).min(1).max(10),
+  }),
   z.object({ action: z.literal("suggest"), room, poll: uuid, ref }),
   z.object({ action: z.literal("removeOption"), room, poll: uuid, ref }),
   z.object({ action: z.literal("approveOption"), room, poll: uuid, ref }),
