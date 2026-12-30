@@ -541,3 +541,33 @@ it("allows batch picks by the poll owner and one open suggestion per member", as
     "four",
   ]);
 });
+it("allows only the poll author to edit and delete and keeps votes on retained films", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Cinema",
+    members: [b, c],
+  });
+  await accept(b, room);
+  await mutateChat(ctx(b), { room, action: "poll", mode: "open" });
+  const poll = (await thread(ctx(b), room, 30)).poll!.id;
+  const del = { action: "deletePoll", room, poll } as const;
+  await expect(mutateChat(ctx(a), del)).rejects.toThrow();
+  await mutateChat(ctx(b), { room, poll, action: "pollMode", mode: "approval" });
+  await mutateChat(ctx(b), { action: "addPollFilms", room, poll, refs: ["one", "two"] });
+  await mutateChat(ctx(b), { action: "startVote", room, poll, duration: 5 });
+  await mutateChat(ctx(a), { action: "vote", room, poll, ref: "one" });
+  await mutateChat(ctx(b), { action: "vote", room, poll, ref: "two" });
+  const edit = { action: "editPoll" as const, room, poll, refs: ["one", "three"], duration: 15 };
+  await expect(mutateChat(ctx(a), edit)).rejects.toThrow();
+  await expect(mutateChat(ctx(b), { ...edit, refs: ["one", "one"] })).rejects.toThrow();
+  await mutateChat(ctx(b), edit);
+  const after = await thread(ctx(b), room, 30);
+  expect(after.poll?.choice).toBeNull();
+  expect(after.poll?.options.map((o) => o.votes)).toEqual([1, 0]);
+  expect(after.messages).toHaveLength(1);
+  expect(after.messages[0]?.pollStart?.films?.map((f) => f.ref)).toEqual(["one", "three"]);
+  await expect(mutateChat(ctx(a), del)).rejects.toThrow();
+  await mutateChat(ctx(b), del);
+  expect(await thread(ctx(a), room, 30)).toMatchObject({ messages: [], poll: null });
+});

@@ -160,7 +160,9 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
     ...(latest
       ? {
           preview: {
-            ...(latest.pollStart ? { pollStart: latest.pollStart } : {}),
+            ...(latest.pollStart
+              ? { pollStart: { id: latest.pollStart.id, count: latest.pollStart.count } }
+              : {}),
             shared: !!latest.reference,
             mine: latest.by === me,
             sender: member(latest.by).name,
@@ -356,6 +358,13 @@ async function create(ctx: Context, a: Extract<ChatAction, { action: "createRoom
   return id;
 }
 
+function pollCard(p: Poll) {
+  return {
+    id: p.id,
+    count: p.options.length,
+    films: p.options.map(({ ref, title, posterUrl, year }) => ({ ref, title, posterUrl, year })),
+  };
+}
 async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
   const me = ctx.userId;
   requireAccess(c.group && state(c, me) === "active");
@@ -391,6 +400,17 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
     const f = c.films.find((f) => f.ref === a.ref);
     requireAccess(f);
     f.watched = a.watched;
+  } else if (a.action === "deletePoll") {
+    const current = c.poll?.id === a.poll;
+    const card = c.messages.find((m) => m.pollStart?.id === a.poll);
+    requireAccess(
+      current ? c.poll?.owner === me : !!card && card.by === me && visible(c, me, card),
+    );
+    if (current) {
+      c.poll = null;
+      c.votes = {};
+    }
+    c.messages = c.messages.filter((m) => m.pollStart?.id !== a.poll);
   } else if (a.action === "poll") {
     requireAccess(!c.poll || (!!c.poll.end && Date.parse(c.poll.end) <= Date.now()));
     c.poll = {
@@ -408,6 +428,42 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
     requireAccess(p && "poll" in a && p.id === a.poll);
     const owner = p.owner === me;
     const approved = p.options.filter((o) => o.approved);
+    if (a.action === "pollMode") {
+      requireAccess(owner && p.phase === "draft");
+      p.mode = a.mode;
+      return;
+    }
+    if (a.action === "editPoll") {
+      const refs = new Set(a.refs);
+      requireAccess(
+        owner &&
+          p.phase === "voting" &&
+          p.end &&
+          Date.parse(p.end) > Date.now() &&
+          refs.size === a.refs.length &&
+          refs.size >= 2 &&
+          refs.size <= 10,
+      );
+      const options = await Promise.all(
+        a.refs.map(
+          async (ref) =>
+            p.options.find((o) => o.ref === ref) ?? {
+              ...(await film(ctx, ref)),
+              by: me,
+              approved: true,
+              votes: 0,
+            },
+        ),
+      );
+      requireAccess(Date.parse(p.end) > Date.now());
+      for (const [member, ref] of Object.entries(c.votes))
+        if (!refs.has(ref)) delete c.votes[member];
+      p.options = options;
+      if (a.duration) p.end = new Date(Date.now() + a.duration * 60000).toISOString();
+      const card = c.messages.find((m) => m.pollStart?.id === p.id);
+      if (card) card.pollStart = pollCard(p);
+      return;
+    }
     if (a.action === "vote") {
       requireAccess(
         p.phase === "voting" &&
@@ -457,7 +513,7 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
         seq: ++c.seq,
         by: me,
         created: c.changed,
-        pollStart: { id: p.id, count: approved.length },
+        pollStart: pollCard(p),
         body: "Film oylaması başladı",
         reply: null,
         film: null,
@@ -471,7 +527,7 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
         requireAccess(owner && approved.length < 10);
         o.approved = true;
       } else {
-        requireAccess(owner || o.by === me);
+        requireAccess(owner);
         p.options = p.options.filter((v) => v !== o);
       }
     }
@@ -586,7 +642,7 @@ async function updateChat(ctx: Context, a: ChatAction) {
     c.changed = new Date().toISOString();
   } else if (a.action === "deleteMessage" || a.action === "react") {
     const msg = c.messages.find((m) => m.id === a.message);
-    requireAccess(msg && visible(c, me, msg));
+    requireAccess(msg && !msg.pollStart && visible(c, me, msg));
     if (a.action === "deleteMessage") {
       requireAccess(msg.by === me);
       if (msg.photo) erase = asset(c.id, msg.id);

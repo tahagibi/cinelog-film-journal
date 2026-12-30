@@ -1,3 +1,4 @@
+import { DeletePoll, EditPoll, PollPosters } from "./poll-tools";
 import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
@@ -1118,7 +1119,7 @@ function Conversation({
                   ))}
                 </div>
               ) : (
-                panel && <Group room={r} panel={panel} />
+                panel && <Group room={r} panel={panel} close={() => setPanel(null)} />
               )}
             </DialogContent>
           </Dialog>
@@ -1177,7 +1178,7 @@ function Conversation({
           followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
           if (followBottom.current) setJump(false);
         }}
-        className="min-h-0 flex-1 touch-pan-y space-y-4 overflow-y-auto overscroll-contain px-1 py-3 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]"
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 py-3 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]"
       >
         {children}
         {visible.map((m) =>
@@ -1185,28 +1186,39 @@ function Conversation({
             <div
               key={m.id}
               id={"message-" + m.id}
-              className="mx-auto flex max-w-sm items-center gap-3 rounded-2xl border bg-background/60 p-3 text-sm"
+              className="mx-auto w-full max-w-xs rounded-2xl border bg-background/60 p-3 text-sm"
             >
-              <Vote className="size-5 shrink-0 text-destructive" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">
-                  {tr ? "Film oylaması başladı" : "Film poll started"}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  @{m.author.username} · {m.pollStart.count} {tr ? "film" : "films"} ·{" "}
-                  {displayDate(m.created, tr, "time")}
-                </p>
+              <div className="flex items-center gap-2">
+                <Vote className="size-5 shrink-0 text-destructive" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">
+                    {tr ? "Film oylaması başladı" : "Film poll started"}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    @{m.author.username} · {m.pollStart.count} {tr ? "film" : "films"} ·{" "}
+                    {displayDate(m.created, tr, "time")}
+                  </p>
+                </div>
               </div>
-              {r.poll?.id === m.pollStart.id && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="rounded-full"
-                  onClick={() => setPanel("poll")}
-                >
-                  {voting ? (tr ? "Oy ver" : "Vote") : tr ? "Sonuçlar" : "Results"}
-                </Button>
-              )}
+              <PollPosters
+                tr={tr}
+                films={r.poll?.id === m.pollStart.id ? r.poll.options : (m.pollStart.films ?? [])}
+              />
+              <div className="mt-2 flex justify-center">
+                {r.poll?.id !== m.pollStart.id && m.author.id === userId && (
+                  <DeletePoll room={room} id={m.pollStart.id} />
+                )}
+                {r.poll?.id === m.pollStart.id && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full"
+                    onClick={() => setPanel("poll")}
+                  >
+                    {voting ? (tr ? "Oy ver" : "Vote") : tr ? "Sonuçlar" : "Results"}
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <div
@@ -1454,7 +1466,15 @@ function Conversation({
   );
 }
 
-function Group({ room: r, panel }: { room: Room; panel: "watchlist" | "poll" }) {
+function Group({
+  room: r,
+  panel,
+  close,
+}: {
+  room: Room;
+  panel: "watchlist" | "poll";
+  close: () => void;
+}) {
   const { send, tr, userId, busy } = useChat();
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<Mode>("approval");
@@ -1534,6 +1554,12 @@ function Group({ room: r, panel }: { room: Room; panel: "watchlist" | "poll" }) 
                     Math.ceil((Date.parse(p.end) - now) / 60000) +
                     (tr ? " dk kaldı" : " min left")}
               </p>
+              {rules.owner && (
+                <div className="flex flex-wrap justify-between gap-1">
+                  {!rules.ended && <EditPoll room={room} p={p} />}
+                  <DeletePoll room={room} id={p.id} done={close} />
+                </div>
+              )}
               {p.end && <small>{displayDate(p.end, tr, "stamp")}</small>}
               {p.options.map((o) => (
                 <div
