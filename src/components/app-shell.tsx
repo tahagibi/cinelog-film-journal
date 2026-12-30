@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Management } from "./office";
 
@@ -104,6 +105,7 @@ function MemberShell() {
   const activity = useActivity(!state.data && state.isError, true);
   const announcements = useOfficialBoard();
   const alerts =
+    (announcements?.badgeNotice?.unread ? 1 : 0) +
     (announcements?.official?.filter((n) => n.unread).length ?? 0) +
     (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
   const chat = useChat(true);
@@ -188,6 +190,7 @@ function MemberShell() {
             >
               <MemberAvatar name={name} src={avatar} className="size-8 text-xs" />
               <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+              <OfficialMark id={userId} />
             </Link>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               <Link to="/settings" className="rounded-sm hover:text-foreground">

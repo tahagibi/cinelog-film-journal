@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/hooks/use-me";
 import { useSearchTerm } from "@/hooks/use-search-term";
@@ -45,7 +46,7 @@ export function Mentions({
               });
             }}
           >
-            {person.display_name} · @{person.username}
+            {person.display_name} <OfficialMark id={person.user_id} /> · @{person.username}
           </button>
         );
       })}

@@ -16,6 +16,7 @@ export type Stats = {
   asOf: string;
 };
 export type Member = {
+  badged?: boolean;
   restriction?: Restriction | null;
   id: string;
   email: string | null;
@@ -44,6 +45,8 @@ export type Ticket = {
   author: string | null;
 };
 type Commands = {
+  cl_badge: [{ member_in: string; enabled_in: boolean }, void];
+  cl_badge_seen: [{ grant_time: string }, void];
   cl_unpin: [{ post_in: string }, void];
   cl_read_official: [{ through_time: string }, void];
   cl_board: [undefined, Board];
@@ -84,6 +87,8 @@ export type Board =
   | {
       blocked: false;
       notices: Notice[];
+      badgeIds?: string[];
+      badgeNotice?: { posted: string; unread: boolean } | null;
       pinned?: string | null;
       official?: { post: string; preview: string; posted: string; unread: boolean }[];
     };

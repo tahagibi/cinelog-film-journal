@@ -120,3 +120,37 @@ it("requires a reason before suspending another member", async () => {
     }),
   );
 });
+it.each([true, false])(
+  "confirms changes separately from email verification, current badge %s",
+  async (badged) => {
+    rpc.mockImplementation(async (n) =>
+      n === "cl_is_owner"
+        ? true
+        : n === "cl_board"
+          ? { blocked: false, notices: [] }
+          : {
+              stats: {},
+              items: [
+                {
+                  id: "member",
+                  username: "test",
+                  email: "test@example.invalid",
+                  verified: true,
+                  badged,
+                },
+              ],
+            },
+    );
+    open();
+    fireEvent.click(await screen.findByText("test@example.invalid"));
+    const label = badged ? "Rozeti kaldır" : "Kırmızı rozet ver";
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    expect(rpc.mock.calls.some((c) => c[0] === "cl_badge")).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("@test");
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith("cl_badge", { member_in: "member", enabled_in: !badged }),
+    );
+  },
+);

@@ -1,4 +1,4 @@
-import { ManageItem } from "@/components/official";
+import { ManageItem, OfficialMark } from "@/components/official";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -270,7 +270,9 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                     className="flex min-w-0 items-center gap-2 font-medium"
                   >
                     <MemberAvatar name={c.author.display_name} src={c.author.avatar_url} />
-                    <span className="truncate">{c.author.display_name}</span>
+                    <span className="truncate">
+                      {c.author.display_name} <OfficialMark id={c.user_id} />
+                    </span>
                   </Link>
                 )}
                 <time className="text-xs text-muted-foreground" dateTime={c.created_at}>

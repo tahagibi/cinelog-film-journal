@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -321,7 +322,8 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
               params={{ username: r.author!.username }}
             >
               <MemberAvatar src={r.author!.avatar_url} name={r.author!.display_name} />
-              {r.author!.display_name} <span className="text-gold">★ {r.rating}</span>
+              {r.author!.display_name} <OfficialMark id={r.user_id} />{" "}
+              <span className="text-gold">★ {r.rating}</span>
             </Link>
           ))}
         </div>

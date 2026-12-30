@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -75,7 +76,9 @@ export function Connections({
                   >
                     <MemberAvatar name={person.display_name} src={person.avatar_url} />
                     <div className="min-w-0">
-                      <p className="truncate font-medium">{person.display_name}</p>
+                      <p className="truncate font-medium">
+                        {person.display_name} <OfficialMark id={person.user_id} />
+                      </p>
                       <p className="truncate text-sm text-muted-foreground">@{person.username}</p>
                     </div>
                   </Link>

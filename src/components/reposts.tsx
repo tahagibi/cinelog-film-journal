@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { EmptyState, ReviewSkeleton } from "./states";
 import {
   useInfiniteQuery,
@@ -138,7 +139,8 @@ export function Reposts({
           >
             <Repeat2 className="size-4 shrink-0 text-repost" aria-hidden />
             <span className="truncate">
-              @{r.actor.username} {tr ? "yeniden paylaştı" : "reposted"}
+              @{r.actor.username} <OfficialMark id={r.actor.id} />{" "}
+              {tr ? "yeniden paylaştı" : "reposted"}
             </span>
             <time className="shrink-0" dateTime={r.created}>
               {new Date(r.created).toLocaleDateString(tr ? "tr" : "en", {

@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -141,7 +142,9 @@ function People({ target, tr, viewer, close }: Props & { close: () => void }) {
                     className="size-11 text-sm ring-1 ring-border"
                   />
                   <span className="min-w-0">
-                    <strong className="block truncate text-sm font-semibold">{person.name}</strong>
+                    <strong className="block truncate text-sm font-semibold">
+                      {person.name} <OfficialMark id={person.id} />
+                    </strong>
                     <span className="block truncate text-xs text-muted-foreground">
                       @{person.username}
                     </span>

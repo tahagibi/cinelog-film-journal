@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
@@ -106,7 +107,7 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
                   className="size-9"
                 />
                 <span className="truncate text-[15px] font-semibold max-sm:self-start">
-                  {review.authorName}
+                  {review.authorName} <OfficialMark id={review.userId} />
                 </span>
                 <span className="hidden truncate text-sm text-muted-foreground sm:block">
                   @{review.authorUsername}

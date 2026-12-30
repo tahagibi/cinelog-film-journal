@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { Repeat2 } from "lucide-react";
 import { PostCard } from "@/components/posts";
 import { ReviewCard } from "./review-card";
@@ -60,7 +61,8 @@ export function Timeline({
               className="flex items-center gap-2 px-3 text-xs text-muted-foreground hover:underline"
             >
               <Repeat2 className="size-4 text-repost" />@{r.actor.username}{" "}
-              {tr ? "yeniden paylaştı" : "reposted"} · {new Date(r.created).toLocaleString(lang)}
+              <OfficialMark id={r.actor.id} /> {tr ? "yeniden paylaştı" : "reposted"} ·{" "}
+              {new Date(r.created).toLocaleString(lang)}
             </Link>
           )}
           {r.review ? <ReviewCard review={r.review} /> : <PostCard post={r.post!} />}

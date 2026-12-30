@@ -1,3 +1,5 @@
+import { BadgeContext } from "@/lib/badge-context";
+import { useMemo } from "react";
 import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { OfficialMark } from "./official";
@@ -12,7 +14,10 @@ import { Button } from "./ui/button";
 export function MemberGate({ children }: { children: React.ReactNode }) {
   const { data, refetch, isError } = useBoard();
   const tr = useLang().lang === "tr";
-  if (data && !data.blocked) return children;
+  const ids = data?.blocked === false ? data.badgeIds : undefined;
+  const badges = useMemo(() => new Set(ids), [ids]);
+  if (data && !data.blocked)
+    return <BadgeContext.Provider value={badges}>{children}</BadgeContext.Provider>;
   const lock = data?.blocked ? data.restriction : null;
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-24">
@@ -120,6 +125,53 @@ export function Bulletins({ archive = false }: { archive?: boolean }) {
         </details>
       )}
     </>
+  );
+}
+export function BadgeNotice() {
+  const notice = useOfficialBoard()?.badgeNotice;
+  const cache = useQueryClient(),
+    tr = useLang().lang === "tr";
+  const grant = notice?.unread ? notice.posted : null;
+  useEffect(() => {
+    if (!grant) return;
+    const timer = setTimeout(() => {
+      void community("cl_badge_seen", { grant_time: grant })
+        .then(() => cache.invalidateQueries({ queryKey: ["bulletins"] }))
+        .catch(() => {});
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [grant, cache]);
+  if (!notice) return null;
+  return (
+    <article
+      className={
+        "rounded-2xl border p-4 text-sm " +
+        (notice.unread ? "border-primary/40 bg-primary/10" : "bg-card")
+      }
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          className="inline-flex items-center gap-1 font-semibold"
+          to="/u/$username"
+          params={{ username: "cinelog" }}
+        >
+          <img src="/favicon.svg" className="mr-1 size-7 rounded-full" alt="" />
+          CineLog <OfficialMark id={OFFICIAL} />
+        </Link>
+        <time className="text-xs text-muted-foreground">
+          {new Date(notice.posted).toLocaleDateString(tr ? "tr-TR" : "en-GB")}
+        </time>
+        {notice.unread && <span className="text-primary">●</span>}
+      </div>
+      <p className="my-2">
+        {tr
+          ? "Hesabın doğrulandı! Kırmızı rozetin artık profilinde ve paylaşımlarında görünüyor."
+          : "Your account is verified! Your red badge now appears on your profile and posts."}
+      </p>
+      <Link className="font-medium underline underline-offset-4" to="/profile">
+        {tr ? "Profilimi gör" : "View my profile"}
+      </Link>
+    </article>
   );
 }
 export function OfficialAlerts() {

@@ -1238,7 +1238,9 @@ function Quote({ id, original }: { id: string; original?: Post }) {
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-xs">
           <MemberAvatar className="size-6" name={author.name} src={author.photo} />
-          <strong className="truncate text-[13px]">{author.name}</strong>
+          <strong className="truncate text-[13px]">
+            {author.name} <OfficialMark id={author.id} />
+          </strong>
           <span className="truncate text-muted-foreground">@{author.username}</span>
           {!isNaN(created.getTime()) && (
             <time className="ml-auto shrink-0 text-muted-foreground">
@@ -1417,7 +1419,7 @@ function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => v
         params={{ username: row.author.username }}
       >
         <MemberAvatar name={row.author.name} src={row.author.photo} />
-        {row.author.name}
+        {row.author.name} <OfficialMark id={row.author.id} />
       </Link>
       {row.spoiler && !shown ? (
         <button onClick={() => setShown(true)}>

@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { Check, Loader2, LockKeyhole, Search, Send, Users, X } from "lucide-react";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -52,6 +53,7 @@ export function SendPost({ target }: { target: string }) {
 }
 
 type Recipient = {
+  accountId?: string | undefined;
   id: string;
   room: boolean;
   name: string;
@@ -97,6 +99,7 @@ function Recipients({
       )
       .map((r) => ({
         id: r.id,
+        accountId: r.peer?.id,
         room: true,
         name: r.peer?.name || r.name,
         username: r.peer?.username || r.name,
@@ -107,6 +110,7 @@ function Recipients({
       .filter((p) => !blocked.includes(p.user_id) && !peers.has(p.user_id))
       .map((p) => ({
         id: p.user_id,
+        accountId: p.user_id,
         room: false,
         name: p.display_name,
         username: p.username,
@@ -217,7 +221,9 @@ function Recipients({
                     </span>
                   )}
                 </span>
-                <span className="max-w-full truncate font-medium">{r.username}</span>
+                <span className="max-w-full truncate font-medium">
+                  {r.username} <OfficialMark id={r.accountId} />
+                </span>
               </button>
             );
           })}
@@ -274,7 +280,9 @@ function Recipients({
                   disabled={busy}
                   onClick={() => select(selected.filter((s) => s.id !== r.id))}
                 >
-                  <span className="truncate">{r.username}</span>
+                  <span className="truncate">
+                    {r.username} <OfficialMark id={r.accountId} />
+                  </span>
                   <X className="size-3 shrink-0" />
                 </button>
               ))}

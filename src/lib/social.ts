@@ -39,6 +39,7 @@ export type SharedPost =
   | { state: "pending" | "private"; username: string }
   | {
       state: "open";
+      authorId?: string;
       target: string;
       name: string;
       username: string;

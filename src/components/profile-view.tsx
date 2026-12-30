@@ -327,7 +327,7 @@ function Requests({ me }: { me: string }) {
             >
               <MemberAvatar name={p.display_name} src={p.avatar_url} />
               <span className="truncate">
-                {p.display_name} · @{p.username}
+                {p.display_name} <OfficialMark id={p.user_id} /> · @{p.username}
               </span>
             </Link>
             <Button

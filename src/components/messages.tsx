@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
 import { SharedMessage } from "./shared-message";
 import { useChatStatus } from "@/hooks/use-chat-status";
@@ -169,7 +170,9 @@ function ChatRow({
       )}
       <span className="min-w-0 flex-1 space-y-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-[15px] font-semibold">{title}</span>
+          <span className="truncate text-[15px] font-semibold">
+            {title} <OfficialMark id={peer?.id} />
+          </span>
           {r.pinned && (
             <Pin
               className="size-3.5 shrink-0 text-primary"
@@ -525,7 +528,9 @@ function NewChat({
                     >
                       <MemberAvatar name={p.display_name} src={p.avatar_url} />
                       <span className="min-w-0 text-left">
-                        <span className="block truncate">{p.display_name}</span>
+                        <span className="block truncate">
+                          {p.display_name} <OfficialMark id={p.user_id} />
+                        </span>
                         <span className="block text-xs text-muted-foreground truncate">
                           @{p.username}
                         </span>
@@ -738,7 +743,9 @@ function Conversation({
         className="size-10 text-sm ring-1 ring-border"
       />
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-semibold">{title}</span>
+        <span className="block truncate text-[15px] font-semibold">
+          {title} <OfficialMark id={peer?.id} />
+        </span>
         {label ? (
           <span role="status" className="block truncate text-xs text-foreground">
             <span className="text-primary">●</span> {label}
@@ -996,7 +1003,7 @@ function Conversation({
       )}
       {r.group && r.state === "request" && (
         <p>
-          @{r.members[0]?.username}{" "}
+          @{r.members[0]?.username} <OfficialMark id={r.members[0]?.id} />{" "}
           {tr ? "seni bu gruba davet etti." : "invited you to this group."}
         </p>
       )}
@@ -1042,7 +1049,7 @@ function Conversation({
             )}
             {r.members.map((m) => (
               <div key={m.id} className="flex justify-between py-1">
-                @{m.username}
+                @{m.username} <OfficialMark id={m.id} />
                 {r.admin === userId && m.id !== userId && (
                   <Button
                     variant="ghost"
@@ -1120,7 +1127,9 @@ function Conversation({
               }
             >
               {r.group && m.author.id !== userId && (
-                <small className="text-muted-foreground">@{m.author.username}</small>
+                <small className="text-muted-foreground">
+                  @{m.author.username} <OfficialMark id={m.author.id} />
+                </small>
               )}
               <div
                 className={

@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { together } from "@/lib/journal";
 import { More } from "./journal";
@@ -80,7 +81,9 @@ export function People({
               >
                 <MemberAvatar name={p.display_name} src={p.avatar_url} />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{p.display_name}</span>
+                  <span className="block truncate text-sm font-medium">
+                    {p.display_name} <OfficialMark id={p.user_id} />
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     @{p.username}
                   </span>

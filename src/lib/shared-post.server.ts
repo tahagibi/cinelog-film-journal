@@ -82,6 +82,7 @@ export async function resolveShares(ctx: Context, refs: Reference[]) {
         }
         const identity = {
           state: "open" as const,
+          authorId: author,
           target,
           name: member.display_name,
           username: member.username,

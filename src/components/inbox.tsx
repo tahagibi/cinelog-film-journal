@@ -1,5 +1,6 @@
+import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
-import { Bulletins, OfficialAlerts } from "./bulletins";
+import { Bulletins, OfficialAlerts, BadgeNotice } from "./bulletins";
 import { useChat } from "@/hooks/use-chat";
 import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
@@ -45,7 +46,8 @@ const labels = {
   ],
 };
 export function Notifications() {
-  const official = useOfficialBoard()?.official;
+  const board = useOfficialBoard();
+  const official = board?.official;
   const { state, tr, send } = useSocial();
   const local = !state.data;
   const {
@@ -74,6 +76,7 @@ export function Notifications() {
   return (
     <section className="space-y-3">
       <Bulletins archive />
+      <BadgeNotice />
       <OfficialAlerts />
       <Button
         variant="outline"
@@ -140,7 +143,7 @@ export function Notifications() {
           </button>
         )}
       </div>
-      {!visible.length && !official?.length && (
+      {!visible.length && !board?.badgeNotice && !official?.length && (
         <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />
       )}
       {visible.slice(0, limit).map((n) => (
@@ -168,7 +171,7 @@ export function Notifications() {
             </button>
           )}
           <Link className="font-semibold" to="/u/$username" params={{ username: n.actor.username }}>
-            @{n.actor.username}
+            @{n.actor.username} <OfficialMark id={n.actor.id} />
           </Link>{" "}
           · {labels[tr ? "tr" : "en"][events.indexOf(n.kind)]}
           <time className="ml-2 text-xs text-muted-foreground">

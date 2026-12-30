@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
 import { Link } from "@tanstack/react-router";
 import { Ban, Clock3, LockKeyhole, Trash2 } from "lucide-react";
@@ -11,7 +12,9 @@ export function SharedMessage({ item, tr }: { item: SharedPost; tr: boolean }) {
       <>
         <div className="flex items-center gap-2">
           <MemberAvatar name={item.name} src={item.avatar} />
-          <strong className="truncate text-xs">@{item.username}</strong>
+          <strong className="truncate text-xs">
+            @{item.username} <OfficialMark id={item.authorId} />
+          </strong>
         </div>
         <div className="mt-2 flex min-w-0 gap-3">
           {item.poster && (

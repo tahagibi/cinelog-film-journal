@@ -1,3 +1,6 @@
+import { OfficialMark } from "@/components/official";
+import { Confirm } from "@/components/moderation";
+import { BadgeCheck } from "lucide-react";
 import { Office } from "@/components/office";
 import { AccountControl, AnnouncementControl, Removal } from "@/components/moderation";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -108,7 +111,8 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
           restricted: t("Kısıtlananlar", "Restricted"),
           online: t("Aktif", "Active"),
           recent: t("Son 24 saatte katılanlar", "Joined in 24h"),
-          unverified: t("Doğrulanmamış", "Unverified"),
+          badged: t("Kırmızı rozetli hesaplar", "Red badge holders"),
+          unverified: t("E-postası doğrulanmamış", "Email unverified"),
         }
       : { open: t("Açık", "Open"), ...states, all: t("Tümü", "All") };
   const words: Record<string, string> = {
@@ -137,7 +141,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
       title: t("Toplam hesap", "Accounts"),
       value: stats?.total,
       icon: Users,
-      detail: t("doğrulanmış", "verified"),
+      detail: t("doğrulanmış e-posta", "verified emails"),
     },
     {
       key: "online",
@@ -308,7 +312,8 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
               >
                 <summary className="cursor-pointer">
                   <strong>
-                    {row.name || row.username || t("Profil bekleniyor", "Pending profile")}
+                    {row.name || row.username || t("Profil bekleniyor", "Pending profile")}{" "}
+                    <OfficialMark id={row.id} />
                   </strong>{" "}
                   {row.username && <span className="text-muted-foreground">@{row.username}</span>}{" "}
                   {row.restriction && (
@@ -321,8 +326,8 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                     <span>{row.email}</span>
                     <span>
                       {row.verified
-                        ? t("Doğrulandı", "Verified")
-                        : t("Doğrulama bekliyor", "Unverified")}
+                        ? t("E-posta doğrulandı", "Email verified")
+                        : t("E-posta doğrulanmadı", "Email unverified")}
                     </span>
                   </div>
                 </summary>
@@ -346,6 +351,43 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                       {t("Profili aç", "View profile")} ·{" "}
                       {row.private ? t("Gizli", "Private") : t("Açık", "Public")}
                     </Link>
+                  )}
+                  {row.username && (
+                    <div className="pt-3">
+                      <Confirm
+                        title={
+                          row.badged
+                            ? t("Rozeti kaldır", "Remove badge")
+                            : t("Kırmızı rozet ver", "Grant red badge")
+                        }
+                        danger={!!row.badged}
+                        trigger={
+                          <Button size="sm" variant="outline">
+                            <BadgeCheck className="size-4 fill-primary text-primary-foreground" />
+                            {row.badged
+                              ? t("Rozeti kaldır", "Remove badge")
+                              : t("Kırmızı rozet ver", "Grant red badge")}
+                          </Button>
+                        }
+                        description={
+                          "@" +
+                          row.username +
+                          " · " +
+                          (row.badged
+                            ? t(
+                                "Kırmızı rozet ve ilgili bildirim kaldırılacak.",
+                                "The badge and its notification will be removed.",
+                              )
+                            : t(
+                                "Bu hesaba kırmızı rozet verilecek ve CineLog’dan uygulama içi bildirim gidecek.",
+                                "This account will receive a red badge and a notification from CineLog.",
+                              ))
+                        }
+                        action={() =>
+                          community("cl_badge", { member_in: row.id, enabled_in: !row.badged })
+                        }
+                      />
+                    </div>
                   )}
                   {row.id !== id && <AccountControl row={row} />}
                 </div>
