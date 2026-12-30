@@ -1,3 +1,4 @@
+import { useOfficialBoard } from "@/hooks/use-board";
 import { Bulletins } from "@/components/bulletins";
 import { FilmName } from "@/components/film-name";
 import type { Entry } from "@/lib/timeline";
@@ -121,6 +122,7 @@ function Stream() {
     enabled: !!userId,
   });
   const stream = explore ? "explore" : "circle";
+  const board = useOfficialBoard();
   const timeline = useTimeline({ stream, ids, ready: explore || links.isSuccess });
   const { entries, tr, list, text, reposts, sources, waiting, load, shares } = timeline;
   const fresh = useQuery({
@@ -238,6 +240,14 @@ function Stream() {
           {lang === "tr" ? "Ana sayfa" : "Home"}
         </h1>
         <Bulletins />
+        {board?.pinned && (
+          <div key={board.pinned} className="mb-5">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              {tr ? "Sabitlenmiş gönderi" : "Pinned post"} · CineLog
+            </p>
+            <Posts filter={{ id: board.pinned }} />
+          </div>
+        )}
         <Compose />
         <Link
           to="/feed"
@@ -304,7 +314,12 @@ function Stream() {
             />
           ) : (
             <Timeline
-              timeline={timeline}
+              timeline={{
+                ...timeline,
+                entries: timeline.entries.filter(
+                  (r) => r.post?.id !== board?.pinned || !board?.pinned,
+                ),
+              }}
               empty={
                 <EmptyState
                   title={

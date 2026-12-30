@@ -3,6 +3,7 @@ import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/admin";
 import { FeedbackBox } from "@/components/community-tools";
+vi.mock("@/lib/official.functions", () => ({ office: vi.fn() }));
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/device.functions", () => ({ takeDown: vi.fn() }));
 vi.mock("@/components/auth-controls", () => ({ SignOutControl: () => null }));
@@ -88,7 +89,7 @@ it("previews announcements before publication and cancels without sending", asyn
         : { stats: {}, items: [] },
   );
   open();
-  fireEvent.click(await screen.findByText("Duyurular"));
+  fireEvent.click(await screen.findByText("Acil sistem uyarıları"));
   fireEvent.change(screen.getByLabelText("Başlık"), { target: { value: "Örnek" } });
   fireEvent.change(screen.getByLabelText("Duyuru metni"), { target: { value: "Merhaba" } });
   fireEvent.click(screen.getByText("Önizle"));

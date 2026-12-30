@@ -1,0 +1,107 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { OFFICIAL, type CatalogEntry } from "./official";
+import type { OfficeAction } from "./official.functions";
+import { publishOfficial } from "./text-posts.server";
+
+export async function runOffice(
+  db: SupabaseClient,
+  data: OfficeAction,
+): Promise<{ rows: CatalogEntry[]; next: number | null }> {
+  const owner = await db.rpc("cl_is_owner");
+  if (owner.error || owner.data !== true) throw Error("Access denied");
+  const files = supabaseAdmin.storage.from("cinelog-text-v1");
+  const empty = { rows: [], next: null };
+  if (data.op === "publish") {
+    const id = OFFICIAL + "_" + crypto.randomUUID();
+    await publishOfficial(id, data.body, data.comments);
+    const { error } = await db.rpc("cl_register_post", {
+      post_in: id,
+      preview_in: data.body,
+      days_in: data.pin,
+      notify_in: data.notify,
+    });
+    if (error) {
+      await files.remove(["posts/" + id]);
+      throw Error("Registration failed");
+    }
+    return empty;
+  }
+  if (data.op === "list") {
+    const { data: items, error } = await db.rpc("cl_catalog", {
+      mode_in: data.mode,
+      offset_in: data.offset,
+    });
+    if (error) throw Error("Catalog unavailable");
+    const batch = (items as CatalogEntry[]).slice(0, 20);
+    const term = data.term.trim().toLocaleLowerCase("tr-TR").replace(/^@/, "");
+    const rows = await Promise.all(
+      batch.map(async (row) => {
+        if (row.path) {
+          const result = await files.download(row.path);
+          if (result.error) throw Error("Storage unavailable");
+          const doc = JSON.parse(await result.data.text());
+          row.body = doc.body || doc.poll?.join(" · ") || "📷";
+        }
+        return row;
+      }),
+    );
+    return {
+      rows: rows.filter((r) =>
+        [r.body, r.username, r.ref, r.author, r.reply].some((v) =>
+          v?.toLocaleLowerCase("tr-TR").includes(term),
+        ),
+      ),
+      next: items.length > 20 ? data.offset + 20 : null,
+    };
+  }
+  const t = data.target;
+  const reply = t.kind === "post" ? t.reply : null;
+  let moved: { from: string; to: string } | undefined;
+  if (t.kind === "post") {
+    const root = "posts/" + t.ref;
+    let path = root;
+    if (data.restore) {
+      const a = data.archive || "";
+      if (!/^bin\/[0-9]{13}\//.test(a) || Number(a.split("/")[1]) <= Date.now() - 30 * 86400000)
+        throw Error("Expired");
+      path = a.slice(18);
+      if (
+        reply
+          ? !(
+              path.startsWith("actions/" + t.ref + "/") &&
+              /^[a-f0-9-]{36}_[a-f0-9-]{36}$/.test(path.split("/")[2] || "") &&
+              path.endsWith("_" + reply) &&
+              path.split("/").length === 3
+            )
+          : path !== root
+      )
+        throw Error("Invalid target");
+      moved = { from: a, to: path };
+    } else {
+      if (reply) {
+        const folder = "actions/" + t.ref;
+        const result = await files.list(folder, { search: reply, limit: 100 });
+        const match = result.data?.find(
+          (v) => /^[a-f0-9-]{36}_[a-f0-9-]{36}$/.test(v.name) && v.name.endsWith("_" + reply),
+        );
+        if (!match) throw Error("Missing reply");
+        path = folder + "/" + match.name;
+      }
+      moved = { from: path, to: "bin/" + Date.now() + "/" + path };
+    }
+    const result = await files.move(moved.from, moved.to);
+    if (result.error) throw Error("Move failed");
+  }
+  const { error } = await db.rpc("cl_moderate", {
+    kind_in: t.kind,
+    ref_in: t.ref,
+    reply_in: reply ?? null,
+    restore_in: data.restore,
+  });
+  if (error) {
+    if (moved) await files.move(moved.to, moved.from);
+    throw Error("Failed");
+  }
+  return empty;
+}

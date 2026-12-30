@@ -1,3 +1,4 @@
+import { Office } from "@/components/office";
 import { AccountControl, AnnouncementControl, Removal } from "@/components/moderation";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -236,6 +237,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
             </span>
           </div>
         </section>
+        <Office />
         <AnnouncementControl id={id} />
         <nav className="flex flex-wrap gap-1 border-b pb-3">
           {(Object.keys(labels) as Section[]).map((k) => (

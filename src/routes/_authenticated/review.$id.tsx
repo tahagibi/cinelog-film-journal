@@ -1,3 +1,4 @@
+import { ManageItem } from "@/components/official";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -324,6 +325,12 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                 >
                   {tr ? "Bağlantı" : "Copy link"}
                 </button>
+                <ManageItem
+                  inline
+                  author={c.user_id}
+                  body={c.body}
+                  target={{ kind: "comment", ref: c.id }}
+                />
                 {c.user_id !== me && <Report subject={{ kind: "comment", id: c.id }} />}
                 {c.user_id === me && (
                   <Button

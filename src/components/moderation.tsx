@@ -11,7 +11,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { toast } from "sonner";
 
-function Confirm({
+export function Confirm({
   trigger,
   title,
   description,
@@ -189,11 +189,27 @@ export function Removal({ row, label }: { row: Ticket; label: string }) {
         row.target ? "@" + row.target : row.author,
         row.reply ? (tr ? "Yanıt" : "Reply") : label,
         row.reply || row.ref,
-        tr
-          ? "Kalıcı olarak silinecek. Bağlı yorumlar ve ekler de silinebilir. Bu işlem geri alınamaz."
-          : "Permanently deletes this item and may delete attached replies and media. This cannot be undone.",
+        row.kind !== "message"
+          ? tr
+            ? "30 gün içinde geri yükleyebilirsin."
+            : "Restorable for 30 days."
+          : tr
+            ? "Kalıcı olarak silinecek. Bağlı yorumlar ve ekler de silinebilir. Bu işlem geri alınamaz."
+            : "Permanently deletes this item and may delete attached replies and media. This cannot be undone.",
       ].join(" · ")}
-      action={() => takeDown({ data: row.id })}
+      action={async () => {
+        if (row.kind === "message") return takeDown({ data: row.id });
+        if (!row.ref || (row.kind !== "post" && row.kind !== "review" && row.kind !== "comment"))
+          throw Error("Invalid");
+        const { office } = await import("@/lib/official.functions");
+        return office({
+          data: {
+            op: "change",
+            target: { kind: row.kind, ref: row.ref, reply: row.reply },
+            restore: false,
+          },
+        });
+      }}
     />
   );
 }
@@ -211,7 +227,7 @@ export function AnnouncementControl({ id }: { id: string }) {
     <details className="rounded-2xl border bg-card p-4">
       <summary className="cursor-pointer font-medium">
         <Megaphone className="mr-2 inline size-4" />
-        {tr ? "Duyurular" : "Announcements"}
+        {tr ? "Acil sistem uyarıları" : "System alerts"}
       </summary>
       <div className="mt-4 space-y-3">
         <Input

@@ -1,3 +1,4 @@
+import { ManageItem } from "./official";
 import { Report } from "@/components/report";
 import { Flag, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -83,6 +84,7 @@ export function ReviewOptions({
           •••
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" data-card-control>
+          <ManageItem author={r.userId} body={r.body} target={{ kind: "review", ref: r.id }} />
           {userId === r.userId && (
             <>
               <DropdownMenuItem className="cursor-pointer" onSelect={() => onManage("edit")}>

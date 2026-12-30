@@ -1,3 +1,4 @@
+import { OfficialMark } from "./official";
 import { ProfileTabs } from "./profile-tabs";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
@@ -107,7 +108,9 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
             className="size-16 text-xl"
           />
           <div className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">
-            <h2 className="font-display text-2xl font-semibold">{profile.display_name}</h2>
+            <h2 className="font-display text-2xl font-semibold">
+              {profile.display_name} <OfficialMark id={id} />
+            </h2>
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               @{profile.username}
               {profile.is_private && (

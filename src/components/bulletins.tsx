@@ -1,22 +1,14 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouteContext } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { Link } from "@tanstack/react-router";
+import { OfficialMark } from "./official";
+import { OFFICIAL } from "@/lib/official";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useBoard, useOfficialBoard } from "@/hooks/use-board";
 import { Megaphone, X } from "lucide-react";
 import { community } from "@/lib/community";
 import { useLang } from "@/lib/i18n";
 import { SignOutControl } from "./auth-controls";
 import { Button } from "./ui/button";
-function useBoard() {
-  const { session } = useRouteContext({ from: "__root__" });
-  const id = session?.user.id;
-  return useQuery({
-    queryKey: ["bulletins", id],
-    enabled: !!id,
-    queryFn: () => community("cl_board", undefined),
-    refetchInterval: 30000,
-    staleTime: 15000,
-    retry: 1,
-  });
-}
 export function MemberGate({ children }: { children: React.ReactNode }) {
   const { data, refetch, isError } = useBoard();
   const tr = useLang().lang === "tr";
@@ -125,6 +117,50 @@ export function Bulletins({ archive = false }: { archive?: boolean }) {
           {rest.map((item) => (
             <Bulletin key={item.id} {...item} />
           ))}
+        </details>
+      )}
+    </>
+  );
+}
+export function OfficialAlerts() {
+  const list = useOfficialBoard()?.official;
+  const cache = useQueryClient(),
+    tr = useLang().lang === "tr";
+  const through = list?.find((n) => n.unread)?.posted;
+  useEffect(() => {
+    if (!through) return;
+    const timer = setTimeout(() => {
+      void community("cl_read_official", { through_time: through })
+        .then(() => cache.invalidateQueries({ queryKey: ["bulletins"] }))
+        .catch(() => {});
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [through, cache]);
+  if (!list?.length) return null;
+  const links = list.map((n) => (
+    <Link
+      key={n.post}
+      to="/feed"
+      search={{ tab: "post", post: n.post }}
+      className="mb-2 block rounded-xl border bg-card p-4 text-sm hover:border-primary"
+    >
+      <strong>
+        CineLog <OfficialMark id={OFFICIAL} />
+      </strong>{" "}
+      · {new Date(n.posted).toLocaleDateString(tr ? "tr-TR" : "en-GB")}{" "}
+      {n.unread && <span className="text-primary">●</span>}
+      <p className="line-clamp-2 break-words">{n.preview}</p>
+    </Link>
+  ));
+  return (
+    <>
+      {links[0]}
+      {list.length > 1 && (
+        <details>
+          <summary className="mb-2 cursor-pointer text-sm">
+            {tr ? "Önceki CineLog bildirimleri" : "Earlier CineLog notices"}
+          </summary>
+          {links.slice(1)}
         </details>
       )}
     </>

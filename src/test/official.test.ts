@@ -1,0 +1,59 @@
+import { expect, it, vi, beforeEach } from "vitest";
+import { runOffice } from "@/lib/official.server";
+import { OFFICIAL } from "@/lib/official";
+const mock = vi.hoisted(() => ({ move: vi.fn(), remove: vi.fn(), upload: vi.fn() }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    storage: { getBucket: async () => ({ data: { public: false } }), from: () => mock },
+  },
+}));
+const rpc = vi.fn();
+const db = { rpc } as unknown as Parameters<typeof runOffice>[0];
+const publish = { op: "publish", pin: 3, body: "Yeni", comments: false, notify: true } as const;
+beforeEach(() => {
+  vi.resetAllMocks();
+  mock.upload.mockResolvedValue({});
+  mock.move.mockResolvedValue({});
+});
+it("rejects unauthorized publishing and removals before any storage operation", async () => {
+  rpc.mockResolvedValue({ data: false });
+  await expect(runOffice(db, publish)).rejects.toThrow();
+  await expect(
+    runOffice(db, { op: "change", restore: false, target: { kind: "post", ref: "x" } }),
+  ).rejects.toThrow();
+  expect(mock.upload).not.toHaveBeenCalled();
+  expect(mock.move).not.toHaveBeenCalled();
+});
+it("binds the sender, closed replies, pin and notification to one post", async () => {
+  rpc.mockResolvedValue({ data: true });
+  await runOffice(db, publish);
+  const [path, json] = mock.upload.mock.calls[0]!;
+  expect(path.startsWith("posts/" + OFFICIAL + "_")).toBe(true);
+  expect(JSON.parse(json)).toMatchObject({ audience: "closed", body: "Yeni" });
+  expect(rpc).toHaveBeenCalledWith("cl_register_post", {
+    post_in: path.slice(6),
+    preview_in: "Yeni",
+    days_in: 3,
+    notify_in: true,
+  });
+});
+it("rolls back an incomplete publish", async () => {
+  rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ error: "error" });
+  await expect(runOffice(db, publish)).rejects.toThrow();
+  expect(mock.remove).toHaveBeenCalledWith([mock.upload.mock.calls[0]![0]]);
+});
+it("restores only the matching post within 30 days", async () => {
+  rpc.mockResolvedValue({ data: true });
+  const target = { kind: "post", ref: OFFICIAL + "_" + OFFICIAL } as const;
+  const path = "posts/" + target.ref;
+  await runOffice(db, { op: "change", target, restore: false });
+  const archived = mock.move.mock.calls[0]![1];
+  await expect(
+    runOffice(db, { op: "change", target, restore: true, archive: archived + "x" }),
+  ).rejects.toThrow();
+  await expect(
+    runOffice(db, { op: "change", target, restore: true, archive: "bin/1000000000000/" + path }),
+  ).rejects.toThrow();
+  await runOffice(db, { op: "change", target, restore: true, archive: archived });
+  expect(mock.move).toHaveBeenLastCalledWith(archived, path);
+});

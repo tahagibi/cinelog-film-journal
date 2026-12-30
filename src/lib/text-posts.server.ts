@@ -1,3 +1,4 @@
+import { OFFICIAL } from "./official";
 import { excluded } from "./blocks.server";
 import { wake } from "./live.server";
 import { toReviewItem } from "./types";
@@ -54,7 +55,13 @@ async function members({ supabase, userId }: Context, ids: string[], circle = fa
   const following = new Set(links.data.map((l) => l.following_id));
   for (const p of profiles.data) {
     if (blocked.has(p.user_id)) continue;
-    if (p.user_id !== userId && !following.has(p.user_id) && (circle || p.is_private)) continue;
+    if (
+      p.user_id !== OFFICIAL &&
+      p.user_id !== userId &&
+      !following.has(p.user_id) &&
+      (circle || p.is_private)
+    )
+      continue;
     members.set(p.user_id, {
       id: p.user_id,
       name: p.display_name,
@@ -1001,4 +1008,15 @@ export async function removeReportedPost(id: string, author: string, reply?: str
     if (result.error) throw Error("Media unavailable");
   }
   if ((await files().remove(["posts/" + id])).error) throw Error("Delete failed");
+}
+
+export async function publishOfficial(id: string, body: string, comments: boolean) {
+  if (!id.startsWith(OFFICIAL + "_") || !valid.test(id)) throw Error("Invalid author");
+  await available(true);
+  await put("posts/" + id, {
+    body,
+    spoiler: false,
+    photoCount: 0,
+    audience: comments ? "everyone" : "closed",
+  });
 }

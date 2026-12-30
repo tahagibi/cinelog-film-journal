@@ -1,3 +1,6 @@
+import { useOfficialBoard } from "@/hooks/use-board";
+import { Management } from "./office";
+
 import { MemberGate } from "./bulletins";
 import { ActivityPing } from "./community-tools";
 import { DeviceServices } from "./device";
@@ -99,7 +102,10 @@ function MemberShell() {
     };
   }, [prefs.large, prefs.motion]);
   const activity = useActivity(!state.data && state.isError, true);
-  const alerts = (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
+  const announcements = useOfficialBoard();
+  const alerts =
+    (announcements?.official?.filter((n) => n.unread).length ?? 0) +
+    (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
   const chat = useChat(true);
   const unread = chat.state.data?.rooms.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) ?? 0;
   const extras = [
@@ -215,7 +221,9 @@ function MemberShell() {
               )}
             </div>
           ) : null}
-          <Outlet />
+          <Management>
+            <Outlet />
+          </Management>
         </main>
 
         {/* Phone and tablet bottom navigation */}

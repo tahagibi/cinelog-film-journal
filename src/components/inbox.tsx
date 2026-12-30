@@ -1,4 +1,5 @@
-import { Bulletins } from "./bulletins";
+import { useOfficialBoard } from "@/hooks/use-board";
+import { Bulletins, OfficialAlerts } from "./bulletins";
 import { useChat } from "@/hooks/use-chat";
 import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
@@ -44,6 +45,7 @@ const labels = {
   ],
 };
 export function Notifications() {
+  const official = useOfficialBoard()?.official;
   const { state, tr, send } = useSocial();
   const local = !state.data;
   const {
@@ -72,6 +74,7 @@ export function Notifications() {
   return (
     <section className="space-y-3">
       <Bulletins archive />
+      <OfficialAlerts />
       <Button
         variant="outline"
         disabled={!items.some((n) => !n.read)}
@@ -137,7 +140,9 @@ export function Notifications() {
           </button>
         )}
       </div>
-      {!visible.length && <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />}
+      {!visible.length && !official?.length && (
+        <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />
+      )}
       {visible.slice(0, limit).map((n) => (
         <div
           key={n.id}

@@ -44,6 +44,8 @@ export type Ticket = {
   author: string | null;
 };
 type Commands = {
+  cl_unpin: [{ post_in: string }, void];
+  cl_read_official: [{ through_time: string }, void];
   cl_board: [undefined, Board];
   cl_restrict: [{ member_in: string; days_in: number; reason_in: string }, void];
   cl_notice: [
@@ -78,4 +80,10 @@ export type Notice = {
   dismissed: boolean;
 };
 export type Board =
-  { blocked: true; restriction: Restriction } | { blocked: false; notices: Notice[] };
+  | { blocked: true; restriction: Restriction }
+  | {
+      blocked: false;
+      notices: Notice[];
+      pinned?: string | null;
+      official?: { post: string; preview: string; posted: string; unread: boolean }[];
+    };

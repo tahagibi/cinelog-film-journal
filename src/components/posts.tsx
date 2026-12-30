@@ -1,3 +1,4 @@
+import { OfficialMark, ManageItem } from "./official";
 import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
 import { SendPost } from "./send-post";
@@ -611,6 +612,7 @@ export function PostCard({
               className="row-span-2 size-9"
             />
             <strong className="truncate text-sm leading-tight">{post.author.name}</strong>
+            <OfficialMark id={post.author.id} />
             <span className="hidden truncate text-muted-foreground sm:inline">
               @{post.author.username}
             </span>
@@ -641,6 +643,13 @@ export function PostCard({
               align="end"
               className="[&_[role=menuitem]]:cursor-pointer [&_svg]:size-4"
             >
+              {plain && (
+                <ManageItem
+                  author={post.author.id}
+                  body={post.body}
+                  target={{ kind: "post", ref: post.id }}
+                />
+              )}
               {mine && plain && (
                 <>
                   <DropdownMenuItem disabled={busy} onSelect={() => setDialog("edit")}>
@@ -1438,6 +1447,12 @@ function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => v
             <Heart className={row.liked ? "fill-primary text-primary" : ""} />
             {row.likes}
           </Button>
+          <ManageItem
+            inline
+            author={row.author.id}
+            body={row.body}
+            target={{ kind: "post", ref: post.id, reply: row.id }}
+          />
           {userId !== row.author.id && (
             <Report subject={{ kind: "post", id: post.id, reply: row.id }} />
           )}
