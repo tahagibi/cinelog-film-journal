@@ -52,7 +52,7 @@ export type SharedPost =
       poster: string | null;
     };
 export type Message = {
-  pollStart?: { id: string; count: number; films?: FilmLite[] };
+  pollStart?: { id: string; count: number; films?: (FilmLite & { votes?: number })[] };
   shared?: SharedPost;
   delivered?: boolean;
   seen?: boolean;

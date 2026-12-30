@@ -1,5 +1,5 @@
-import { useState, useRef } from "react";
-import { ChevronLeft, ChevronRight, Trash2, Pencil, X } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Timer, ChevronLeft, ChevronRight, Trash2, Pencil, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "./ui/dialog";
 import { ChoiceMenu } from "./choice-menu";
@@ -9,11 +9,76 @@ import { useChat } from "@/hooks/use-chat";
 import type { Poll } from "@/lib/social";
 import type { FilmLite } from "@/lib/types";
 
-export function PollPosters({ films, tr }: { films: FilmLite[]; tr: boolean }) {
+export function Countdown({ end, tr }: { end: string; tr: boolean }) {
+  const deadline = Date.parse(end);
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    let timer: number;
+    function update() {
+      window.clearTimeout(timer);
+      const t = Date.now();
+      tick(t);
+      if (t < deadline) timer = window.setTimeout(update, ((deadline - t - 1) % 1000) + 1);
+    }
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [deadline]);
+  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const time = [Math.floor(left / 3600), Math.floor(left / 60) % 60, left % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+  return (
+    <span
+      role="timer"
+      className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium tabular-nums text-foreground"
+    >
+      <Timer className="size-3.5 text-destructive" />
+      {left ? (tr ? "Kalan süre " : "Time left ") + time : tr ? "Oylama bitti" : "Poll ended"}
+    </span>
+  );
+}
+
+type Ballot = { p: Poll; room: string } & Pick<ReturnType<typeof useChat>, "send" | "busy" | "tr">;
+export function FilmVote({ p, film, room, send, busy, tr }: Ballot & { film: string }) {
+  const chosen = p.choice === film;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      className="rounded-full px-4"
+      variant={chosen ? "outline" : "default"}
+      disabled={busy}
+      onClick={() => {
+        if (p.end && Date.parse(p.end) > Date.now())
+          send("vote", { room, poll: p.id, ref: film, withdraw: chosen });
+      }}
+    >
+      {chosen ? (tr ? "Oyumu geri çek" : "Withdraw vote") : tr ? "Oy ver" : "Vote"}
+    </Button>
+  );
+}
+
+export function PollPosters({
+  films,
+  tr,
+  active,
+}: {
+  films: (FilmLite & { votes?: number })[];
+  tr: boolean;
+  active?: Omit<Ballot, "tr"> | undefined;
+}) {
   const track = useRef<HTMLDivElement>(null);
   const [index, set] = useState(0);
   if (!films.length) return null;
   const current = Math.min(index, films.length - 1);
+  const film = films[current];
+  if (!film) return null;
+  const total = films.reduce((sum, f) => sum + (f.votes ?? 0), 0);
+  const percent = total ? Math.round(((film.votes ?? 0) * 100) / total) : 0;
   function move(n: number) {
     const el = track.current;
     if (el)
@@ -25,61 +90,94 @@ export function PollPosters({ films, tr }: { films: FilmLite[]; tr: boolean }) {
       });
   }
   return (
-    <div className="mt-3 flex min-w-0 items-center justify-center gap-2">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="shrink-0 rounded-full border"
-        disabled={current === 0}
-        aria-label={tr ? "Önceki film" : "Previous film"}
-        onClick={() => move(current - 1)}
-      >
-        <ChevronLeft />
-      </Button>
-      <div className="min-w-0 w-36">
-        <div
-          ref={track}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            if (el.clientWidth) set(Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
-          }}
-          className="flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
-        >
-          {films.map((f) => (
-            <div
-              key={f.ref}
-              className="w-full min-w-0 shrink-0 snap-center snap-always text-center"
-            >
-              <Poster
-                title={f.title}
-                src={f.posterUrl}
-                filmRef={f.ref}
-                className="mx-auto w-28 max-w-full"
-                glow={false}
-              />
-              <p className="mt-2 truncate font-medium" title={f.title}>
-                {f.title}
-              </p>
-            </div>
-          ))}
+    <>
+      {active?.p.end && (
+        <div className="mt-3 text-center">
+          <Countdown end={active.p.end} tr={tr} />
         </div>
-        <p aria-live="polite" className="text-center text-xs tabular-nums text-muted-foreground">
-          {current + 1} / {films.length}
-        </p>
+      )}
+      <div className="mt-3 flex min-w-0 items-center justify-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="shrink-0 rounded-full border"
+          disabled={current === 0}
+          aria-label={tr ? "Önceki film" : "Previous film"}
+          onClick={() => move(current - 1)}
+        >
+          <ChevronLeft />
+        </Button>
+        <div className="min-w-0 w-36">
+          <div
+            ref={track}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              if (el.clientWidth) set(Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
+            }}
+            className="flex w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+          >
+            {films.map((f) => (
+              <div
+                key={f.ref}
+                className="w-full min-w-0 shrink-0 snap-center snap-always text-center"
+              >
+                <Poster
+                  title={f.title}
+                  src={f.posterUrl}
+                  filmRef={f.ref}
+                  className="mx-auto w-28 max-w-full"
+                  glow={false}
+                />
+                <p className="mt-2 truncate font-medium" title={f.title}>
+                  {f.title}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p aria-live="polite" className="text-center text-xs tabular-nums text-muted-foreground">
+            {current + 1} / {films.length}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="shrink-0 rounded-full border"
+          disabled={current === films.length - 1}
+          aria-label={tr ? "Sonraki film" : "Next film"}
+          onClick={() => move(current + 1)}
+        >
+          <ChevronRight />
+        </Button>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="shrink-0 rounded-full border"
-        disabled={current === films.length - 1}
-        aria-label={tr ? "Sonraki film" : "Next film"}
-        onClick={() => move(current + 1)}
-      >
-        <ChevronRight />
-      </Button>
-    </div>
+      {film.votes !== undefined && (
+        <div className="mx-auto mt-2 w-44 max-w-full">
+          <div
+            aria-live="polite"
+            aria-atomic="true"
+            className="flex justify-between text-xs font-medium tabular-nums"
+          >
+            <span className="sr-only">{film.title}</span>
+            <span>
+              {film.votes} {tr ? "oy" : film.votes === 1 ? "vote" : "votes"}
+            </span>
+            <span>{tr ? "%" + percent : percent + "%"}</span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary motion-safe:transition-[width]"
+              style={{ width: percent + "%" }}
+            />
+          </div>
+        </div>
+      )}
+      {active && (
+        <div className="mt-3 flex justify-center">
+          <FilmVote {...active} tr={tr} film={film.ref} />
+        </div>
+      )}
+    </>
   );
 }
 

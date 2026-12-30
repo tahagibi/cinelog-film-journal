@@ -362,7 +362,13 @@ function pollCard(p: Poll) {
   return {
     id: p.id,
     count: p.options.length,
-    films: p.options.map(({ ref, title, posterUrl, year }) => ({ ref, title, posterUrl, year })),
+    films: p.options.map(({ ref, title, posterUrl, year, votes }) => ({
+      ref,
+      title,
+      posterUrl,
+      year,
+      votes,
+    })),
   };
 }
 async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
@@ -413,6 +419,12 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
     c.messages = c.messages.filter((m) => m.pollStart?.id !== a.poll);
   } else if (a.action === "poll") {
     requireAccess(!c.poll || (!!c.poll.end && Date.parse(c.poll.end) <= Date.now()));
+    // Freeze totals before the next draft replaces the finished poll.
+    const previous = c.poll;
+    if (previous) {
+      const card = c.messages.find((m) => m.pollStart?.id === previous.id);
+      if (card) card.pollStart = pollCard(previous);
+    }
     c.poll = {
       id: crypto.randomUUID(),
       mode: a.mode,
@@ -471,7 +483,10 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
           Date.parse(p.end) > Date.now() &&
           approved.some((o) => o.ref === a.ref),
       );
-      c.votes[me] = a.ref;
+      if (a.withdraw) {
+        requireAccess(c.votes[me] === a.ref);
+        delete c.votes[me];
+      } else c.votes[me] = a.ref;
       for (const o of p.options) o.votes = Object.values(c.votes).filter((v) => v === o.ref).length;
       return;
     }

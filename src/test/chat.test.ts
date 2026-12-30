@@ -218,6 +218,15 @@ it("supports group films and one changeable vote per accepted member", async () 
   expect(result.films.length).toBe(1);
   expect(result.messages.filter((m) => m.pollStart)).toHaveLength(1);
   expect(result.poll?.options.map((o) => o.votes)).toEqual([0, 1]);
+  const undo = { action: "vote", room, poll, ref: "two", withdraw: true } as const;
+  await expect(mutateChat(ctx(a), undo)).rejects.toThrow();
+  await expect(mutateChat(ctx(b), { ...undo, ref: "one" })).rejects.toThrow();
+  await mutateChat(ctx(b), undo);
+  const cleared = (await thread(ctx(b), room, 30)).poll;
+  expect(cleared?.choice).toBeNull();
+  expect(cleared?.options.map((o) => o.votes)).toEqual([0, 0]);
+  await mutateChat(ctx(b), { action: "vote", room, poll, ref: "one" });
+  expect((await thread(ctx(b), room, 30)).poll?.choice).toBe("one");
 });
 it("keeps both sides of a concurrent send and never duplicates a direct room", async () => {
   const room = await start(true);

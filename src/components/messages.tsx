@@ -1,4 +1,4 @@
-import { DeletePoll, EditPoll, PollPosters } from "./poll-tools";
+import { Countdown, FilmVote, DeletePoll, EditPoll, PollPosters } from "./poll-tools";
 import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
@@ -1202,20 +1202,25 @@ function Conversation({
               </div>
               <PollPosters
                 tr={tr}
+                active={
+                  voting && r.poll?.id === m.pollStart.id
+                    ? { p: r.poll, room, send, busy }
+                    : undefined
+                }
                 films={r.poll?.id === m.pollStart.id ? r.poll.options : (m.pollStart.films ?? [])}
               />
               <div className="mt-2 flex justify-center">
                 {r.poll?.id !== m.pollStart.id && m.author.id === userId && (
                   <DeletePoll room={room} id={m.pollStart.id} />
                 )}
-                {r.poll?.id === m.pollStart.id && (
+                {!voting && r.poll?.id === m.pollStart.id && (
                   <Button
                     size="sm"
                     variant="outline"
                     className="rounded-full"
                     onClick={() => setPanel("poll")}
                   >
-                    {voting ? (tr ? "Oy ver" : "Vote") : tr ? "Sonuçlar" : "Results"}
+                    {tr ? "Sonuçlar" : "Results"}
                   </Button>
                 )}
               </div>
@@ -1479,14 +1484,9 @@ function Group({
   const [filter, setFilter] = useState("");
   const [mode, setMode] = useState<Mode>("approval");
   const [duration, setDuration] = useState(60);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(timer);
-  }, []);
   const room = r.id,
     p = r.poll;
-  const rules = p && pollRules(p, userId!, now);
+  const rules = p && pollRules(p, userId!, Date.now());
   const sum = rules?.approved.reduce((s, o) => s + o.votes, 0) ?? 0;
   const best = Math.max(0, ...(rules?.approved.map((o) => o.votes) ?? []));
   return (
@@ -1548,11 +1548,7 @@ function Group({
                     ? "· Berabere"
                     : "· Tie"
                   : ""}{" "}
-                {p.end &&
-                  !rules.ended &&
-                  " · " +
-                    Math.ceil((Date.parse(p.end) - now) / 60000) +
-                    (tr ? " dk kaldı" : " min left")}
+                {p.end && !rules.ended && <Countdown end={p.end} tr={tr} />}
               </p>
               {rules.owner && (
                 <div className="flex flex-wrap justify-between gap-1">
@@ -1593,14 +1589,7 @@ function Group({
                     <small>{tr ? "Onay bekliyor" : "Pending"}</small>
                   )}
                   {rules.canVote && o.approved && (
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      variant={p.choice === o.ref ? "default" : "outline"}
-                      onClick={() => send("vote", { room, poll: p.id, ref: o.ref })}
-                    >
-                      {p.choice === o.ref ? "✓" : tr ? "Oy ver" : "Vote"}
-                    </Button>
+                    <FilmVote p={p} film={o.ref} room={room} tr={tr} send={send} busy={busy} />
                   )}
                   {rules.owner && p.phase === "draft" && (
                     <>

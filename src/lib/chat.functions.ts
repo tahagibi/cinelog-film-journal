@@ -88,7 +88,7 @@ const operation = z.discriminatedUnion("action", [
     poll: uuid,
     duration: z.number().int().min(5).max(1440),
   }),
-  z.object({ action: z.literal("vote"), room, poll: uuid, ref }),
+  z.object({ action: z.literal("vote"), room, poll: uuid, ref, withdraw: z.boolean().optional() }),
 ]);
 export type ChatAction = z.infer<typeof operation>;
 export const changeChat = createServerFn({ method: "POST" })
