@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { pageNumbers, distribution, closeMatch, together, wrapped } from "@/lib/journal";
 import { extraDetails, artistDetails, similarFilms } from "@/lib/tmdb.server";
-import { pollRules, type Poll } from "@/lib/social";
+import { votingOpen, pollRules, type Poll } from "@/lib/social";
 import type { VaultEntry } from "@/lib/api";
 
 const entry = (ref: string, rating: number): VaultEntry => ({
@@ -70,6 +70,13 @@ describe("Poll controls", () => {
     choice: null,
     options: ["a", "b"].map((by) => ({ ...entry(by, 4).film, by, votes: 0, approved: true })),
   };
+  it("shows the poll strip only during the voting window", () => {
+    const end = new Date(1000).toISOString();
+    expect(votingOpen({ ...poll, end }, 0)).toBe(false);
+    expect(votingOpen({ ...poll, end, phase: "voting" }, 999)).toBe(true);
+    expect(votingOpen({ ...poll, end, phase: "voting" }, 1000)).toBe(false);
+    expect(votingOpen({ ...poll, end, phase: "ended" }, 999)).toBe(false);
+  });
   it("restricts closed nominations to the organiser and limits open nominations", () => {
     expect(pollRules({ ...poll, mode: "open" }, "a", 0).canSuggest).toBe(true);
     expect(pollRules({ ...poll, mode: "closed" }, "b", 0).canSuggest).toBe(false);

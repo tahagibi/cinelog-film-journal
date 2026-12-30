@@ -52,6 +52,7 @@ export type SharedPost =
       poster: string | null;
     };
 export type Message = {
+  pollStart?: { id: string; count: number };
   shared?: SharedPost;
   delivered?: boolean;
   seen?: boolean;
@@ -84,6 +85,7 @@ export type Room = {
   portraits?: Record<string, string | null>;
   peer?: Member;
   preview?: {
+    pollStart?: { id: string; count: number };
     shared?: boolean;
     mine: boolean;
     sender: string;
@@ -177,4 +179,8 @@ export function pollRules(p: Poll, me: string, now: number) {
     canStart: draft && owner && approved.length >= 2 && approved.length <= 10,
     canVote: p.phase === "voting" && !ended,
   };
+}
+
+export function votingOpen(p: Poll, now: number) {
+  return p.phase === "voting" && !!p.end && Date.parse(p.end) > now;
 }

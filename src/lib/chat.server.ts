@@ -140,6 +140,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
   }
   const messages: Message[] = limit
     ? entries.slice(-limit).map((m) => ({
+        ...(m.pollStart ? { pollStart: m.pollStart } : {}),
         id: m.id,
         created: m.created,
         body: m.body,
@@ -159,6 +160,7 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
     ...(latest
       ? {
           preview: {
+            ...(latest.pollStart ? { pollStart: latest.pollStart } : {}),
             shared: !!latest.reference,
             mine: latest.by === me,
             sender: member(latest.by).name,
@@ -446,7 +448,22 @@ async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
       requireAccess(owner && approved.length >= 2 && approved.length <= 10);
       p.options = approved;
       p.phase = "voting";
-      p.end = new Date(Date.now() + a.duration * 60000).toISOString();
+      const started = Date.now();
+      p.end = new Date(started + a.duration * 60000).toISOString();
+      // Commit the event and the draft-to-voting transition together.
+      c.changed = new Date(started).toISOString();
+      c.messages.push({
+        id: crypto.randomUUID(),
+        seq: ++c.seq,
+        by: me,
+        created: c.changed,
+        pollStart: { id: p.id, count: approved.length },
+        body: "Film oylaması başladı",
+        reply: null,
+        film: null,
+        photo: false,
+        reactions: {},
+      });
     } else {
       const o = p.options.find((o) => o.ref === a.ref);
       requireAccess(o);

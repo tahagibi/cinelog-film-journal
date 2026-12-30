@@ -57,7 +57,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useChat } from "@/hooks/use-chat";
 import { useSearchTerm } from "@/hooks/use-search-term";
 import { searchProfiles } from "@/lib/api";
-import { pollRules, type Mode, type Room } from "@/lib/social";
+import { votingOpen, pollRules, type Mode, type Room } from "@/lib/social";
 import type { FilmLite } from "@/lib/types";
 import { FilmPicker, Photo } from "./posts";
 import { Button } from "./ui/button";
@@ -119,6 +119,7 @@ function ChatRow({
     r.preview ??
     (last
       ? {
+          pollStart: last.pollStart,
           shared: !!last.shared,
           mine: last.author.id === me,
           sender: last.author.name,
@@ -139,7 +140,7 @@ function ChatRow({
       ? preview.sender + ": "
       : "";
   const text =
-    preview?.body ||
+    (preview?.pollStart ? (tr ? "Film oylaması başladı" : "Film poll started") : preview?.body) ||
     (preview?.shared ? (tr ? "Gönderi paylaşıldı" : "Shared a post") : null) ||
     (preview?.film ? (
       <FilmName inline filmRef={preview.filmRef ?? undefined} title={preview.film} />
@@ -657,6 +658,20 @@ function Conversation({
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const newest = r.messages.at(-1)?.id;
+  const end = r.poll?.phase === "voting" && r.poll.end ? Date.parse(r.poll.end) : 0;
+  const [, refreshClock] = useState(0);
+  useEffect(() => {
+    if (!end) return;
+    const refresh = () => refreshClock(Date.now());
+    const timer = window.setTimeout(refresh, Math.max(0, end - Date.now()) + 10);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [end]);
+  const voting = r.poll && votingOpen(r.poll, Date.now());
+
   const [search, setSearch] = useState(""),
     [kind, setKind] = useState("all"),
     [processing, setProcessing] = useState(false);
@@ -1107,7 +1122,7 @@ function Conversation({
               )}
             </DialogContent>
           </Dialog>
-          {r.poll && (
+          {r.poll && voting && (
             <button
               type="button"
               className="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-left text-xs font-medium"
@@ -1165,166 +1180,195 @@ function Conversation({
         className="min-h-0 flex-1 touch-pan-y space-y-4 overflow-y-auto overscroll-contain px-1 py-3 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]"
       >
         {children}
-        {visible.map((m) => (
-          <div
-            key={m.id}
-            id={"message-" + m.id}
-            className={
-              "flex items-end gap-2 " + (m.author.id === userId ? "flex-row-reverse" : "flex-row")
-            }
-          >
-            <MemberAvatar
-              name={m.author.name || m.author.username}
-              src={r.portraits?.[m.author.id] ?? m.author.photo ?? null}
-              className="size-7 text-xs ring-1 ring-border"
-            />
+        {visible.map((m) =>
+          m.pollStart ? (
             <div
+              key={m.id}
+              id={"message-" + m.id}
+              className="mx-auto flex max-w-sm items-center gap-3 rounded-2xl border bg-background/60 p-3 text-sm"
+            >
+              <Vote className="size-5 shrink-0 text-destructive" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">
+                  {tr ? "Film oylaması başladı" : "Film poll started"}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  @{m.author.username} · {m.pollStart.count} {tr ? "film" : "films"} ·{" "}
+                  {displayDate(m.created, tr, "time")}
+                </p>
+              </div>
+              {r.poll?.id === m.pollStart.id && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => setPanel("poll")}
+                >
+                  {voting ? (tr ? "Oy ver" : "Vote") : tr ? "Sonuçlar" : "Results"}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div
+              key={m.id}
+              id={"message-" + m.id}
               className={
-                "flex min-w-0 max-w-[80%] flex-col gap-1 " +
-                (m.author.id === userId ? "items-end" : "items-start")
+                "flex items-end gap-2 " + (m.author.id === userId ? "flex-row-reverse" : "flex-row")
               }
             >
-              {r.group && m.author.id !== userId && (
-                <small className="text-muted-foreground">
-                  @{m.author.username} <OfficialMark id={m.author.id} />
-                </small>
-              )}
+              <MemberAvatar
+                name={m.author.name || m.author.username}
+                src={r.portraits?.[m.author.id] ?? m.author.photo ?? null}
+                className="size-7 text-xs ring-1 ring-border"
+              />
               <div
                 className={
-                  "max-w-full rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere] " +
-                  (m.shared
-                    ? "bg-transparent p-0"
-                    : m.author.id === userId
-                      ? "rounded-br-sm bg-primary text-primary-foreground"
-                      : "rounded-bl-sm bg-muted")
+                  "flex min-w-0 max-w-[80%] flex-col gap-1 " +
+                  (m.author.id === userId ? "items-end" : "items-start")
                 }
               >
-                {m.reply && (
-                  <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
-                    <button
-                      className="text-left"
-                      onClick={() =>
-                        document
-                          .getElementById("message-" + m.reply)
-                          ?.scrollIntoView({ block: "nearest" })
-                      }
-                    >
-                      {summary(m.reply)}
-                    </button>
-                  </blockquote>
+                {r.group && m.author.id !== userId && (
+                  <small className="text-muted-foreground">
+                    @{m.author.username} <OfficialMark id={m.author.id} />
+                  </small>
                 )}
-                {m.shared && <SharedMessage item={m.shared} tr={tr} />}
-                {m.body && (
-                  <p className={"whitespace-pre-wrap " + (m.shared ? "mt-2" : "")}>{m.body}</p>
-                )}
-                {m.photo &&
-                  r.state === "active" &&
-                  (local ? (
-                    <PrivatePhoto id={m.id} room={room} />
-                  ) : (
-                    <img
-                      className="max-h-48 rounded"
-                      src={m.photo}
-                      alt={tr ? "Fotoğraf" : "Photo"}
-                    />
-                  ))}
-                {m.film && (
-                  <Link
-                    className="flex items-center gap-2"
-                    to="/film/$ref"
-                    params={{ ref: m.film.ref }}
-                  >
-                    <Poster
-                      filmRef={m.film.ref}
-                      className="w-12"
-                      src={m.film.posterUrl}
-                      title={m.film.title}
-                    />
-                    <FilmName filmRef={m.film.ref} title={m.film.title} />
-                  </Link>
-                )}
-              </div>
-              <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                {m.reactions.join(" ")}
-                <time dateTime={m.created} title={displayDate(m.created, tr, "full")}>
-                  {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </time>
-                {m.seen
-                  ? tr
-                    ? " · Görüldü"
-                    : " · Seen"
-                  : local && m.author.id === userId
-                    ? m.delivered
-                      ? tr
-                        ? " · Teslim edildi"
-                        : " · Delivered"
-                      : tr
-                        ? " · Gönderildi"
-                        : " · Sent"
-                    : null}
-                {(local || r.state === "active") && (
-                  <Popover>
-                    <PopoverTrigger asChild>
+                <div
+                  className={
+                    "max-w-full rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere] " +
+                    (m.shared
+                      ? "bg-transparent p-0"
+                      : m.author.id === userId
+                        ? "rounded-br-sm bg-primary text-primary-foreground"
+                        : "rounded-bl-sm bg-muted")
+                  }
+                >
+                  {m.reply && (
+                    <blockquote className="line-clamp-2 border-l pl-2 text-muted-foreground">
                       <button
-                        className="grid size-6 place-items-center rounded-full hover:bg-muted"
-                        aria-label={tr ? "Mesaj seçenekleri" : "Message options"}
+                        className="text-left"
+                        onClick={() =>
+                          document
+                            .getElementById("message-" + m.reply)
+                            ?.scrollIntoView({ block: "nearest" })
+                        }
                       >
-                        <Ellipsis size={15} />
+                        {summary(m.reply)}
                       </button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-fit rounded-xl p-3 text-sm">
-                      {local && m.author.id !== userId && (
-                        <Report subject={{ kind: "message", room, id: m.id }} />
-                      )}
-                      {local && m.author.id === userId && (
+                    </blockquote>
+                  )}
+                  {m.shared && <SharedMessage item={m.shared} tr={tr} />}
+                  {m.body && (
+                    <p className={"whitespace-pre-wrap " + (m.shared ? "mt-2" : "")}>{m.body}</p>
+                  )}
+                  {m.photo &&
+                    r.state === "active" &&
+                    (local ? (
+                      <PrivatePhoto id={m.id} room={room} />
+                    ) : (
+                      <img
+                        className="max-h-48 rounded"
+                        src={m.photo}
+                        alt={tr ? "Fotoğraf" : "Photo"}
+                      />
+                    ))}
+                  {m.film && (
+                    <Link
+                      className="flex items-center gap-2"
+                      to="/film/$ref"
+                      params={{ ref: m.film.ref }}
+                    >
+                      <Poster
+                        filmRef={m.film.ref}
+                        className="w-12"
+                        src={m.film.posterUrl}
+                        title={m.film.title}
+                      />
+                      <FilmName filmRef={m.film.ref} title={m.film.title} />
+                    </Link>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                  {m.reactions.join(" ")}
+                  <time dateTime={m.created} title={displayDate(m.created, tr, "full")}>
+                    {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                  {m.seen
+                    ? tr
+                      ? " · Görüldü"
+                      : " · Seen"
+                    : local && m.author.id === userId
+                      ? m.delivered
+                        ? tr
+                          ? " · Teslim edildi"
+                          : " · Delivered"
+                        : tr
+                          ? " · Gönderildi"
+                          : " · Sent"
+                      : null}
+                  {(local || r.state === "active") && (
+                    <Popover>
+                      <PopoverTrigger asChild>
                         <button
-                          className="mt-1 block text-xs text-muted-foreground hover:underline"
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              confirm(
-                                tr
-                                  ? "Mesaj herkesten silinsin mi?"
-                                  : "Delete message for everyone?",
-                              )
-                            )
-                              send("deleteMessage", { room, message: m.id });
-                          }}
+                          className="grid size-6 place-items-center rounded-full hover:bg-muted"
+                          aria-label={tr ? "Mesaj seçenekleri" : "Message options"}
                         >
-                          {tr ? "Sil" : "Delete"}
+                          <Ellipsis size={15} />
                         </button>
-                      )}
-                      {r.state === "active" && (
-                        <div className="mt-2 flex flex-wrap gap-3">
+                      </PopoverTrigger>
+                      <PopoverContent className="w-fit rounded-xl p-3 text-sm">
+                        {local && m.author.id !== userId && (
+                          <Report subject={{ kind: "message", room, id: m.id }} />
+                        )}
+                        {local && m.author.id === userId && (
                           <button
-                            className="cursor-pointer"
+                            className="mt-1 block text-xs text-muted-foreground hover:underline"
+                            disabled={busy}
                             onClick={() => {
-                              setReply(m.id);
-                              input.current?.focus();
+                              if (
+                                confirm(
+                                  tr
+                                    ? "Mesaj herkesten silinsin mi?"
+                                    : "Delete message for everyone?",
+                                )
+                              )
+                                send("deleteMessage", { room, message: m.id });
                             }}
                           >
-                            ↳ {tr ? "Yanıt" : "Reply"}
+                            {tr ? "Sil" : "Delete"}
                           </button>
-                          {["❤️", "😂", "👍"].map((emoji) => (
+                        )}
+                        {r.state === "active" && (
+                          <div className="mt-2 flex flex-wrap gap-3">
                             <button
-                              key={emoji}
-                              onClick={() => send("react", { room, message: m.id, emoji })}
+                              className="cursor-pointer"
+                              onClick={() => {
+                                setReply(m.id);
+                                input.current?.focus();
+                              }}
                             >
-                              {emoji}
+                              ↳ {tr ? "Yanıt" : "Reply"}
                             </button>
-                          ))}
-                        </div>
-                      )}
-                    </PopoverContent>
-                  </Popover>
-                )}
+                            {["❤️", "😂", "👍"].map((emoji) => (
+                              <button
+                                key={emoji}
+                                onClick={() => send("react", { room, message: m.id, emoji })}
+                              >
+                                {emoji}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          ),
+        )}
       </div>
       {jump && (
         <Button
