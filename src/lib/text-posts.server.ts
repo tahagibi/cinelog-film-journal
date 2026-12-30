@@ -1,3 +1,4 @@
+import { showcaseFilms } from "./showcase-films";
 import { OFFICIAL } from "./official";
 import { excluded } from "./blocks.server";
 import { wake } from "./live.server";
@@ -43,12 +44,14 @@ async function members({ supabase, userId }: Context, ids: string[], circle = fa
       .from("profiles")
       .select("user_id,username,display_name,avatar_url,is_private")
       .in("user_id", unique),
-    supabase
-      .from("follows")
-      .select("following_id")
-      .eq("follower_id", userId)
-      .eq("status", "accepted")
-      .in("following_id", unique),
+    unique.every((id) => id === userId)
+      ? { data: [], error: null }
+      : supabase
+          .from("follows")
+          .select("following_id")
+          .eq("follower_id", userId)
+          .eq("status", "accepted")
+          .in("following_id", unique),
     unique.every((id) => id === userId) ? new Set<string>() : excluded(userId),
   ]);
   if (profiles.error || links.error) throw Error("Member lookup failed");
@@ -156,8 +159,9 @@ async function actions(post: string) {
 export async function write(ctx: Context, action: TextAction) {
   const me = ctx.userId;
   if (action.action === "publish") {
-    if (!(await members(ctx, [me])).has(me)) throw Error("Profile missing");
-    await available(true);
+    const [people] = await Promise.all([members(ctx, [me]), available(true)]);
+    const author = people.get(me);
+    if (!author) throw Error("Profile missing");
     const photos = action.photos ?? [];
     if (!action.body && !photos.length) throw Error("Empty post");
     let recipient: string | null = null;
@@ -182,16 +186,20 @@ export async function write(ctx: Context, action: TextAction) {
     const store = photos.length ? await media(true) : null;
     const uploaded: string[] = [];
     try {
-      if (store)
-        for (const [i, value] of photos.entries()) {
-          const path = id + "/" + i;
-          const { error } = await store.upload(path, JSON.stringify(value), {
-            contentType: "application/json",
-            cacheControl: "0",
-          });
-          if (error) throw Error("Upload failed");
-          uploaded.push(path);
-        }
+      if (store) {
+        const uploads = await Promise.allSettled(
+          photos.map(async (value, i) => {
+            const path = id + "/" + i;
+            const { error } = await store.upload(path, JSON.stringify(value), {
+              contentType: "application/json",
+              cacheControl: "0",
+            });
+            if (error) throw Error("Upload failed");
+            uploaded.push(path);
+          }),
+        );
+        if (uploads.some((r) => r.status === "rejected")) throw Error("Upload failed");
+      }
       await put("posts/" + id, {
         body: action.body,
         spoiler: action.spoiler,
@@ -206,7 +214,28 @@ export async function write(ctx: Context, action: TextAction) {
     }
     if (recipient) await alertMember(ctx, recipient, "quote", id);
     await mention(ctx, action.body, id, recipient);
-    return;
+    return {
+      id,
+      author,
+      created: new Date().toISOString(),
+      body: action.body,
+      spoiler: action.spoiler,
+      photo: null,
+      review: null,
+      original: null,
+      repost: false,
+      likes: 0,
+      liked: false,
+      replies: [],
+      replyCount: 0,
+      photoCount: photos.length,
+      canReply: true,
+      audience: action.audience ?? "everyone",
+      ...(action.quote ? { quote: action.quote } : {}),
+      ...(action.poll
+        ? { poll: { options: action.poll, counts: action.poll.map(() => 0), choice: -1 } }
+        : {}),
+    } satisfies Post;
   }
   const id = action.post;
   if ((action.action === "edit" || action.action === "delete") && owner(id) !== me)
@@ -300,6 +329,7 @@ export async function write(ctx: Context, action: TextAction) {
     if (owner(id) !== me) await wake([owner(id)], "activity");
     await mention(ctx, action.body, id, parentId, commentId);
   }
+  return undefined;
 }
 
 export async function read(
@@ -762,31 +792,23 @@ async function legacyShowcase(id: string) {
   if (result.error) throw Error("Profile unavailable");
   return JSON.parse(await result.data.text()) as Showcase;
 }
-export async function readShowcase(ctx: Context, id: string) {
-  if (!(await members(ctx, [id])).has(id)) return null;
-  const doc = await showcaseDoc(id);
+export async function readShowcaseHeader(ctx: Context, id: string) {
+  const { ready, snapshot } = await import("./chat-storage.server");
+  const [people, available] = await Promise.all([members(ctx, [id]), ready(false)]);
+  if (!people.has(id)) return null;
+  const doc = available ? await snapshot<{ profile: Showcase | null }>("showcases/" + id) : null;
   const profile = doc?.value ? doc.value.profile : await legacyShowcase(id);
   if (!profile) return null;
-  const ids = [...new Set([...profile.favorites, ...profile.lists.flatMap((l) => l.films)])];
-  const map = new Map<string, import("./types").FilmLite>();
-  for (let i = 0; i < ids.length; i += 80) {
-    const { data, error } = await ctx.supabase
-      .from("films")
-      .select("id,title,year,poster_url")
-      .eq("source", "tmdb")
-      .in("id", ids.slice(i, i + 80));
-    if (error) throw Error("Films unavailable");
-    for (const f of data)
-      map.set(f.id, { ref: f.id, title: f.title, year: f.year, posterUrl: f.poster_url });
-  }
-  function films(refs: string[]) {
-    return refs.flatMap((ref) => map.get(ref) ?? []);
-  }
+  const { cover, pins, favorites, lists } = profile;
+  return { cover, pins, favorites, lists };
+}
+export async function readShowcase(ctx: Context, id: string) {
+  const profile = await readShowcaseHeader(ctx, id);
+  if (!profile) return null;
   return {
     cover: profile.cover,
     pins: profile.pins,
-    favorites: films(profile.favorites),
-    lists: profile.lists.map((l) => ({ name: l.name, films: films(l.films) })),
+    ...(await showcaseFilms(ctx.supabase, profile)),
   };
 }
 

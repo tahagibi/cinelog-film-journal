@@ -19,13 +19,13 @@ vi.mock("@/lib/films.functions", () => ({ ensureFilm: vi.fn(), searchFilms: vi.f
 vi.mock("@/components/journal", () => ({ More: vi.fn() }));
 vi.mock("@/components/review-composer", () => ({ ReviewComposer: vi.fn() }));
 
-function show() {
+function show(client = new QueryClient()) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   act(() =>
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <Compose />
       </QueryClientProvider>,
     ),
@@ -211,4 +211,30 @@ it("selects a reply audience in place and keeps the draft", async () => {
   } finally {
     view.unmount();
   }
+});
+
+it("shows a saved post without waiting for refetch and leaves other profiles alone", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient();
+  const key = ["text-posts", "a", "stream", "explore", undefined, null];
+  const other = ["text-posts", "a", "stream", undefined, "b", null];
+  const empty = { pages: [{ items: [], next: 8 }], pageParams: [0] };
+  client.setQueryData(key, empty);
+  client.setQueryData(other, empty);
+  vi.spyOn(client, "invalidateQueries").mockImplementation(() => new Promise<void>(() => {}));
+  const { writeText } = await import("@/lib/text-posts.functions");
+  const saved = { id: "a_1", author: { id: "a" }, body: "hızlı" };
+  vi.mocked(writeText as () => Promise<unknown>).mockResolvedValueOnce(saved);
+  sessionStorage.setItem("cinelog-compose:a:home", JSON.stringify({ body: "hızlı" }));
+  const view = show(client);
+  await act(async () => {
+    Array.from(view.container.querySelectorAll("button"))
+      .find((b) => b.textContent === "Paylaş")!
+      .click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  expect(view.field.value).toBe("");
+  expect(client.getQueryData(key)).toMatchObject({ pages: [{ items: [saved], next: 9 }] });
+  expect(client.getQueryData(other)).toEqual(empty);
+  view.unmount();
 });

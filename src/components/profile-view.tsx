@@ -3,7 +3,9 @@ import { ProfileTabs } from "./profile-tabs";
 import { Report } from "@/components/report";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
-import { getShowcase } from "@/lib/text-posts.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { showcaseFilms } from "@/lib/showcase-films";
+import { getShowcaseHeader } from "@/lib/text-posts.functions";
 import { ProfileTimeline, LikedTimeline } from "./timeline";
 import { useChat } from "@/hooks/use-chat";
 import { coverRatio } from "@/lib/cover-crop";
@@ -58,16 +60,31 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
   const allowed =
     !restricted ||
     (links.isSuccess && links.data.some((l) => l.following_id === id && l.status === "accepted"));
-  const fetchShowcase = useServerFn(getShowcase);
+  const fetchShowcase = useServerFn(getShowcaseHeader);
   const showcase = useQuery({
-    queryKey: ["profile", "showcase", me, id],
+    queryKey: ["profile", "showcase", me, id, "header"],
     refetchInterval: 60000,
     queryFn: () => fetchShowcase({ data: id }),
     enabled: allowed && !blocked,
-    staleTime: 0,
-    gcTime: 0,
+    staleTime: mine ? 30000 : 0,
+    gcTime: mine ? 300000 : 0,
     retry: 1,
   });
+  const header = allowed && !blocked && showcase.isSuccess ? showcase.data : null;
+  const favorites =
+    mine && (prefs.favorites.length || prefs.profileFields?.includes("favorites"))
+      ? []
+      : (header?.favorites ?? []);
+  const lists = header?.lists ?? [];
+  const films = useQuery({
+    queryKey: ["profile", "showcase", me, id, "films", favorites, lists],
+    queryFn: () => showcaseFilms(supabase, { favorites, lists }),
+    enabled: !!header && (!!favorites.length || !!lists.length),
+    staleTime: 300000,
+    gcTime: mine ? 300000 : 0,
+    retry: 1,
+  });
+
   if (blocked)
     return (
       <section className={panel}>
@@ -83,7 +100,9 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
         )}
       </section>
     );
-  const shared = allowed && showcase.isSuccess ? showcase.data : null;
+  const shared = header
+    ? { ...header, favorites: films.data?.favorites ?? [], lists: films.data?.lists ?? [] }
+    : null;
   const cover = mine ? prefs.cover || shared?.cover : shared?.cover;
   return (
     <div className="space-y-8">
@@ -95,6 +114,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               className="block w-full object-cover"
               style={{ aspectRatio: coverRatio }}
               src={cover}
+              fetchPriority="high"
             />
           ) : (
             <div className="h-28 bg-linear-to-br from-primary/60 via-primary/20 to-background sm:h-36" />
@@ -227,6 +247,12 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
             }
           />
         </>
+      )}
+      {header && films.isError && (
+        <ErrorNote
+          message={tr ? "Filmler yüklenemedi." : "Could not load films."}
+          onRetry={() => void films.refetch()}
+        />
       )}
       {shared && !mine && (
         <Shelf title={tr ? "Favori filmler" : "Favourite films"} items={shared.favorites} />

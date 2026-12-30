@@ -88,8 +88,8 @@ export function ReviewComposer({
         initial?.id,
       );
     },
-    onSuccess: async (id) => {
-      await Promise.all(
+    onSuccess: (id) => {
+      void Promise.all(
         [
           "discovery",
           "audience",

@@ -19,7 +19,7 @@ import { Report } from "@/components/report";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { RepostButton } from "./reposts";
 import { loadPostPhotos, readText, writeText, type TextAction } from "@/lib/text-posts.functions";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mentions } from "@/components/mentions";
 import { InteractiveCard, CardText } from "./card-interactions";
 import { useMe } from "@/hooks/use-me";
@@ -184,11 +184,39 @@ function useTextWriter(tr: boolean) {
   const write = useServerFn(writeText);
   return useMutation({
     mutationFn: (data: TextAction) => write({ data }),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: (saved, action) => {
+      if (action.action === "publish" && typeof saved === "object" && saved) {
+        const me = saved.author.id;
+        type Page = { items: Post[]; next: number | null };
+        qc.setQueriesData<InfiniteData<Page>>(
+          {
+            queryKey: ["text-posts", me, "stream"],
+            predicate: ({ queryKey }) => !queryKey[4] || queryKey[4] === me,
+          },
+          (old) => {
+            if (
+              !old?.pages.length ||
+              old.pages.some((p) => p.items.some((post) => post.id === saved.id))
+            )
+              return old;
+            return {
+              ...old,
+              pages: old.pages.map((page, i) => ({
+                ...page,
+                items: i === 0 ? [saved, ...page.items] : page.items,
+                next: page.next === null ? null : page.next + 1,
+              })),
+            };
+          },
+        );
+        void qc.invalidateQueries({ queryKey: ["text-posts", me, "stream"] });
+        return;
+      }
+      return Promise.all([
         qc.invalidateQueries({ queryKey: ["text-posts"] }),
         qc.invalidateQueries({ queryKey: ["reviews", "reposts"] }),
-      ]),
+      ]);
+    },
     onError: () =>
       toast.error(
         tr ? "İşlem tamamlanamadı. Lütfen tekrar dene." : "Could not save. Please try again.",

@@ -55,8 +55,7 @@ export const writeText = createServerFn({ method: "POST" })
   .validator((d) => input.parse(d))
   .handler(async ({ data, context }) => {
     const { write } = await import("./text-posts.server");
-    await write(context, data);
-    return true;
+    return (await write(context, data)) ?? true;
   });
 export type TextAction = z.infer<typeof input>;
 const filters = z.object({
@@ -228,4 +227,12 @@ export const getReviewLikeEvents = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     const { incomingReviewLikes } = await import("./text-posts.server");
     return incomingReviewLikes(context);
+  });
+
+export const getShowcaseHeader = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => filmRef.parse(d))
+  .handler(async ({ context, data }) => {
+    const { readShowcaseHeader } = await import("./text-posts.server");
+    return readShowcaseHeader(context, data);
   });

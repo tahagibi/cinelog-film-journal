@@ -420,3 +420,29 @@ it("removes the reported reply separately from its parent post", async () => {
   await removeReportedPost(post, author);
   expect(objects.has("posts/" + post)).toBe(false);
 });
+
+it("returns only the confirmed post and keeps media out of the response", async () => {
+  const result = await write(session(author), {
+    ...publish,
+    photos: ["jpeg1", "jpeg2"],
+    poll: ["a", "b"],
+  });
+  expect(result).toMatchObject({
+    body: publish.body,
+    photoCount: 2,
+    author: { id: author },
+    poll: { counts: [0, 0], choice: -1 },
+  });
+  expect(objects.has("posts/" + result?.id)).toBe(true);
+  expect(JSON.stringify(result)).not.toContain("jpeg1");
+});
+it("releases the cover before any film lookup and enforces profile access", async () => {
+  const { readShowcaseHeader, publishShowcase } = await import("@/lib/text-posts.server");
+  const me = session(author);
+  await publishShowcase(me, { cover: "jpeg", lists: [], favorites: [], pins: [] });
+  const spy = vi.spyOn(me.supabase, "from");
+  expect(await readShowcaseHeader(me, author)).toMatchObject({ cover: "jpeg" });
+  expect(spy).not.toHaveBeenCalledWith("films");
+  expect(spy).not.toHaveBeenCalledWith("follows");
+  expect(await readShowcaseHeader(session(reader), author)).toBeNull();
+});
