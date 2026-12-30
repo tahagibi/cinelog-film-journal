@@ -50,6 +50,15 @@ const operation = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("removeMember"), room, user: uuid }),
   z.object({ action: z.literal("leave"), room }),
+  z.object({
+    action: z.literal("groupPhoto"),
+    room,
+    photo: z
+      .string()
+      .max(20000)
+      .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/)
+      .nullable(),
+  }),
   z.object({ action: z.literal("deleteGroup"), room }),
   z.object({
     action: z.literal("preference"),

@@ -77,6 +77,8 @@ export type Poll = {
   options: (FilmLite & { by: string; approved: boolean; votes: number })[];
 };
 export type Room = {
+  groupPhoto?: string | undefined;
+  groupFaces?: Pick<Member, "name" | "photo">[] | undefined;
   deliveryThrough?: string;
   pinned?: boolean;
   restricted?: boolean;

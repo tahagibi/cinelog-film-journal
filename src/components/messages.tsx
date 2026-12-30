@@ -44,6 +44,8 @@ import {
 } from "./ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Search, Send, Inbox, BellOff, Plus, Mail, Users, ArrowLeft, Check } from "lucide-react";
+import { GroupAvatar } from "./group-avatar";
+import { PictureInput } from "./picture-input";
 import { MemberAvatar } from "./member-avatar";
 
 import { Report } from "@/components/report";
@@ -87,6 +89,7 @@ export function SendFilm({ film }: { film: FilmLite }) {
             disabled={busy}
             onClick={() => send("message", { room: r.id, film: film.ref }, () => setOpen(false))}
           >
+            {r.group && <GroupAvatar room={r} className="size-7" />}
             {r.name}
           </Button>
         ))}
@@ -164,9 +167,7 @@ function ChatRow({
       className="flex w-full min-w-0 items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors hover:bg-card aria-pressed:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
     >
       {r.group ? (
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/15 text-primary">
-          <Users size={22} />
-        </span>
+        <GroupAvatar room={r} />
       ) : (
         <MemberAvatar
           className="size-12 text-sm font-semibold ring-1 ring-border"
@@ -894,11 +895,15 @@ function Conversation({
   const title = peer?.name || r.name;
   const portrait = (
     <>
-      <MemberAvatar
-        name={title}
-        src={peer?.photo ?? null}
-        className="size-10 text-sm ring-1 ring-border"
-      />
+      {r.group ? (
+        <GroupAvatar room={r} className="size-10" />
+      ) : (
+        <MemberAvatar
+          name={title}
+          src={peer?.photo ?? null}
+          className="size-10 text-sm ring-1 ring-border"
+        />
+      )}
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-semibold">
           {title} <OfficialMark id={peer?.id} />
@@ -932,6 +937,14 @@ function Conversation({
           <Link className={identity} to="/u/$username" params={{ username: peer.username }}>
             {portrait}
           </Link>
+        ) : r.group && r.state === "active" ? (
+          <button
+            type="button"
+            className={identity + " text-left"}
+            onClick={() => setPanel("members")}
+          >
+            {portrait}
+          </button>
         ) : (
           <div className={identity}>{portrait}</div>
         )}
@@ -1001,7 +1014,7 @@ function Conversation({
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setPanel("members")}>
                   <Users />
-                  {tr ? "Grup üyeleri" : "Group members"}
+                  {tr ? "Grup bilgileri" : "Group info"}
                 </DropdownMenuItem>
               </>
             )}
@@ -1198,6 +1211,28 @@ function Conversation({
               </DialogTitle>
               {panel === "members" ? (
                 <div>
+                  <div className="mb-4 rounded-2xl border bg-background/60 p-4">
+                    {(!r.groupPhoto || !local || r.admin !== userId) && (
+                      <GroupAvatar room={r} className="mb-2 size-20 text-xl" />
+                    )}
+                    {local && r.admin === userId && (
+                      <fieldset disabled={busy} className="min-w-0">
+                        <PictureInput
+                          group
+                          name={r.name}
+                          value={r.groupPhoto ?? null}
+                          change={(photo) => send("groupPhoto", { room, photo: photo || null })}
+                        />
+                      </fieldset>
+                    )}
+                    {!r.groupPhoto && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {tr
+                          ? "Grup fotoğrafı eklenene kadar üyelerin profil resimleri görünür."
+                          : "Member portraits appear until a group photo is added."}
+                      </p>
+                    )}
+                  </div>
                   {r.admin === userId && <Invites r={r} />}
                   {r.members.map((m) => (
                     <div key={m.id} className="flex justify-between py-1">

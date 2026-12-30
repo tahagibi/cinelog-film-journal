@@ -29,6 +29,7 @@ type Entry = Omit<Message, "author" | "reactions" | "photo" | "shared"> & {
   photo: boolean;
 };
 type Chat = {
+  groupPhoto?: string;
   id: string;
   name: string;
   group: boolean;
@@ -110,7 +111,20 @@ function visible(c: Chat, me: string, m: Entry) {
     (p.joined === null ? !c.group && m.seq === 1 : m.seq > p.joined)
   );
 }
-function project(c: Chat, me: string, people: Map<string, Member>, limit: number): Room {
+function faces(c: Chat, me: string, blocked: ReadonlySet<string>) {
+  if (!c.group || c.groupPhoto || state(c, me) !== "active") return [];
+  return Object.keys(c.people)
+    .filter((id) => c.people[id]?.joined != null && !blocked.has(id))
+    .sort((a, b) => Number(a === me) - Number(b === me))
+    .slice(0, 2);
+}
+function project(
+  c: Chat,
+  me: string,
+  people: Map<string, Member>,
+  limit: number,
+  blocked: ReadonlySet<string>,
+): Room {
   const p = c.people[me]!;
   const status = state(c, me);
   const active = status === "active";
@@ -177,6 +191,16 @@ function project(c: Chat, me: string, people: Map<string, Member>, limit: number
     id: c.id,
     admin: c.admin,
     group: c.group,
+    ...(active && c.group
+      ? c.groupPhoto
+        ? { groupPhoto: c.groupPhoto }
+        : {
+            groupFaces: faces(c, me, blocked).map((id) => {
+              const { name, photo } = member(id);
+              return { name, photo };
+            }),
+          }
+      : {}),
     state: status,
     name: c.group ? c.name : member(other(c, me)).name + " · @" + member(other(c, me)).username,
     members:
@@ -229,6 +253,7 @@ export async function inbox(ctx: Context, offset: number) {
         (c.group || !blocked.has(other(c, me))),
     );
   const peers = new Set(chats.filter((c) => !c.group).map((c) => other(c, me)));
+  for (const c of chats) for (const id of faces(c, me, blocked)) peers.add(id);
   const extra = [
     ...mine,
     ...chats.flatMap((c) =>
@@ -244,7 +269,7 @@ export async function inbox(ctx: Context, offset: number) {
   ]);
   for (const [id, person] of portraits) people.set(id, person);
   return {
-    rooms: chats.map((c) => project(c, me, people, 0)),
+    rooms: chats.map((c) => project(c, me, people, 0, blocked)),
     next: ids.length === 10 ? offset + 10 : null,
     settings: {
       requests: prefs.requests,
@@ -274,8 +299,11 @@ export async function thread(ctx: Context, id: string, limit: number) {
         .slice(-limit)
         .map((m) => m.by),
     );
-  const people = await profiles(ctx, ids, true);
-  const view = project(c, ctx.userId, people, limit);
+  const [people, blocked] = await Promise.all([
+    profiles(ctx, ids, true),
+    c.group && !c.groupPhoto ? excluded(ctx.userId) : new Set<string>(),
+  ]);
+  const view = project(c, ctx.userId, people, limit, blocked);
   if (view.state === "active") {
     const refs = new Map(
       c.messages
@@ -294,6 +322,7 @@ export async function thread(ctx: Context, id: string, limit: number) {
       }
     }
   }
+  if (c.group && view.state !== "active") return view;
   return { ...view, portraits: Object.fromEntries([...people].map(([id, m]) => [id, m.photo])) };
 }
 export async function photo(ctx: Context, id: string, message: string) {
@@ -374,6 +403,12 @@ function pollCard(p: Poll) {
 async function groupChange(ctx: Context, c: Chat, a: ChatAction) {
   const me = ctx.userId;
   requireAccess(c.group && state(c, me) === "active");
+  if (a.action === "groupPhoto") {
+    requireAccess(me === c.admin);
+    if (a.photo) c.groupPhoto = a.photo;
+    else delete c.groupPhoto;
+    return;
+  }
   if (a.action === "invite") {
     requireAccess(me === c.admin && Object.keys(c.people).length < 10);
     const { data } = await ctx.supabase
@@ -586,6 +621,7 @@ async function updateChat(ctx: Context, a: ChatAction) {
       ...c.messages.filter((m) => m.photo).map((m) => asset(c.id, m.id)),
     ];
     // Commit a tombstone first so stale writers and pending invitations cannot reopen it.
+    delete c.groupPhoto;
     await commit({
       ...c,
       declined: true,

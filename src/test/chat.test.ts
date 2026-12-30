@@ -602,3 +602,28 @@ it("only the active group admin may delete the group, including outstanding invi
   const direct = await start(true);
   await expect(mutateChat(ctx(a), { ...deletion, room: direct })).rejects.toThrow();
 });
+
+it("keeps group pictures admin-controlled and restores joined portraits after removal", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    name: "Movie club",
+    group: true,
+    members: [b, c],
+  });
+  await accept(b, room);
+  const read = async (user: string) => (await inbox(ctx(user), 0)).rooms.find((r) => r.id === room);
+  expect((await read(a))?.groupFaces?.map((p) => p.photo)).toEqual(["/b.jpg", "/a.jpg"]);
+  const update = { action: "groupPhoto", room, photo: "data:image/jpeg;base64,/9j/2Q==" } as const;
+  for (const user of [b, c, d]) await expect(mutateChat(ctx(user), update)).rejects.toThrow();
+  await mutateChat(ctx(a), update);
+  expect((await read(b))?.groupPhoto).toBe(update.photo);
+  expect((await thread(ctx(b), room, 30)).groupPhoto).toBe(update.photo);
+  expect((await read(c))?.groupPhoto).toBeUndefined();
+  expect((await thread(ctx(c), room, 30)).portraits).toBeUndefined();
+  await expect(mutateChat(ctx(b), { ...update, photo: null })).rejects.toThrow();
+  await mutateChat(ctx(a), { ...update, photo: null });
+  expect((await read(a))?.groupPhoto).toBeUndefined();
+  expect((await thread(ctx(a), room, 30)).groupFaces).toEqual((await read(a))?.groupFaces);
+  const direct = await start(true);
+  await expect(mutateChat(ctx(a), { ...update, room: direct })).rejects.toThrow();
+});

@@ -1,5 +1,7 @@
+import { GroupAvatar } from "./group-avatar";
+import type { Room } from "@/lib/social";
 import { OfficialMark } from "./official";
-import { Check, Loader2, LockKeyhole, Search, Send, Users, X } from "lucide-react";
+import { Check, Loader2, LockKeyhole, Search, Send, X } from "lucide-react";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +62,8 @@ type Recipient = {
   username: string;
   photo: string | null;
   group: boolean;
+  groupFaces?: Room["groupFaces"];
+  groupPhoto?: Room["groupPhoto"];
 };
 function Recipients({
   target,
@@ -105,6 +109,8 @@ function Recipients({
         username: r.peer?.username || r.name,
         photo: r.peer?.photo ?? null,
         group: r.group,
+        groupFaces: r.groupFaces,
+        groupPhoto: r.groupPhoto,
       })),
     ...(followers.data?.pages.flatMap((page) => page.slice(0, 30)) ?? [])
       .filter((p) => !blocked.includes(p.user_id) && !peers.has(p.user_id))
@@ -205,9 +211,7 @@ function Recipients({
                   }
                 >
                   {r.group ? (
-                    <span className="grid size-14 place-items-center rounded-full bg-secondary sm:size-16">
-                      <Users />
-                    </span>
+                    <GroupAvatar room={r} className="size-14 sm:size-16" />
                   ) : (
                     <MemberAvatar
                       name={r.name}

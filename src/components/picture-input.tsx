@@ -17,12 +17,14 @@ function encode(canvas: HTMLCanvasElement, limit: number) {
 }
 
 function PictureEditor({
+  group,
   source,
   initial,
   cover,
   close,
   apply,
 }: {
+  group: boolean;
   source: ImageBitmap;
   initial: typeof centered;
   cover: boolean;
@@ -58,18 +60,26 @@ function PictureEditor({
     >
       <DialogContent className="max-h-[95dvh] w-[95vw] max-w-3xl overflow-y-auto rounded-xl p-4 sm:p-6">
         <DialogTitle className="pr-6">
-          {cover
+          {group
             ? tr
-              ? "Kapak fotoğrafını ayarla"
-              : "Adjust cover photo"
-            : tr
-              ? "Profil fotoğrafını ayarla"
-              : "Adjust profile picture"}
+              ? "Grup fotoğrafını ayarla"
+              : "Adjust group photo"
+            : cover
+              ? tr
+                ? "Kapak fotoğrafını ayarla"
+                : "Adjust cover photo"
+              : tr
+                ? "Profil fotoğrafını ayarla"
+                : "Adjust profile picture"}
         </DialogTitle>
         <DialogDescription>
-          {tr
-            ? "Fotoğrafı sürükle veya ok tuşlarıyla taşı. Çerçevede gördüğün alan profilinde görünecek."
-            : "Drag the photo or use the arrow keys. The frame shows exactly what appears on your profile."}
+          {group
+            ? tr
+              ? "Fotoğrafı sürükleyerek grupta görünecek alanı seç."
+              : "Drag to frame your group photo."
+            : tr
+              ? "Fotoğrafı sürükle veya ok tuşlarıyla taşı. Çerçevede gördüğün alan profilinde görünecek."
+              : "Drag the photo or use the arrow keys. The frame shows exactly what appears on your profile."}
         </DialogDescription>
         <canvas
           ref={draw}
@@ -182,11 +192,13 @@ export function PictureInput({
   value,
   name,
   change,
+  group = false,
   cover = false,
 }: {
   value: string | null;
   change: (v: string) => void;
   name?: string;
+  group?: boolean;
   cover?: boolean;
 }) {
   const tr = useLang().lang === "tr";
@@ -224,17 +236,22 @@ export function PictureInput({
       setBusy(false);
     }
   }
-  const title = cover
+  const title = group
     ? tr
-      ? "Kapak fotoğrafı"
-      : "Cover photo"
-    : tr
-      ? "Profil fotoğrafı"
-      : "Profile picture";
+      ? "Grup fotoğrafı"
+      : "Group photo"
+    : cover
+      ? tr
+        ? "Kapak fotoğrafı"
+        : "Cover photo"
+      : tr
+        ? "Profil fotoğrafı"
+        : "Profile picture";
   return (
     <section className="space-y-2">
       {editor && (
         <PictureEditor
+          group={group}
           source={editor.source}
           initial={editor.initial}
           cover={cover}
