@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { toast } from "sonner";
 import { NotificationCard } from "./broadcasts";
 import { displayDate } from "@/lib/display-date";
@@ -161,11 +162,11 @@ function Composer({ posted }: { posted: () => void }) {
         aria-label={tr ? "Resmî gönderi" : "Official post"}
       />
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <select
+        <ChoiceMenu
           aria-label={tr ? "Sabitleme süresi" : "Pin duration"}
-          className="max-w-full rounded-xl border bg-background p-2"
+
           value={pin}
-          onChange={(e) => setPin(Number(e.target.value) as typeof pin)}
+          onValueChange={(choice) => setPin(Number(choice) as typeof pin)}
         >
           <option value={0}>{tr ? "Normal gönderi" : "Regular post"}</option>
           {[1, 3, 7, -1].map((n) => (
@@ -182,7 +183,7 @@ function Composer({ posted }: { posted: () => void }) {
                   : n + (tr ? " gün" : " days")}
             </option>
           ))}
-        </select>
+        </ChoiceMenu>
         <label>
           <input
             className="accent-primary"

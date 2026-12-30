@@ -1,5 +1,6 @@
 "use client";
 
+import { ChoiceMenu } from "../choice-menu";
 import * as React from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker";
@@ -120,6 +121,7 @@ function Calendar({
 
           return <ChevronDownIcon className={cn("size-4", className)} {...props} />;
         },
+        Dropdown: CalendarChoice,
         DayButton: CalendarDayButton,
         WeekNumber: ({ children, ...props }) => {
           return (
@@ -176,3 +178,29 @@ function CalendarDayButton({
 }
 
 export { Calendar, CalendarDayButton };
+
+function CalendarChoice({
+  options,
+  value,
+  disabled,
+  onChange,
+  "aria-label": label,
+}: import("react-day-picker").DropdownProps) {
+  return (
+    <ChoiceMenu
+      className="relative z-10 h-8 gap-1 px-1.5 text-xs"
+      aria-label={label ?? String(value)}
+      value={String(value)}
+      disabled={disabled}
+      onValueChange={(v) =>
+        onChange?.({ target: { value: v } } as React.ChangeEvent<HTMLSelectElement>)
+      }
+    >
+      {options?.map((o) => (
+        <option key={o.value} value={o.value} disabled={o.disabled}>
+          {o.label}
+        </option>
+      ))}
+    </ChoiceMenu>
+  );
+}

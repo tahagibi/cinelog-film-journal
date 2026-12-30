@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { FilmName } from "@/components/film-name";
 import { LibraryTransfer } from "./library-transfer";
@@ -182,7 +183,6 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
       setPending(false);
     }
   }
-  const style = "min-w-0 rounded-lg border bg-card p-2 text-sm";
   useEffect(() => {
     if (q.data && page > 1 && (page - 1) * size >= count)
       setPage(Math.max(1, Math.ceil(count / size)));
@@ -234,13 +234,12 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                     {selected.length} {tr ? "seçildi" : "selected"}
                   </span>
                   {prefs.lists.length > 0 ? (
-                    <select
-                      className="max-w-full rounded border bg-card p-2"
+                    <ChoiceMenu
                       aria-label={tr ? "Listeye ekle" : "Add to list"}
                       value=""
                       disabled={!selected.length}
-                      onChange={(e) => {
-                        const name = e.target.value;
+                      onValueChange={(choice) => {
+                        const name = choice;
                         if (!name) return;
                         if (
                           update((current) => ({
@@ -277,7 +276,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                       {prefs.lists.map((l) => (
                         <option key={l.name}>{l.name}</option>
                       ))}
-                    </select>
+                    </ChoiceMenu>
                   ) : null}
                   <Button
                     size="sm"
@@ -335,16 +334,18 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
         <input
           type="search"
           value={term}
-          className={style + " col-span-2"}
+          className="col-span-2 min-w-0 rounded-xl border bg-card p-2 text-sm"
           placeholder={tr ? "Film, oyuncu veya yönetmen ara" : "Search title, cast or director"}
           aria-label={tr ? "Ara" : "Search"}
           onChange={(e) => setTerm(e.target.value)}
         />
-        <select
-          className={style}
+        <ChoiceMenu
           aria-label={tr ? "Sırala" : "Sort"}
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onValueChange={(choice) => {
+            setPage(1);
+            setSort(choice);
+          }}
         >
           {["recent", "old", "name", "score", "year"].map((v, i) => (
             <option key={v} value={v}>
@@ -355,12 +356,16 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
               }
             </option>
           ))}
-        </select>
-        <select
-          className={style}
+        </ChoiceMenu>
+        <ChoiceMenu
+          icon="genre"
+
           aria-label={t("Genre")}
           value={genre}
-          onChange={(e) => setGenre(e.target.value)}
+          onValueChange={(choice) => {
+            setPage(1);
+            setGenre(choice);
+          }}
         >
           <option value="">{t("All genres")}</option>
           {[...new Set(rows.flatMap((r) => r.film.genres))].sort().map((g) => (
@@ -368,12 +373,14 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
               {t(g)}
             </option>
           ))}
-        </select>
-        <select
-          className={style}
+        </ChoiceMenu>
+        <ChoiceMenu
           aria-label={t("Year")}
           value={year}
-          onChange={(e) => setYear(e.target.value)}
+          onValueChange={(choice) => {
+            setPage(1);
+            setYear(choice);
+          }}
         >
           <option value="">{t("All years")}</option>
           {[...new Set(rows.flatMap((r) => (r.film.year ? [r.film.year] : [])))]
@@ -381,12 +388,16 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
             .map((y) => (
               <option key={y}>{y}</option>
             ))}
-        </select>
-        <select
-          className={style}
+        </ChoiceMenu>
+        <ChoiceMenu
+          icon="rating"
+
           aria-label={t("Minimum rating")}
           value={score}
-          onChange={(e) => setScore(Number(e.target.value))}
+          onValueChange={(choice) => {
+            setPage(1);
+            setScore(Number(choice));
+          }}
         >
           <option value={0}>{t("All ratings")}</option>
           {[1, 2, 3, 3.5, 4, 4.5, 5].map((n) => (
@@ -394,7 +405,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
               ★ {n}+
             </option>
           ))}
-        </select>
+        </ChoiceMenu>
         {(term || year || genre || score > 0) && (
           <Button
             variant="ghost"

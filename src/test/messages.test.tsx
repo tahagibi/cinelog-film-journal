@@ -240,7 +240,7 @@ it("offers report and asks before blocking from a pending chat", async () => {
       });
     await menu();
     await click("Şikâyet et", '[role="menuitem"]');
-    expect(document.querySelector('[role="dialog"] select')).toBeTruthy();
+    expect(document.querySelector('[role="dialog"] button[aria-haspopup="menu"]')).toBeTruthy();
     await click("İptal", '[role="dialog"] button');
     await menu();
     await click("Engelle", '[role="menuitem"]');

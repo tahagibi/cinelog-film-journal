@@ -62,7 +62,8 @@ it("shows owner accounts and supports reviewing a ticket", async () => {
   expect(await screen.findByText("test@example.invalid")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Geri bildirimler" }));
   await screen.findByText("Mobil görünüm");
-  fireEvent.change(screen.getByLabelText("Kayıt durumu"), { target: { value: "reviewing" } });
+  fireEvent.keyDown(screen.getByLabelText("Kayıt durumu"), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "İnceleniyor" }));
   await waitFor(() =>
     expect(rpc).toHaveBeenCalledWith("cl_set_state", { ticket: "2", next_state: "reviewing" }),
   );
@@ -233,7 +234,9 @@ it("navigates to filtered results even for the current summary card", async () =
   ] as const) {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(title) }));
     expect(nav).toHaveFocus();
-    expect(screen.getByLabelText("Filtre")).toHaveValue(filter);
+    expect(screen.getByLabelText("Filtre")).toHaveTextContent(
+      filter === "all" ? "Tümü" : filter === "online" ? "Aktif" : "Açık",
+    );
     expect(await screen.findByText(message)).toBeVisible();
     expect(rpc).toHaveBeenCalledWith("cl_console", {
       section_in: section,

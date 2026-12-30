@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -41,12 +42,12 @@ export function Report({
             ? "Hesabın, içeriğin kimliği ve seçtiğin neden özel olarak kaydedilir. Karşı tarafa bildirim gitmez."
             : "Your account, the item reference and the reason are recorded privately. The other person is not notified."}
         </DialogDescription>
-        <select
+        <ChoiceMenu
           aria-label={tr ? "Neden" : "Reason"}
           disabled={busy}
-          className="bg-background border rounded-md p-2"
+
           value={reason}
-          onChange={(e) => setReason(e.target.value as ReportData["reason"])}
+          onValueChange={(choice) => setReason(choice as ReportData["reason"])}
         >
           <option value="abuse">
             {tr ? "Taciz veya zararlı içerik" : "Abuse or harmful content"}
@@ -54,7 +55,7 @@ export function Report({
           <option value="spam">Spam</option>
           <option value="privacy">{tr ? "Gizlilik ihlali" : "Privacy violation"}</option>
           <option value="other">{tr ? "Diğer" : "Other"}</option>
-        </select>
+        </ChoiceMenu>
         <div className="flex justify-end gap-2">
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>
             {tr ? "İptal" : "Cancel"}

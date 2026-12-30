@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Bulletins } from "@/components/bulletins";
 import { FilmName } from "@/components/film-name";
@@ -284,16 +285,15 @@ function Stream() {
         </nav>
         <div className="mt-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <select
-              className="rounded-lg border bg-card p-2 text-sm"
+            <ChoiceMenu
               aria-label={tr ? "Sıralama" : "Order"}
               value={order}
-              onChange={(e) => (explore ? setRank : setFollowingRank)(e.target.value)}
+              onValueChange={(choice) => (explore ? setRank : setFollowingRank)(choice)}
             >
               {explore && <option value="personal">{tr ? "Önerilen" : "Recommended"}</option>}
               <option value="latest">{tr ? "En yeniler" : "Latest"}</option>
               <option value="popular">{tr ? "Popüler" : "Popular"}</option>
-            </select>
+            </ChoiceMenu>
             <button
               className="p-2 text-sm text-muted-foreground hover:text-foreground"
               disabled={fetching}

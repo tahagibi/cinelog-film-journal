@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
 import { useState } from "react";
@@ -90,16 +91,15 @@ export function Artist({
                 {items.length > 0 &&
                   "(" + Math.round((100 * person.watched.length) / items.length) + "%)"}
               </strong>
-              <select
-                className="rounded-md border bg-card p-2 text-sm"
+              <ChoiceMenu
                 aria-label={tr ? "Sırala" : "Sort"}
                 value={sort}
-                onChange={(e) => setSort(e.target.value)}
+                onValueChange={(choice) => setSort(choice)}
               >
                 <option value="popular">{t("Popular")}</option>
                 <option value="rating">{t("Top rated")}</option>
                 <option value="year">{t("Year")}</option>
-              </select>
+              </ChoiceMenu>
             </div>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {items.map((f) => (

@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "@/components/official";
 import { Confirm } from "@/components/moderation";
@@ -302,13 +303,13 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
               }
             />
           </label>
-          <select
+          <ChoiceMenu
             aria-label={t("Filtre", "Filter")}
-            className="h-9 max-w-full rounded-xl border bg-card px-3 text-sm"
+
             value={filter}
-            onChange={(e) => {
+            onValueChange={(choice) => {
               setPage(0);
-              setFilter(e.target.value);
+              setFilter(choice);
             }}
           >
             {Object.entries(filters).map(([k, v]) => (
@@ -316,7 +317,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                 {v}
               </option>
             ))}
-          </select>
+          </ChoiceMenu>
         </div>
         {result.error || update.error ? (
           <p role="alert">
@@ -480,19 +481,18 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                 ) : (
                   <p className="whitespace-pre-wrap leading-relaxed">{row.body}</p>
                 )}
-                <select
-                  className="h-9 rounded-xl border bg-background px-3"
+                <ChoiceMenu
                   aria-label={t("Kayıt durumu", "Ticket status")}
                   value={row.state}
                   disabled={update.isPending || !!row.removed_at}
-                  onChange={(e) => update.mutate({ ticket: row.id, next_state: e.target.value })}
+                  onValueChange={(choice) => update.mutate({ ticket: row.id, next_state: choice })}
                 >
                   {Object.entries(states).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
                   ))}
-                </select>
+                </ChoiceMenu>
                 <Removal row={row} label={words[row.kind || ""] ?? ""} />
               </article>
             ),

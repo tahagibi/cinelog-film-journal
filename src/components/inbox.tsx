@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
 import { BroadcastInbox } from "./broadcasts";
 import { displayDate } from "@/lib/display-date";
@@ -124,11 +125,11 @@ export function Notifications() {
         />
       )}
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <select
+        <ChoiceMenu
           aria-label={tr ? "Bildirim türü" : "Type"}
-          className="h-10 cursor-pointer rounded-xl border bg-card px-3 text-sm"
+
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          onValueChange={(choice) => setKind(choice)}
         >
           <option value="">{tr ? "Tüm türler" : "All types"}</option>
           <option value="cinelog">CineLog</option>
@@ -137,7 +138,7 @@ export function Notifications() {
               {labels[tr ? "tr" : "en"][i]}
             </option>
           ))}
-        </select>
+        </ChoiceMenu>
         <DatePicker
           label={tr ? "Tarih seç" : "Select date"}
           value={date}

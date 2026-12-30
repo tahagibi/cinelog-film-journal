@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { useState } from "react";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
@@ -142,11 +143,10 @@ export function AccountControl({ row }: { row: Member }) {
       >
         {!lock && (
           <>
-            <select
-              className="rounded-xl border bg-background p-3"
+            <ChoiceMenu
               aria-label={tr ? "Süre" : "Duration"}
               value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
+              onValueChange={(choice) => setDays(Number(choice))}
             >
               {[1, 3, 7, 30].map((n) => (
                 <option key={n} value={n}>
@@ -154,7 +154,7 @@ export function AccountControl({ row }: { row: Member }) {
                 </option>
               ))}
               <option value="0">{tr ? "Kalıcı yasak" : "Indefinite ban"}</option>
-            </select>
+            </ChoiceMenu>
             <label className="space-y-2 text-sm">
               {tr
                 ? "Kullanıcıya gösterilecek gerekçe (en az 3 karakter)"

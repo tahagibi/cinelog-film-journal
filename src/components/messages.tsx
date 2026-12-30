@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
@@ -1077,17 +1078,17 @@ function Conversation({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
+          <ChoiceMenu
             aria-label={tr ? "İçerik türü" : "Type"}
-            className="bg-card rounded-md text-sm border px-1"
+
             value={kind}
-            onChange={(e) => setKind(e.target.value)}
+            onValueChange={(choice) => setKind(choice)}
           >
             <option value="all">{tr ? "Tümü" : "All"}</option>
             <option value="media">{tr ? "Medya" : "Media"}</option>
             <option value="films">{tr ? "Filmler" : "Films"}</option>
             <option value="photos">{tr ? "Fotoğraflar" : "Photos"}</option>
-          </select>
+          </ChoiceMenu>
         </div>
       )}
       {!visible.length && !!r.messages.length && (
@@ -1493,17 +1494,18 @@ function Group({ room: r }: { room: Room }) {
             )}
             {rules.owner && p.phase === "draft" && (
               <div className="flex flex-wrap gap-2">
-                <select
-                  className="bg-card"
+                <ChoiceMenu
+                  aria-label={tr ? "Oylama süresi" : "Poll duration"}
+
                   value={duration}
-                  onChange={(e) => setDuration(+e.target.value)}
+                  onValueChange={(choice) => setDuration(+choice)}
                 >
                   {[5, 15, 30, 60, 180, 1440].map((n) => (
                     <option key={n} value={n}>
                       {n} {tr ? "dk" : "min"}
                     </option>
                   ))}
-                </select>
+                </ChoiceMenu>
                 <Button
                   disabled={!rules.canStart || busy}
                   onClick={() => send("startVote", { room, poll: p.id, duration })}
@@ -1516,15 +1518,16 @@ function Group({ room: r }: { room: Room }) {
         )}
         {(!p || rules?.ended) && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <select
-              className="rounded border bg-card p-2"
+            <ChoiceMenu
+              aria-label={tr ? "Öneri modu" : "Suggestion mode"}
+
               value={mode}
-              onChange={(e) => setMode(e.target.value as Mode)}
+              onValueChange={(choice) => setMode(choice as Mode)}
             >
               <option value="approval">{tr ? "Onaylı" : "Approval"}</option>
               <option value="open">{tr ? "Açık · Kişi başına 1" : "Open · One each"}</option>
               <option value="closed">{tr ? "Kapalı" : "Closed"}</option>
-            </select>
+            </ChoiceMenu>
             <Button disabled={busy} onClick={() => send("poll", { room, mode })}>
               {tr ? "Anket oluştur" : "Create poll"}
             </Button>

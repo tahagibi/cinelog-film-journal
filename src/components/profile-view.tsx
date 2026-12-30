@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { OfficialMark } from "./official";
 import { ProfileTabs } from "./profile-tabs";
 import { Report } from "@/components/report";
@@ -546,16 +547,15 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           <section className="rounded-xl border bg-linear-to-br from-primary/30 via-card to-background p-5">
             <div className="flex flex-wrap justify-between">
               <h2 className={heading}>CineLog Wrapped</h2>
-              <select
-                className="rounded bg-card p-2"
+              <ChoiceMenu
                 aria-label={t("Year")}
                 value={year}
-                onChange={(e) => setYear(+e.target.value)}
+                onValueChange={(choice) => setYear(+choice)}
               >
                 {years.map((y) => (
                   <option key={y}>{y}</option>
                 ))}
-              </select>
+              </ChoiceMenu>
             </div>
             <p className="my-4 font-display text-3xl">
               {summary.count} {tr ? "izleme" : "viewings"} · {Math.round(summary.minutes / 60)}{" "}

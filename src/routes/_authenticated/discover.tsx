@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd, PickOptions, RefreshPicks } from "@/components/picks";
@@ -40,7 +41,6 @@ export const Route = createFileRoute("/_authenticated/discover")({
 });
 
 const grid = "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 xl:grid-cols-5";
-const select = "h-10 min-w-0 rounded-md border border-input bg-card px-2 text-sm";
 
 function Discover() {
   const { userId } = useMe();
@@ -139,23 +139,24 @@ function Discover() {
           </div>
           <div className="flex flex-wrap gap-3 items-center justify-between">
             <HideWatched />
-            <select
+            <ChoiceMenu
               aria-label={tr ? "Yüklenen filmleri sırala" : "Sort loaded films"}
-              className={select}
+
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onValueChange={(choice) => setSort(choice)}
             >
               <option value="default">{tr ? "Varsayılan sıra" : "Default order"}</option>
               <option value="rating">{tr ? "En yüksek puan" : "Highest rated"}</option>
               <option value="year">{tr ? "En yeni filmler" : "Newest films"}</option>
               <option value="title">A–Z</option>
-            </select>
+            </ChoiceMenu>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <select
-              className={select}
+            <ChoiceMenu
+              icon="genre"
+
               value={genre}
-              onChange={(e) => setGenre(e.target.value)}
+              onValueChange={(choice) => setGenre(choice)}
               aria-label={t("Genre")}
             >
               <option value="">{t("All genres")}</option>
@@ -166,22 +167,22 @@ function Discover() {
                     {t(g)}
                   </option>
                 ))}
-            </select>
-            <select
-              className={select}
+            </ChoiceMenu>
+            <ChoiceMenu
               value={year}
-              onChange={(e) => setYear(e.target.value)}
+              onValueChange={(choice) => setYear(choice)}
               aria-label={t("Year")}
             >
               <option value="">{t("All years")}</option>
               {Array.from({ length: 150 }, (_, i) => new Date().getFullYear() + 5 - i).map((y) => (
                 <option key={y}>{y}</option>
               ))}
-            </select>
-            <select
-              className={select}
+            </ChoiceMenu>
+            <ChoiceMenu
+              icon="rating"
+
               value={minimum}
-              onChange={(e) => setMinimum(Number(e.target.value))}
+              onValueChange={(choice) => setMinimum(Number(choice))}
               aria-label={t("Minimum rating")}
             >
               <option value={0}>{t("All ratings")}</option>
@@ -190,7 +191,7 @@ function Discover() {
                   ★ {n}+
                 </option>
               ))}
-            </select>
+            </ChoiceMenu>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-xl font-semibold">

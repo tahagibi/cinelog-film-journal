@@ -1,3 +1,4 @@
+import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
 import { HideWatched, QuickAdd } from "./picks";
@@ -375,11 +376,12 @@ function Results({
       {tab === 1 && expanded && (
         <div className="flex flex-wrap gap-2 text-sm">
           <HideWatched />
-          <select
+          <ChoiceMenu
+            icon="genre"
             aria-label={t("Genre")}
-            className="rounded border bg-card p-2"
+
             value={genre}
-            onChange={(e) => setGenre(e.target.value)}
+            onValueChange={(choice) => setGenre(choice)}
           >
             <option value="">{t("All genres")}</option>
             {Object.values(TMDB_GENRES).map((g) => (
@@ -387,20 +389,21 @@ function Results({
                 {t(g)}
               </option>
             ))}
-          </select>
+          </ChoiceMenu>
           <Input
-            className="w-24"
+            className="h-10 w-24 rounded-xl bg-card"
             placeholder={t("Year")}
             type="number"
             aria-label={t("Year")}
             value={year}
             onChange={(e) => setYear(e.target.value)}
           />
-          <select
-            className="rounded border bg-card p-2"
+          <ChoiceMenu
+            icon="rating"
+
             aria-label={t("Minimum rating")}
             value={score}
-            onChange={(e) => setScore(+e.target.value)}
+            onValueChange={(choice) => setScore(+choice)}
           >
             <option value={0}>{t("All ratings")}</option>
             {[1, 2, 3, 3.5, 4, 4.5, 5].map((n) => (
@@ -408,7 +411,7 @@ function Results({
                 ★ {n}+
               </option>
             ))}
-          </select>
+          </ChoiceMenu>
         </div>
       )}
       {tab < 2 && (

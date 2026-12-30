@@ -37,7 +37,7 @@ vi.mock("@/lib/films.functions", () => ({
   })),
   searchArtists: async () => ({ items: [], more: false }),
 }));
-it("displays three rows of vertical film previews and expands only the selected category", () => {
+it("displays three rows of vertical film previews and expands only the selected category", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const el = document.createElement("div");
   const root = createRoot(el);
@@ -103,12 +103,26 @@ it("displays three rows of vertical film previews and expands only the selected 
     click("Hepsini göster");
     expect(el.querySelectorAll("a")).toHaveLength(20);
     expect(el.querySelector(".snap-x")).toBeNull();
-    const select = el.querySelector<HTMLSelectElement>('select[aria-label="Genre"]')!;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const select = el.querySelector<HTMLButtonElement>('button[aria-label="Genre"]')!;
     for (const genre of [...Object.values(TMDB_GENRES), ""]) {
-      act(() => {
-        select.value = genre;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
+      await act(async () => {
+        select.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
       });
+      const option = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+      ).find((o) => o.textContent === (genre || "All genres"));
+      expect(option).toBeDefined();
+      await act(async () => option!.click());
       expect(el.querySelectorAll("a")).toHaveLength(genre ? 1 : 20);
       expect(el.querySelector("a")?.textContent).toContain(genre ? "Selected " + genre : "Film 0");
     }
