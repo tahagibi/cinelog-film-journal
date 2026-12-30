@@ -492,3 +492,14 @@ it("never attaches a post to an unaccepted message request", async () => {
   ).rejects.toThrow();
   expect((await thread(ctx(a), room, 30)).messages).toEqual([]);
 });
+it("removes just the reported message after checking its author", async () => {
+  const { removeReportedMessage } = await import("@/lib/chat.server");
+  const room = await start(true);
+  await send(a, room, "first");
+  const id = (await thread(ctx(b), room, 30)).messages[0]!.id;
+  await send(a, room, "second");
+  await expect(removeReportedMessage(room, id, b)).rejects.toThrow();
+  await removeReportedMessage(room, id, a);
+  expect((await thread(ctx(b), room, 30)).messages.map((m) => m.id)).not.toContain(id);
+  expect((await thread(ctx(b), room, 30)).messages).toHaveLength(1);
+});

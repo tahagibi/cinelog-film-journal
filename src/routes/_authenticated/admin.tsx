@@ -1,3 +1,4 @@
+import { AccountControl, AnnouncementControl, Removal } from "@/components/moderation";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
@@ -103,6 +104,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
     section === "accounts"
       ? {
           all: t("Tümü", "All"),
+          restricted: t("Kısıtlananlar", "Restricted"),
           online: t("Aktif", "Active"),
           recent: t("Son 24 saatte katılanlar", "Joined in 24h"),
           unverified: t("Doğrulanmamış", "Unverified"),
@@ -234,6 +236,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
             </span>
           </div>
         </section>
+        <AnnouncementControl id={id} />
         <nav className="flex flex-wrap gap-1 border-b pb-3">
           {(Object.keys(labels) as Section[]).map((k) => (
             <Button
@@ -306,6 +309,9 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                     {row.name || row.username || t("Profil bekleniyor", "Pending profile")}
                   </strong>{" "}
                   {row.username && <span className="text-muted-foreground">@{row.username}</span>}{" "}
+                  {row.restriction && (
+                    <strong className="ml-2 text-xs">{t("Kısıtlı", "Restricted")}</strong>
+                  )}
                   {row.online && (
                     <span className="ml-1 text-xs font-semibold">● {t("Aktif", "Online")}</span>
                   )}
@@ -339,6 +345,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                       {row.private ? t("Gizli", "Private") : t("Açık", "Public")}
                     </Link>
                   )}
+                  {row.id !== id && <AccountControl row={row} />}
                 </div>
               </details>
             ) : (
@@ -392,7 +399,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                   className="h-9 rounded-xl border bg-background px-3"
                   aria-label={t("Kayıt durumu", "Ticket status")}
                   value={row.state}
-                  disabled={update.isPending}
+                  disabled={update.isPending || !!row.removed_at}
                   onChange={(e) => update.mutate({ ticket: row.id, next_state: e.target.value })}
                 >
                   {Object.entries(states).map(([k, v]) => (
@@ -401,6 +408,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                     </option>
                   ))}
                 </select>
+                <Removal row={row} label={words[row.kind || ""] ?? ""} />
               </article>
             ),
           )}

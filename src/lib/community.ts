@@ -16,6 +16,7 @@ export type Stats = {
   asOf: string;
 };
 export type Member = {
+  restriction?: Restriction | null;
   id: string;
   email: string | null;
   username: string | null;
@@ -28,6 +29,7 @@ export type Member = {
   verified: boolean;
 };
 export type Ticket = {
+  removed_at?: string | null;
   id: string;
   created: string;
   changed: string;
@@ -42,6 +44,17 @@ export type Ticket = {
   author: string | null;
 };
 type Commands = {
+  cl_board: [undefined, Board];
+  cl_restrict: [{ member_in: string; days_in: number; reason_in: string }, void];
+  cl_notice: [
+    {
+      op: "publish" | "withdraw" | "dismiss";
+      notice_id: string | null;
+      title_in: string;
+      body_in: string;
+    },
+    void,
+  ];
   cl_is_owner: [undefined, boolean];
   cl_ping: [undefined, void];
   cl_console: [
@@ -56,3 +69,13 @@ export async function community<K extends keyof Commands>(name: K, args: Command
   if (error) throw new Error(error.message === "Feedback limit" ? "limit" : "unavailable");
   return data as Commands[K][1];
 }
+export type Restriction = { expires: string | null; reason: string };
+export type Notice = {
+  id: string;
+  title: string;
+  body: string;
+  created: string;
+  dismissed: boolean;
+};
+export type Board =
+  { blocked: true; restriction: Restriction } | { blocked: false; notices: Notice[] };

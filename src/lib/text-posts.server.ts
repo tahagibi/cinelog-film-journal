@@ -974,3 +974,31 @@ export async function incomingReviewLikes(ctx: Context) {
       : [],
   );
 }
+
+export async function removeReportedPost(id: string, author: string, reply?: string) {
+  if (!valid.test(id)) throw Error("Invalid post");
+  const folder = "actions/" + id + "/";
+  const list = await actions(id);
+  if (reply) {
+    const target = list.find((a) => valid.test(a.name) && a.name.split("_")[1] === reply);
+    if (!target) return;
+    if (owner(target.name) !== author) throw Error("Author mismatch");
+    const keys = list
+      .filter((a) => a.name === target.name || a.name.startsWith("heart_" + reply + "_"))
+      .map((a) => folder + a.name);
+    if ((await files().remove(keys)).error) throw Error("Delete failed");
+    return;
+  }
+  if (owner(id) !== author) throw Error("Author mismatch");
+  const keys = list.map((a) => folder + a.name);
+  for (let i = 0; i < keys.length; i += 500)
+    if ((await files().remove(keys.slice(i, i + 500))).error) throw Error("Delete failed");
+  const bucketState = await supabaseAdmin.storage.getBucket(mediaBucket);
+  if (bucketState.error && !/not found/i.test(bucketState.error.message))
+    throw Error("Storage unavailable");
+  if (bucketState.data?.public === false) {
+    const result = await supabaseAdmin.storage.from(mediaBucket).remove(paths(id, 4));
+    if (result.error) throw Error("Media unavailable");
+  }
+  if ((await files().remove(["posts/" + id])).error) throw Error("Delete failed");
+}

@@ -1,3 +1,4 @@
+import { Bulletins } from "./bulletins";
 import { useChat } from "@/hooks/use-chat";
 import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
@@ -70,6 +71,7 @@ export function Notifications() {
   if (local && !items.length && (loading || result.isPending)) return <p>…</p>;
   return (
     <section className="space-y-3">
+      <Bulletins archive />
       <Button
         variant="outline"
         disabled={!items.some((n) => !n.read)}

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./member-middleware";
 import { z } from "zod";
 export const getTopic = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -108,4 +108,29 @@ export const searchMembers = createServerFn({ method: "POST" })
       if (!hidden.has(row.user_id)) items.push(row);
     }
     return { items, next: n < rows.length ? data.offset + n : null };
+  });
+
+export const takeDown = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((v) => uuid.parse(v))
+  .handler(async ({ context, data: ticket }) => {
+    const { data, error } = await (
+      context.supabase as unknown as import("@supabase/supabase-js").SupabaseClient
+    ).rpc("cl_removal", { ticket });
+    if (error) throw Error("Unavailable");
+    if (data === null) return;
+    const target = subject.parse(data.subject);
+    const author = uuid.parse(data.author);
+    if (target.kind === "post") {
+      const { removeReportedPost } = await import("./text-posts.server");
+      await removeReportedPost(target.id, author, target.reply);
+    } else if (target.kind === "message") {
+      const { removeReportedMessage } = await import("./chat.server");
+      await removeReportedMessage(target.room, target.id, author);
+    } else throw Error("Unsupported");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const result = await (
+      supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient
+    ).rpc("cl_finish_removal", { ticket, actor_in: context.userId });
+    if (result.error) throw Error("Unavailable");
   });

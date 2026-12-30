@@ -1,3 +1,4 @@
+import { MemberGate } from "./bulletins";
 import { ActivityPing } from "./community-tools";
 import { DeviceServices } from "./device";
 import { useChat } from "@/hooks/use-chat";
@@ -42,6 +43,13 @@ function Wordmark() {
 }
 
 export function AppShell() {
+  return (
+    <MemberGate>
+      <MemberShell />
+    </MemberGate>
+  );
+}
+function MemberShell() {
   const { userId, user, profile, profileError } = useMe();
   const requests = usePendingRequests();
   const { t } = useLang();

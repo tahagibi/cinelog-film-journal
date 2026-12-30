@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { TMDB_GENRES, categories, cataloguePicks, type PickFilm } from "./discovery";
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./member-middleware";
 import {
   weeklyPicks,
   hasTaste,

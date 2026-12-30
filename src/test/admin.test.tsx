@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Route } from "@/routes/_authenticated/admin";
 import { FeedbackBox } from "@/components/community-tools";
 const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/device.functions", () => ({ takeDown: vi.fn() }));
+vi.mock("@/components/auth-controls", () => ({ SignOutControl: () => null }));
 vi.mock("@/lib/community", () => ({ community: rpc }));
 vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "qa" }) }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
@@ -76,4 +78,44 @@ it("submits a private bug report and clears the form only after success", async 
     category_in: "bug",
   });
   expect(msg).toHaveValue("");
+});
+it("previews announcements before publication and cancels without sending", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: {}, items: [] },
+  );
+  open();
+  fireEvent.click(await screen.findByText("Duyurular"));
+  fireEvent.change(screen.getByLabelText("Başlık"), { target: { value: "Örnek" } });
+  fireEvent.change(screen.getByLabelText("Duyuru metni"), { target: { value: "Merhaba" } });
+  fireEvent.click(screen.getByText("Önizle"));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Merhaba");
+  fireEvent.click(screen.getByText("Vazgeç"));
+  expect(rpc.mock.calls.some((c) => c[0] === "cl_notice")).toBe(false);
+});
+it("requires a reason before suspending another member", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: {}, items: [{ id: "member", username: "test", email: "test@example.invalid" }] },
+  );
+  open();
+  fireEvent.click(await screen.findByText("test@example.invalid"));
+  fireEvent.click(screen.getByText("Hesabı kısıtla"));
+  const action = screen.getByRole("button", { name: "Uzaklaştır" });
+  expect(action).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/gerekçe/), { target: { value: "test" } });
+  fireEvent.click(action);
+  await waitFor(() =>
+    expect(rpc).toHaveBeenCalledWith("cl_restrict", {
+      member_in: "member",
+      days_in: 1,
+      reason_in: "test",
+    }),
+  );
 });

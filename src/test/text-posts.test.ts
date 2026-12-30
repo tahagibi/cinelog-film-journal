@@ -407,3 +407,16 @@ it("requires review access before revealing any reactions and scopes by review",
     delete tables["review_likes"];
   }
 });
+it("removes the reported reply separately from its parent post", async () => {
+  const { removeReportedPost } = await import("@/lib/text-posts.server");
+  const me = session(author);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  await write(session(reader, true), { action: "reply", post, parent: null, body: "check" });
+  const reply = (await read(me, { offset: 0, id: post })).items[0]!.replies[0]!.id;
+  await expect(removeReportedPost(post, author, reply)).rejects.toThrow();
+  await removeReportedPost(post, reader, reply);
+  expect((await read(me, { offset: 0, id: post })).items[0]!.replyCount).toBe(0);
+  await removeReportedPost(post, author);
+  expect(objects.has("posts/" + post)).toBe(false);
+});

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "./member-middleware";
 
 const id = z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i);
 const photo = z

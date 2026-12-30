@@ -1,3 +1,4 @@
+import { Bulletins } from "@/components/bulletins";
 import { FilmName } from "@/components/film-name";
 import type { Entry } from "@/lib/timeline";
 import { useTimeline } from "@/hooks/use-timeline";
@@ -236,6 +237,7 @@ function Stream() {
         <h1 className="mb-4 font-display text-2xl font-semibold">
           {lang === "tr" ? "Ana sayfa" : "Home"}
         </h1>
+        <Bulletins />
         <Compose />
         <Link
           to="/feed"

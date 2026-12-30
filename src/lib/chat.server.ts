@@ -688,3 +688,16 @@ export async function shareWarning(
   }
   return mayMiss(ref.author, [...data.users, ...recipients.flat()]);
 }
+
+export async function removeReportedMessage(room: string, id: string, author: string) {
+  const { value: c, commit } = await roomState(room);
+  if (!c || c.id !== room) throw Error("Unavailable");
+  const msg = c.messages.find((m) => m.id === id);
+  if (msg && msg.by !== author) throw Error("Author mismatch");
+  if (msg) {
+    c.messages = c.messages.filter((m) => m.id !== id);
+    await commit(c);
+  }
+  await remove(asset(room, id));
+  await wake(Object.keys(c.people), "chat");
+}
