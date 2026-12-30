@@ -6,7 +6,7 @@ import { Office } from "@/components/office";
 import { AccountControl, AnnouncementControl, Removal } from "@/components/moderation";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Activity,
   Users,
@@ -76,6 +76,31 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
     setTerm("");
     setPage(0);
   }
+  const resultsNav = useRef<HTMLElement>(null);
+  function openList(key: Section | "online") {
+    if (key === "online") select("accounts", "online");
+    else select(key);
+    const nav = resultsNav.current;
+    nav?.focus({ preventScroll: true });
+    nav?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+  const activeCard =
+    term || query
+      ? null
+      : section === "accounts"
+        ? filter === "online"
+          ? "online"
+          : filter === "all"
+            ? "accounts"
+            : null
+        : filter === "open"
+          ? section
+          : null;
   const cache = useQueryClient();
   const result = useQuery({
     queryKey: ["console", id, section, term, filter, page],
@@ -184,8 +209,11 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
           {cards.map(({ key, title, value, icon: Icon, detail }) => (
             <button
               key={key}
-              onClick={() => (key === "online" ? select("accounts", "online") : select(key))}
-              className="group cursor-pointer rounded-2xl border bg-card p-4 text-left transition-colors hover:border-primary focus-visible:outline-primary"
+              type="button"
+              aria-controls="admin-results"
+              aria-current={activeCard === key ? "true" : undefined}
+              onClick={() => openList(key)}
+              className="group cursor-pointer rounded-2xl border bg-card p-4 text-left transition-colors hover:border-primary aria-current:border-primary aria-current:bg-primary/5 focus-visible:outline-primary"
             >
               <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
                 <span>{title}</span>
@@ -238,7 +266,13 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
         </section>
         <Office />
         <AnnouncementControl id={id} />
-        <nav className="flex flex-wrap gap-1 border-b pb-3">
+        <nav
+          id="admin-results"
+          aria-label={t("Yönetim listeleri", "Admin lists")}
+          ref={resultsNav}
+          tabIndex={-1}
+          className="scroll-mt-20 lg:scroll-mt-5 flex flex-wrap gap-1 border-b pb-3 focus-visible:outline-primary"
+        >
           {(Object.keys(labels) as Section[]).map((k) => (
             <Button
               key={k}
@@ -291,11 +325,23 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
         ) : null}
         {result.isPending ? <p role="status">{t("Yükleniyor…", "Loading…")}</p> : null}
         {data && !data.items.length ? (
-          <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <div
+            role="status"
+            className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground"
+          >
             <Inbox className="mx-auto mb-3 size-6" />
             {term
               ? t("Eşleşen kayıt bulunamadı.", "No matches.")
-              : t("Bu filtrede kayıt yok.", "No entries for this filter.")}
+              : section === "reports" && filter === "open"
+                ? t("Açık şikâyet yok.", "No open reports.")
+                : section === "feedback" && filter === "open"
+                  ? t("Açık geri bildirim yok.", "No open feedback.")
+                  : section === "accounts" && filter === "online"
+                    ? t(
+                        "Son 2 dakikada aktif hesap yok.",
+                        "No active accounts in the last 2 minutes.",
+                      )
+                    : t("Bu filtrede kayıt yok.", "No entries for this filter.")}
           </div>
         ) : null}
         <div className="space-y-3">

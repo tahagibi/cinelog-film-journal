@@ -211,3 +211,36 @@ it("requires confirmation for the full trash snapshot, independent of visible ro
     expect(fn).toHaveBeenCalledWith({ data: { op: "emptyTrash", version: "a".repeat(32) } }),
   );
 });
+
+it("navigates to filtered results even for the current summary card", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: { total: 3, online: 1, reports: 0, feedback: 0 }, items: [] },
+  );
+  open();
+  const nav = await screen.findByRole("navigation", { name: "Yönetim listeleri" });
+  const scroll = vi.fn();
+  nav.scrollIntoView = scroll;
+  for (const [title, section, filter, message] of [
+    ["Toplam hesap", "accounts", "all", "Bu filtrede kayıt yok."],
+    ["Şu an aktif", "accounts", "online", "Son 2 dakikada aktif hesap yok."],
+    ["Açık şikâyet", "reports", "open", "Açık şikâyet yok."],
+    ["Açık geri bildirim", "feedback", "open", "Açık geri bildirim yok."],
+    ["Toplam hesap", "accounts", "all", "Bu filtrede kayıt yok."],
+  ] as const) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(title) }));
+    expect(nav).toHaveFocus();
+    expect(screen.getByLabelText("Filtre")).toHaveValue(filter);
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(rpc).toHaveBeenCalledWith("cl_console", {
+      section_in: section,
+      filter_in: filter,
+      term: "",
+      page_in: 0,
+    });
+  }
+  expect(scroll).toHaveBeenCalledTimes(5);
+});
