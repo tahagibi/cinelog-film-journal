@@ -44,7 +44,10 @@ export type Ticket = {
   reply: string | null;
   author: string | null;
 };
+export type Broadcast = { id: string; body: string; posted: string; unread: boolean };
 type Commands = {
+  cl_broadcast: [{ message_in: string | null; body_in: string }, void];
+  cl_read_broadcasts: [{ ids: string[] }, void];
   cl_badge: [{ member_in: string; enabled_in: boolean }, void];
   cl_badge_seen: [{ grant_time: string }, void];
   cl_unpin: [{ post_in: string }, void];
@@ -87,6 +90,7 @@ export type Board =
   | {
       blocked: false;
       notices: Notice[];
+      broadcasts?: Broadcast[];
       badgeIds?: string[];
       badgeNotice?: { posted: string; unread: boolean } | null;
       pinned?: string | null;

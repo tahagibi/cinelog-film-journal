@@ -1,3 +1,4 @@
+import { DatePicker } from "@/components/date-picker";
 import { getShowcase } from "@/lib/text-posts.functions";
 import { FilmName } from "@/components/film-name";
 import { Rewatch } from "@/components/diary";
@@ -347,20 +348,16 @@ function FilmPage({ filmRef }: { filmRef: string }) {
             <SendFilm film={{ ...f, title }} />
           </div>
           {watched && (
-            <label className="flex flex-wrap items-center gap-3 text-sm">
-              {tr ? "İzleme tarihi" : "Date watched"}
-              <input
-                type="date"
-                className="rounded-md border bg-card p-2 [color-scheme:dark]"
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span>{tr ? "İzleme tarihi" : "Date watched"}</span>
+              <DatePicker
+                label={tr ? "İzleme tarihi" : "Date watched"}
                 disabled={busy}
                 max={id ? [...(prefs.rewatches[id] ?? []), today].sort()[0] : today}
                 value={log.data?.watched_on ?? ""}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v && e.target.validity.valid && v <= today) save.mutate({ watched_on: v });
-                }}
+                onChange={(v) => save.mutate({ watched_on: v })}
               />
-            </label>
+            </div>
           )}
           <div>
             <p className="text-sm font-medium">{t("Your rating")}</p>

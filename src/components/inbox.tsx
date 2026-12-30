@@ -1,3 +1,7 @@
+import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
+import { BroadcastInbox } from "./broadcasts";
+import { displayDate } from "@/lib/display-date";
+import { DatePicker } from "@/components/date-picker";
 import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Bulletins, OfficialAlerts, BadgeNotice } from "./bulletins";
@@ -47,7 +51,7 @@ const labels = {
 };
 export function Notifications() {
   const board = useOfficialBoard();
-  const official = board?.official;
+  const readBroadcasts = useReadBroadcasts();
   const { state, tr, send } = useSocial();
   const local = !state.data;
   const {
@@ -65,6 +69,16 @@ export function Notifications() {
   const [unread, setUnread] = useState(false);
   const [limit, setLimit] = useState(30);
   const items = state.data?.notifications ?? activity;
+  const matches = (posted: string, isUnread: boolean) =>
+    (!kind || kind === "cinelog") &&
+    (!unread || isUnread) &&
+    (!date || new Date(posted).toLocaleDateString("sv-SE") === date);
+  const broadcasts = board?.broadcasts ?? [];
+  const matching = broadcasts.filter((n) => matches(n.posted, n.unread));
+  const unreadIds = broadcasts.filter((n) => n.unread).map((n) => n.id);
+  const showBadge =
+    board?.badgeNotice && matches(board.badgeNotice.posted, board.badgeNotice.unread);
+  const official = board?.official?.filter((n) => matches(n.posted, n.unread));
   const visible = items.filter(
     (n) =>
       (!kind || n.kind === kind) &&
@@ -75,13 +89,16 @@ export function Notifications() {
   if (local && !items.length && (loading || result.isPending)) return <p>…</p>;
   return (
     <section className="space-y-3">
-      <Bulletins archive />
-      <BadgeNotice />
-      <OfficialAlerts />
       <Button
         variant="outline"
-        disabled={!items.some((n) => !n.read)}
-        onClick={() => (local ? mark() : send("readAll"))}
+        disabled={readBroadcasts.isPending || (!unreadIds.length && !items.some((n) => !n.read))}
+        onClick={() => {
+          if (unreadIds.length) readBroadcasts.mutate(unreadIds);
+          if (items.some((n) => !n.read)) {
+            if (local) mark();
+            else send("readAll");
+          }
+        }}
       >
         {tr ? "Tümünü okundu işaretle" : "Mark all read"}
       </Button>
@@ -109,28 +126,36 @@ export function Notifications() {
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <select
           aria-label={tr ? "Bildirim türü" : "Type"}
-          className="rounded-md border bg-card p-2"
+          className="h-10 cursor-pointer rounded-xl border bg-card px-3 text-sm"
           value={kind}
           onChange={(e) => setKind(e.target.value)}
         >
           <option value="">{tr ? "Tüm türler" : "All types"}</option>
+          <option value="cinelog">CineLog</option>
           {events.map((k, i) => (
             <option key={k} value={k}>
               {labels[tr ? "tr" : "en"][i]}
             </option>
           ))}
         </select>
-        <input
-          type="date"
-          aria-label={tr ? "Tarih" : "Date"}
-          className="rounded-md border bg-card p-2 [color-scheme:dark]"
+        <DatePicker
+          label={tr ? "Tarih seç" : "Select date"}
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          clearable
+          onChange={setDate}
         />
-        <label>
-          <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />{" "}
+        <button
+          type="button"
+          aria-pressed={unread}
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border bg-card px-3 text-sm aria-pressed:border-primary/50 aria-pressed:bg-primary/10"
+          onClick={() => setUnread(!unread)}
+        >
+          <span
+            aria-hidden
+            className={"size-2 rounded-full " + (unread ? "bg-primary" : "bg-muted-foreground")}
+          />
           {tr ? "Okunmamış" : "Unread"}
-        </label>
+        </button>
         {(kind || date || unread) && (
           <button
             onClick={() => {
@@ -143,9 +168,20 @@ export function Notifications() {
           </button>
         )}
       </div>
-      {!visible.length && !board?.badgeNotice && !official?.length && (
-        <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />
+      {readBroadcasts.isError && (
+        <p role="alert">{tr ? "Okundu bilgisi kaydedilemedi." : "Unable to mark as read."}</p>
       )}
+      <BroadcastInbox items={matching} />
+      {showBadge && <BadgeNotice />}
+      {!!official?.length && <OfficialAlerts items={official} />}
+      {!unread && !date && (!kind || kind === "cinelog") && <Bulletins archive />}
+      {!visible.length &&
+        !showBadge &&
+        !matching.length &&
+        !official?.length &&
+        !(!unread && !date && (!kind || kind === "cinelog") && board?.notices.length) && (
+          <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />
+        )}
       {visible.slice(0, limit).map((n) => (
         <div
           key={n.id}
@@ -175,7 +211,7 @@ export function Notifications() {
           </Link>{" "}
           · {labels[tr ? "tr" : "en"][events.indexOf(n.kind)]}
           <time className="ml-2 text-xs text-muted-foreground">
-            {new Date(n.created).toLocaleString(tr ? "tr" : "en")}
+            {displayDate(n.created, tr, "time")}
           </time>
           {n.review && (
             <Link to="/review/$id" params={{ id: n.review }} className="ml-2 underline">

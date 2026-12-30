@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { ManageItem, OfficialMark } from "@/components/official";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Report } from "@/components/report";
@@ -276,7 +277,7 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   </Link>
                 )}
                 <time className="text-xs text-muted-foreground" dateTime={c.created_at}>
-                  {new Date(c.created_at).toLocaleDateString(lang)}
+                  {displayDate(c.created_at, tr, "time")}
                 </time>
                 {c.author && (
                   <Button

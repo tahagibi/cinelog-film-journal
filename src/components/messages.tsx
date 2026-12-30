@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
 import { FilmName } from "@/components/film-name";
 import { SharedMessage } from "./shared-message";
@@ -203,10 +204,7 @@ function ChatRow({
           </span>
           {date && (
             <time dateTime={date} className="shrink-0 text-xs text-muted-foreground">
-              {new Date(date).toLocaleDateString(tr ? "tr" : "en", {
-                day: "numeric",
-                month: "short",
-              })}
+              {displayDate(date, tr)}
             </time>
           )}
         </span>
@@ -1188,10 +1186,7 @@ function Conversation({
               </div>
               <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 {m.reactions.join(" ")}
-                <time
-                  dateTime={m.created}
-                  title={new Date(m.created).toLocaleDateString(tr ? "tr" : "en")}
-                >
+                <time dateTime={m.created} title={displayDate(m.created, tr, "full")}>
                   {new Date(m.created).toLocaleTimeString(tr ? "tr" : "en", {
                     hour: "2-digit",
                     minute: "2-digit",
@@ -1432,7 +1427,7 @@ function Group({ room: r }: { room: Room }) {
                   Math.ceil((Date.parse(p.end) - now) / 60000) +
                   (tr ? " dk kaldı" : " min left")}
             </p>
-            {p.end && <small>{new Date(p.end).toLocaleString(tr ? "tr" : "en")}</small>}
+            {p.end && <small>{displayDate(p.end, tr, "stamp")}</small>}
             {p.options.map((o) => (
               <div key={o.ref} className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
                 <Poster filmRef={o.ref} className="w-10" title={o.title} src={o.posterUrl} />

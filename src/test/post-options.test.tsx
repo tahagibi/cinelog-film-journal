@@ -74,11 +74,11 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     rating: 4,
     containsSpoilers: true,
   });
-  const render = async (item: Post) => {
+  const render = async (item: Post, feedPin = false) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <PostCard key={item.id} post={item} />
+          <PostCard key={item.id} post={item} feedPin={feedPin} />
         </QueryClientProvider>,
       ),
     );
@@ -91,7 +91,25 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     });
   };
   try {
+    const { OFFICIAL } = await import("@/lib/official");
+    await render(
+      {
+        ...post,
+        id: OFFICIAL + "_1",
+        author: { id: OFFICIAL, name: "CineLog", username: "cinelog", photo: null },
+      },
+      true,
+    );
+    const card = el.querySelector("article")!;
+    expect(card.textContent).toContain("Sabitlenmiş gönderi");
+    expect(
+      card
+        .querySelector("strong")
+        ?.parentElement?.querySelector('[aria-label="Resmî CineLog hesabı"]'),
+    ).not.toBeNull();
+    expect(card.querySelector("time")?.textContent).toContain("@cinelog");
     await render(post);
+    expect(el.textContent).not.toContain("Sabitlenmiş gönderi");
     expect(el.textContent).toMatch(/My text.*Source text/);
     expect(el.querySelector('a[href="/feedother_1"]')).not.toBeNull();
     expect(el.textContent).not.toContain("Düzenle");

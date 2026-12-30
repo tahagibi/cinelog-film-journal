@@ -154,3 +154,29 @@ it.each([true, false])(
     );
   },
 );
+it("sends a standalone in-app notification only after preview and confirmation", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [], broadcasts: [] }
+        : { stats: {}, items: [] },
+  );
+  open();
+  fireEvent.click(await screen.findByText("Resmî hesap ve içerik yönetimi"));
+  fireEvent.click(screen.getByText("Bildirim gönder"));
+  fireEvent.change(screen.getByLabelText("Bildirim metni"), {
+    target: { value: "Örnek bildirim" },
+  });
+  fireEvent.click(screen.getByText("Bildirimi önizle"));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Örnek bildirim");
+  expect(rpc.mock.calls.some((c) => c[0] === "cl_broadcast")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Bildirimi gönder" }));
+  await waitFor(() =>
+    expect(rpc).toHaveBeenCalledWith("cl_broadcast", {
+      message_in: null,
+      body_in: "Örnek bildirim",
+    }),
+  );
+  expect(rpc.mock.calls.some((c) => c[0] === "cl_notice")).toBe(false);
+});

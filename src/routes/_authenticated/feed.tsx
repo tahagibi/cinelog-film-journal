@@ -12,7 +12,7 @@ import { weeklyFilms, watchedHistory } from "@/lib/api";
 import { Messages } from "@/components/messages";
 import { Notifications, Saved } from "@/components/inbox";
 import { Page } from "@/components/app-shell";
-import { Compose, Posts } from "@/components/posts";
+import { Compose, PostCard, Posts } from "@/components/posts";
 import { SearchButton } from "@/components/search";
 
 import { useLibrary } from "@/hooks/use-library";
@@ -125,6 +125,21 @@ function Stream() {
   const board = useOfficialBoard();
   const timeline = useTimeline({ stream, ids, ready: explore || links.isSuccess });
   const { entries, tr, list, text, reposts, sources, waiting, load, shares } = timeline;
+  // Load separately when the global pin falls outside the current feed page.
+  const pinId = board?.pinned;
+  const inFeed = pinId ? entries.find((item) => item.post?.id === pinId)?.post : null;
+  const pin = useQuery({
+    queryKey: ["text-posts", userId, "feed-pin", pinId],
+    enabled: !!userId && !!pinId && !inFeed,
+    queryFn: async () => (await load({ data: { id: pinId!, offset: 0 } })).items[0] ?? null,
+    staleTime: 15000,
+    retry: 1,
+  });
+  const pinnedPost = inFeed ?? pin.data;
+  const showPin =
+    pinnedPost &&
+    !prefs.muted.includes(pinnedPost.author.id) &&
+    !prefs.hiddenReviews.includes(pinnedPost.id);
   const fresh = useQuery({
     queryKey: ["stream-updates", userId, stream, ids.join(",")],
     enabled: !waiting,
@@ -240,14 +255,6 @@ function Stream() {
           {lang === "tr" ? "Ana sayfa" : "Home"}
         </h1>
         <Bulletins />
-        {board?.pinned && (
-          <div key={board.pinned} className="mb-5">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">
-              {tr ? "Sabitlenmiş gönderi" : "Pinned post"} · CineLog
-            </p>
-            <Posts filter={{ id: board.pinned }} />
-          </div>
-        )}
         <Compose />
         <Link
           to="/feed"
@@ -307,6 +314,7 @@ function Stream() {
               {tr ? "Yeni gönderileri göster" : "Show new posts"}
             </button>
           )}
+          {showPin && <PostCard key={pinnedPost.id} post={pinnedPost} feedPin />}
           {!explore && links.isError ? (
             <ErrorNote
               message={t("Could not load who you follow.")}
@@ -316,30 +324,32 @@ function Stream() {
             <Timeline
               timeline={{
                 ...timeline,
-                entries: timeline.entries.filter(
-                  (r) => r.post?.id !== board?.pinned || !board?.pinned,
-                ),
+                entries: showPin
+                  ? entries.filter((item) => item.post?.id !== pinnedPost.id)
+                  : entries,
               }}
               empty={
-                <EmptyState
-                  title={
-                    explore
-                      ? tr
-                        ? "Henüz gönderi yok"
-                        : "No posts yet"
-                      : t("Your circle is quiet")
-                  }
-                  action={
-                    !explore ? (
-                      <>
-                        <People />
-                        <Link to="/feed" search={{ tab: "explore" }} className="underline">
-                          {tr ? "Topluluk akışına git" : "Open Community"}
-                        </Link>
-                      </>
-                    ) : undefined
-                  }
-                />
+                showPin ? null : (
+                  <EmptyState
+                    title={
+                      explore
+                        ? tr
+                          ? "Henüz gönderi yok"
+                          : "No posts yet"
+                        : t("Your circle is quiet")
+                    }
+                    action={
+                      !explore ? (
+                        <>
+                          <People />
+                          <Link to="/feed" search={{ tab: "explore" }} className="underline">
+                            {tr ? "Topluluk akışına git" : "Open Community"}
+                          </Link>
+                        </>
+                      ) : undefined
+                    }
+                  />
+                )
               }
             />
           )}

@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useLang } from "@/lib/i18n";
@@ -165,7 +166,7 @@ export function LibraryTransfer({
               {items.slice(offset, offset + 30).map((r) => (
                 <li key={r.title + "|" + r.year}>
                   {r.title} {r.year} {!watchlist && r.rating && "★ " + r.rating}{" "}
-                  {!watchlist && r.date}
+                  {!watchlist && r.date && displayDate(r.date, tr, "full")}
                 </li>
               ))}
             </ol>

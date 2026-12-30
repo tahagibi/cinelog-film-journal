@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
 import { EmptyState, ReviewSkeleton } from "./states";
 import {
@@ -143,10 +144,7 @@ export function Reposts({
               {tr ? "yeniden paylaştı" : "reposted"}
             </span>
             <time className="shrink-0" dateTime={r.created}>
-              {new Date(r.created).toLocaleDateString(tr ? "tr" : "en", {
-                day: "numeric",
-                month: "short",
-              })}
+              {displayDate(r.created, tr)}
             </time>
           </Link>
           {r.review ? <ReviewCard review={r.review} /> : r.post ? <PostCard post={r.post} /> : null}

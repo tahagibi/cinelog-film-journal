@@ -1,3 +1,5 @@
+import { displayDate } from "@/lib/display-date";
+import { DatePicker } from "@/components/date-picker";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Poster } from "./poster";
 import { cn } from "@/lib/utils";
@@ -35,7 +37,7 @@ export function Rewatch({ id, first }: { id: string; first: string }) {
         {tr ? "Tekrar izledim" : "Log a rewatch"} · {dates.length + 1} {tr ? "izleme" : "viewings"}
       </summary>
       <p className="my-2 text-muted-foreground">
-        {tr ? "İlk izleme" : "First watch"} · {first} ·{" "}
+        {tr ? "İlk izleme" : "First watch"} · {displayDate(first, tr, "full")} ·{" "}
         {tr ? "Ek tarihler bu tarayıcıda saklanır." : "Extra dates are saved in this browser."}
       </p>
       <form
@@ -45,21 +47,18 @@ export function Rewatch({ id, first }: { id: string; first: string }) {
           if (date && date >= first && date <= today) save([...dates, date].sort());
         }}
       >
-        <input
-          required
-          aria-label={tr ? "Tekrar izleme tarihi" : "Rewatch date"}
-          type="date"
+        <DatePicker
+          label={tr ? "Tekrar izleme tarihi" : "Rewatch date"}
           value={date}
           min={first}
           max={today}
-          className="rounded border bg-card p-2 [color-scheme:dark]"
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
         />
         <Button size="sm">{tr ? "Ekle" : "Add"}</Button>
       </form>
       {dates.map((d, i) => (
         <div key={i} className="flex items-center justify-between border-b py-1">
-          {d}
+          {displayDate(d, tr, "full")}
           <Button size="sm" variant="ghost" onClick={() => save(dates.filter((_, j) => j !== i))}>
             {tr ? "Kaldır" : "Remove"}
           </Button>

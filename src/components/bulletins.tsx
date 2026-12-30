@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { BadgeContext } from "@/lib/badge-context";
 import { useMemo } from "react";
 import { useEffect } from "react";
@@ -35,8 +36,7 @@ export function MemberGate({ children }: { children: React.ReactNode }) {
           <p className="break-words">{lock.reason}</p>
           {lock.expires && (
             <p>
-              {tr ? "Bitiş" : "Until"} ·{" "}
-              {new Date(lock.expires).toLocaleString(tr ? "tr-TR" : "en-GB")}
+              {tr ? "Bitiş" : "Until"} · {displayDate(lock.expires, tr, "stamp")}
             </p>
           )}
         </>
@@ -74,9 +74,7 @@ export function Bulletin({
         </span>
         CineLog · {tr ? "Duyuru" : "Announcement"}
         {created && (
-          <time className="text-muted-foreground">
-            {new Date(created).toLocaleDateString(tr ? "tr-TR" : "en-GB")}
-          </time>
+          <time className="text-muted-foreground">{displayDate(created, tr, "time")}</time>
         )}
         <div className="ml-auto">{children}</div>
       </div>
@@ -159,7 +157,7 @@ export function BadgeNotice() {
           CineLog <OfficialMark id={OFFICIAL} />
         </Link>
         <time className="text-xs text-muted-foreground">
-          {new Date(notice.posted).toLocaleDateString(tr ? "tr-TR" : "en-GB")}
+          {displayDate(notice.posted, tr, "time")}
         </time>
         {notice.unread && <span className="text-primary">●</span>}
       </div>
@@ -174,8 +172,11 @@ export function BadgeNotice() {
     </article>
   );
 }
-export function OfficialAlerts() {
-  const list = useOfficialBoard()?.official;
+export function OfficialAlerts({
+  items: list,
+}: {
+  items: { post: string; preview: string; posted: string; unread: boolean }[];
+}) {
   const cache = useQueryClient(),
     tr = useLang().lang === "tr";
   const through = list?.find((n) => n.unread)?.posted;
@@ -199,8 +200,7 @@ export function OfficialAlerts() {
       <strong>
         CineLog <OfficialMark id={OFFICIAL} />
       </strong>{" "}
-      · {new Date(n.posted).toLocaleDateString(tr ? "tr-TR" : "en-GB")}{" "}
-      {n.unread && <span className="text-primary">●</span>}
+      · {displayDate(n.posted, tr, "time")} {n.unread && <span className="text-primary">●</span>}
       <p className="line-clamp-2 break-words">{n.preview}</p>
     </Link>
   ));

@@ -1,3 +1,5 @@
+import { NotificationCard } from "./broadcasts";
+import { displayDate } from "@/lib/display-date";
 import { useState, useEffect } from "react";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -62,11 +64,11 @@ function Inspect({ item, close }: { item: ManageTarget; close: () => void }) {
             <strong>@{row.username}</strong>
             <p>{row.email}</p>
             <p>
-              {tr ? "Katılım" : "Joined"} · {new Date(row.created).toLocaleDateString()}
+              {tr ? "Katılım" : "Joined"} · {displayDate(row.created, tr, "full")}
             </p>
             <p>
               {tr ? "Son giriş" : "Last sign-in"} ·{" "}
-              {row.login ? new Date(row.login).toLocaleString() : "—"}
+              {row.login ? displayDate(row.login, tr, "stamp") : "—"}
             </p>
             {row.id !== userId && <AccountControl row={row} />}
           </div>
@@ -305,7 +307,7 @@ function Catalog({ mode }: { mode: CatalogMode }) {
                   : tr
                     ? "Yorum"
                     : "Comment"}{" "}
-            · {new Date(r.removed ?? r.created).toLocaleString(tr ? "tr-TR" : "en-GB")}
+            · {displayDate(r.removed ?? r.created, tr, "stamp")}
           </div>
           <p className="max-h-52 overflow-auto whitespace-pre-wrap">{r.body}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -357,7 +359,7 @@ function Catalog({ mode }: { mode: CatalogMode }) {
 }
 export function Office() {
   const tr = useLang().lang === "tr";
-  const [tab, go] = useState<CatalogMode | "compose">("compose");
+  const [tab, go] = useState<CatalogMode | "compose" | "notify">("compose");
   return (
     <details className="rounded-2xl border bg-card p-4">
       <summary className="cursor-pointer font-medium">
@@ -365,22 +367,111 @@ export function Office() {
         {tr ? "Resmî hesap ve içerik yönetimi" : "Official account & content"}
       </summary>
       <div className="my-4 flex flex-wrap gap-1">
-        {(["compose", "official", "all", "bin"] as const).map((v, i) => (
+        {(["compose", "notify", "official", "all", "bin"] as const).map((v, i) => (
           <Button size="sm" key={v} variant={v === tab ? "default" : "ghost"} onClick={() => go(v)}>
             {i === 0 && <PenLine />}
             {
               (tr
-                ? ["Gönderi yaz", "@cinelog", "Tüm içerikler", "Çöp kutusu"]
-                : ["Compose", "@cinelog", "All content", "Trash"])[i]
+                ? ["Gönderi yaz", "Bildirim gönder", "@cinelog", "Tüm içerikler", "Çöp kutusu"]
+                : ["Compose", "Send notification", "@cinelog", "All content", "Trash"])[i]
             }
           </Button>
         ))}
       </div>
-      {tab === "compose" ? (
+      {tab === "notify" ? (
+        <NotificationComposer />
+      ) : tab === "compose" ? (
         <Composer posted={() => go("official")} />
       ) : (
         <Catalog key={tab} mode={tab} />
       )}
     </details>
+  );
+}
+
+function NotificationComposer() {
+  const tr = useLang().lang === "tr",
+    { userId } = useMe();
+  const [body, setBody] = useState("");
+  const board = useQuery({
+    queryKey: ["bulletins", userId],
+    queryFn: () => community("cl_board", undefined),
+  });
+  const history = board.data?.blocked === false ? (board.data.broadcasts ?? []) : [];
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {tr
+          ? "Yalnızca mevcut üyelerin Bildirimler bölümüne gider. Akışta veya profilde paylaşılmaz."
+          : "Sent only to current members’ notifications. It won’t appear on the feed or profile."}
+      </p>
+      <Textarea
+        rows={4}
+        maxLength={500}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        aria-label={tr ? "Bildirim metni" : "Notification text"}
+        placeholder={tr ? "CineLog adına bir bildirim yaz…" : "Write a notification as CineLog…"}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{body.length}/500</span>
+        <Confirm
+          trigger={
+            <Button disabled={!body.trim()}>
+              {tr ? "Bildirimi önizle" : "Preview notification"}
+            </Button>
+          }
+          title={tr ? "Bildirimi gönder" : "Send notification"}
+          description={
+            tr
+              ? "Tüm mevcut üyelere CineLog adına uygulama içi bildirim gönderilecek."
+              : "All existing members will receive an in-app notification from CineLog."
+          }
+          action={async () => {
+            await community("cl_broadcast", { message_in: null, body_in: body.trim() });
+            setBody("");
+          }}
+        >
+          <NotificationCard body={body.trim()} />
+        </Confirm>
+      </div>
+      <h3 className="border-t pt-4 font-display text-lg">
+        {tr ? "Gönderilen bildirimler" : "Sent notifications"}
+      </h3>
+      {board.isError ? (
+        <Button variant="outline" onClick={() => void board.refetch()}>
+          {tr ? "Tekrar dene" : "Retry"}
+        </Button>
+      ) : board.isPending ? (
+        "…"
+      ) : !history.length ? (
+        <p className="text-sm text-muted-foreground">
+          {tr ? "Henüz bildirim göndermedin." : "No notifications sent yet."}
+        </p>
+      ) : (
+        history.map((item) => (
+          <div className="space-y-2" key={item.id}>
+            <NotificationCard body={item.body} posted={item.posted} />
+            <Confirm
+              danger
+              trigger={
+                <Button variant="outline" size="sm">
+                  {tr ? "Geri çek" : "Withdraw"}
+                </Button>
+              }
+              title={tr ? "Bildirimi geri çek" : "Withdraw notification"}
+              description={
+                tr
+                  ? "Bu bildirim tüm üyelerin gelen kutusundan kaldırılacak."
+                  : "This will remove the notification for all members."
+              }
+              action={() => community("cl_broadcast", { message_in: item.id, body_in: "" })}
+            >
+              <NotificationCard body={item.body} />
+            </Confirm>
+          </div>
+        ))
+      )}
+    </div>
   );
 }

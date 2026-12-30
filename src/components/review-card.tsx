@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
 import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
@@ -31,7 +32,7 @@ import { Poster } from "@/components/poster";
 import { StarInput, Stars } from "@/components/stars";
 import { useMe } from "@/hooks/use-me";
 import { deleteReview, setHelpful, setLike } from "@/lib/api";
-import { plural, timeAgo } from "@/lib/format";
+import { plural } from "@/lib/format";
 import type { ReviewItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -116,11 +117,10 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
             </HoverMember>
             <time
               dateTime={review.createdAt}
+              title={displayDate(review.createdAt, tr, "stamp")}
               className="shrink-0 text-xs text-muted-foreground max-sm:ml-[46px] max-sm:-mt-3"
             >
-              {lang === "tr"
-                ? new Date(review.createdAt).toLocaleDateString("tr-TR")
-                : timeAgo(review.createdAt)}
+              {displayDate(review.createdAt, tr, "time")}
             </time>
             <ReviewOptions review={review} onManage={setAction} />
           </div>

@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "@/components/official";
 import { Confirm } from "@/components/moderation";
 import { BadgeCheck } from "lucide-react";
@@ -128,13 +129,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
     feedback: t("Öneri", "Feedback"),
     bug: t("Hata bildirimi", "Bug report"),
   };
-  const date = (value: string | null) =>
-    value
-      ? new Date(value).toLocaleString(tr ? "tr-TR" : "en-GB", {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : "—";
+  const date = (value: string | null) => (value ? displayDate(value, tr, "stamp") : "—");
   const cards = [
     {
       key: "accounts",

@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { FilmName } from "@/components/film-name";
 import { LibraryTransfer } from "./library-transfer";
 import { Calendar, Goal } from "./diary";
@@ -457,7 +458,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                   </Link>
                   {!watchlist && (
                     <p className="text-xs text-muted-foreground">
-                      {row.watchedOn}
+                      {row.watchedOn && displayDate(row.watchedOn, tr, "full")}
                       {mine && prefs.rewatches[film.ref]?.length
                         ? " · ×" + (1 + prefs.rewatches[film.ref]!.length)
                         : ""}

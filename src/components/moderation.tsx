@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { useState } from "react";
 import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { Megaphone, Shield, Trash2 } from "lucide-react";
@@ -101,7 +102,7 @@ export function AccountControl({ row }: { row: Member }) {
         <p>
           {lock.expires
             ? (tr ? "Uzaklaştırma bitişi · " : "Suspended until · ") +
-              new Date(lock.expires).toLocaleString(tr ? "tr-TR" : "en-GB")
+              displayDate(lock.expires, tr, "stamp")
             : tr
               ? "Kalıcı yasak"
               : "Banned"}{" "}

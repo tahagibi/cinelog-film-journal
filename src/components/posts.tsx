@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark, ManageItem } from "./official";
 import { PostLikes } from "./post-likes";
 import { FilmName } from "@/components/film-name";
@@ -5,7 +6,7 @@ import { SendPost } from "./send-post";
 import { SpoilerToggle } from "@/components/spoiler-toggle";
 import { Stars } from "./stars";
 import { useExclusions } from "@/hooks/use-exclusions";
-import { Globe2, Users, MessageCircleOff, ChevronDown } from "lucide-react";
+import { Globe2, Users, MessageCircleOff, ChevronDown, Pin } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -510,10 +511,12 @@ export function Repost({ target }: { target: { original?: string; review?: strin
 }
 export function PostCard({
   post,
+  feedPin = false,
   embedded = false,
   expanded = false,
 }: {
   expanded?: boolean;
+  feedPin?: boolean;
   post: Post;
   embedded?: boolean;
 }) {
@@ -599,6 +602,12 @@ export function PostCard({
       }
       className="space-y-2 rounded-xl border bg-card p-4 sm:space-y-3 [overflow-wrap:anywhere]"
     >
+      {feedPin && (
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Pin aria-hidden="true" className="size-3.5 rotate-45 text-primary" />
+          {tr ? "Sabitlenmiş gönderi" : "Pinned post"}
+        </div>
+      )}
       <div className="flex items-start gap-2">
         <div className="grid min-w-0 flex-1 grid-cols-[36px_minmax(0,1fr)] items-center gap-x-2 sm:flex sm:flex-wrap sm:gap-2">
           <Link
@@ -611,21 +620,26 @@ export function PostCard({
               src={post.author.photo}
               className="row-span-2 size-9"
             />
-            <strong className="truncate text-sm leading-tight">{post.author.name}</strong>
-            <OfficialMark id={post.author.id} />
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <strong className="truncate text-sm leading-tight">{post.author.name}</strong>
+              <OfficialMark id={post.author.id} />
+            </span>
             <span className="hidden truncate text-muted-foreground sm:inline">
               @{post.author.username}
             </span>
           </Link>
           <time
             dateTime={post.created}
-            title={new Date(post.created).toLocaleString(tr ? "tr-TR" : "en")}
-            className="flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground"
+            title={displayDate(post.created, tr, "stamp")}
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs leading-tight text-muted-foreground"
           >
-            <span className="max-w-[45%] truncate sm:hidden">@{post.author.username}</span>
-            <span className="truncate">
+            <span className="max-w-full truncate sm:hidden">@{post.author.username}</span>
+            <span className="whitespace-nowrap">
+              <span className="sm:hidden" aria-hidden="true">
+                ·{" "}
+              </span>
               {post.repost ? "↻ Repost · " : ""}
-              {new Date(post.created).toLocaleDateString(tr ? "tr-TR" : "en")}
+              {displayDate(post.created, tr)}
               {post.edited && (tr ? " · düzenlendi" : " · edited")}
             </span>
           </time>
@@ -1244,10 +1258,7 @@ function Quote({ id, original }: { id: string; original?: Post }) {
           <span className="truncate text-muted-foreground">@{author.username}</span>
           {!isNaN(created.getTime()) && (
             <time className="ml-auto shrink-0 text-muted-foreground">
-              {created.toLocaleDateString(tr ? "tr-TR" : "en-US", {
-                day: "numeric",
-                month: "short",
-              })}
+              {displayDate(created, tr)}
             </time>
           )}
         </div>
@@ -1429,7 +1440,7 @@ function Response({ post, row, reply }: { post: Post; row: Reply; reply: () => v
         <p className="whitespace-pre-wrap">{row.body}</p>
       )}
       <small className="text-muted-foreground">
-        {row.created && new Date(row.created).toLocaleString(tr ? "tr" : "en")}
+        {row.created && displayDate(row.created, tr, "time")}
         {row.edited && (tr ? " · düzenlendi" : " · edited")}
       </small>
       {post.canReply !== false && (

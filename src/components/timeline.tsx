@@ -1,3 +1,4 @@
+import { displayDate } from "@/lib/display-date";
 import { OfficialMark } from "./official";
 import { Repeat2 } from "lucide-react";
 import { PostCard } from "@/components/posts";
@@ -62,7 +63,7 @@ export function Timeline({
             >
               <Repeat2 className="size-4 text-repost" />@{r.actor.username}{" "}
               <OfficialMark id={r.actor.id} /> {tr ? "yeniden paylaştı" : "reposted"} ·{" "}
-              {new Date(r.created).toLocaleString(lang)}
+              {displayDate(r.created, lang === "tr", "time")}
             </Link>
           )}
           {r.review ? <ReviewCard review={r.review} /> : <PostCard post={r.post!} />}

@@ -105,6 +105,7 @@ function MemberShell() {
   const activity = useActivity(!state.data && state.isError, true);
   const announcements = useOfficialBoard();
   const alerts =
+    (announcements?.broadcasts?.filter((n) => n.unread).length ?? 0) +
     (announcements?.badgeNotice?.unread ? 1 : 0) +
     (announcements?.official?.filter((n) => n.unread).length ?? 0) +
     (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
