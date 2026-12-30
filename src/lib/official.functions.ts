@@ -13,6 +13,8 @@ const target = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["review", "comment"]), ref: uuid }),
 ]);
 const input = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("trashPreview") }),
+  z.object({ op: z.literal("emptyTrash"), version: z.string().regex(/^[a-f0-9]{32}$/) }),
   z.object({
     op: z.literal("publish"),
     body: z.string().trim().min(1).max(500),
@@ -37,7 +39,16 @@ export type OfficeAction = z.infer<typeof input>;
 export const office = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((v) => input.parse(v))
-  .handler(async ({ context, data }): Promise<{ rows: CatalogEntry[]; next: number | null }> => {
-    const { runOffice } = await import("./official.server");
-    return runOffice(context.supabase as unknown as SupabaseClient, data);
-  });
+  .handler(
+    async ({
+      context,
+      data,
+    }): Promise<{
+      rows: CatalogEntry[];
+      next: number | null;
+      trash?: { count: number; version: string };
+    }> => {
+      const { runOffice } = await import("./official.server");
+      return runOffice(context.supabase as unknown as SupabaseClient, data);
+    },
+  );

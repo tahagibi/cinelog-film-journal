@@ -57,3 +57,20 @@ it("restores only the matching post within 30 days", async () => {
   await runOffice(db, { op: "change", target, restore: true, archive: archived });
   expect(mock.move).toHaveBeenLastCalledWith(archived, path);
 });
+it("only removes archived paths from the confirmed owner snapshot", async () => {
+  const action = { op: "emptyTrash", version: "a".repeat(32) } as const;
+  const live = "posts/" + OFFICIAL + "_" + OFFICIAL;
+  const archived = "bin/1780000000000/" + live;
+  rpc.mockResolvedValueOnce({ data: false });
+  await expect(runOffice(db, action)).rejects.toThrow();
+  rpc
+    .mockResolvedValueOnce({ data: true })
+    .mockResolvedValueOnce({ data: { paths: [archived, live] } });
+  await expect(runOffice(db, action)).rejects.toThrow();
+  expect(mock.remove).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: true }).mockResolvedValueOnce({ data: { paths: [archived] } });
+  mock.remove.mockResolvedValueOnce({ data: [{}] });
+  await runOffice(db, action);
+  expect(mock.remove).toHaveBeenCalledWith([archived]);
+  expect(rpc).toHaveBeenCalledWith("cl_empty_trash", { expected_in: action.version });
+});

@@ -1,7 +1,8 @@
+import { toast } from "sonner";
 import { NotificationCard } from "./broadcasts";
 import { displayDate } from "@/lib/display-date";
 import { useState, useEffect } from "react";
-import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
+import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pin, FolderSearch, Trash2, PenLine } from "lucide-react";
 import { useOwner } from "@/hooks/use-owner";
@@ -245,6 +246,60 @@ function Composer({ posted }: { posted: () => void }) {
     </div>
   );
 }
+function EmptyTrash({ userId }: { userId: string | null | undefined }) {
+  const cache = useQueryClient();
+  const tr = useLang().lang === "tr";
+  const preview = useQuery({
+    queryKey: ["office", userId, "trashPreview"],
+    queryFn: async () => (await office({ data: { op: "trashPreview" } })).trash ?? null,
+    gcTime: 0,
+    retry: 1,
+  });
+  const snapshot = preview.data;
+  if (preview.isError)
+    return (
+      <Button variant="outline" onClick={() => void preview.refetch()}>
+        {tr ? "Çöp kutusunu yeniden say" : "Retry trash count"}
+      </Button>
+    );
+  return (
+    <Confirm
+      key={snapshot?.version}
+      danger
+      trigger={
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-destructive hover:text-destructive"
+          disabled={!snapshot?.count || preview.isFetching}
+        >
+          <Trash2 />
+          {tr ? "Çöp kutusunu boşalt" : "Empty trash"}
+        </Button>
+      }
+      title={tr ? "Kalıcı olarak sil" : "Delete permanently"}
+      description={
+        tr
+          ? `Çöp kutusundaki ${snapshot?.count ?? 0} öğenin tamamı ve silinen incelemelere bağlı yorumlar kalıcı olarak silinecek. Arama filtresi uygulanmaz. Bu işlem geri alınamaz.`
+          : `All ${snapshot?.count ?? 0} items in the trash and comments on deleted reviews will be permanently deleted, regardless of search filters. This cannot be undone.`
+      }
+      action={async () => {
+        if (!snapshot?.count) throw Error("Empty trash");
+        try {
+          await office({ data: { op: "emptyTrash", version: snapshot.version } });
+        } catch (error) {
+          toast.error(
+            tr
+              ? "İşlem tamamlanamadı. Kalan öğeleri kontrol et."
+              : "Cleanup incomplete. Check remaining items.",
+          );
+          await cache.invalidateQueries({ queryKey: ["office", userId] });
+          throw error;
+        }
+      }}
+    />
+  );
+}
 function Catalog({ mode }: { mode: CatalogMode }) {
   const tr = useLang().lang === "tr",
     { userId } = useMe();
@@ -270,11 +325,14 @@ function Catalog({ mode }: { mode: CatalogMode }) {
   return (
     <div className="space-y-3">
       {mode === "bin" && (
-        <p className="text-sm text-muted-foreground">
-          {tr
-            ? "Kaldırılan içerikler 30 gün içinde geri yüklenebilir."
-            : "Removed items can be restored for 30 days."}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            {tr
+              ? "Kaldırılan içerikler 30 gün içinde geri yüklenebilir."
+              : "Removed items can be restored for 30 days."}
+          </p>
+          <EmptyTrash userId={userId} />
+        </div>
       )}
       <Input
         maxLength={100}

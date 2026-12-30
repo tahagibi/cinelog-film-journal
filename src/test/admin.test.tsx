@@ -1,3 +1,4 @@
+import { office } from "@/lib/official.functions";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
@@ -179,4 +180,34 @@ it("sends a standalone in-app notification only after preview and confirmation",
     }),
   );
   expect(rpc.mock.calls.some((c) => c[0] === "cl_notice")).toBe(false);
+});
+
+it("requires confirmation for the full trash snapshot, independent of visible rows", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: {}, items: [] },
+  );
+  const fn = vi.mocked(office as (a: { data: { op: string } }) => Promise<unknown>);
+  fn.mockImplementation(async ({ data }) => ({
+    rows: [],
+    next: null,
+    ...(data.op === "trashPreview" ? { trash: { count: 27, version: "a".repeat(32) } } : {}),
+  }));
+  open();
+  fireEvent.click(await screen.findByText("Resmî hesap ve içerik yönetimi"));
+  fireEvent.click(screen.getByText("Çöp kutusu"));
+  const button = () => screen.getByText("Çöp kutusunu boşalt");
+  await waitFor(() => expect(button()).toBeEnabled());
+  fireEvent.click(button());
+  expect(await screen.findByRole("dialog")).toHaveTextContent("27 öğenin tamamı");
+  fireEvent.click(screen.getByText("Vazgeç"));
+  expect(fn.mock.calls.some(([a]) => a.data.op === "emptyTrash")).toBe(false);
+  fireEvent.click(button());
+  fireEvent.click(await screen.findByRole("button", { name: "Kalıcı olarak sil" }));
+  await waitFor(() =>
+    expect(fn).toHaveBeenCalledWith({ data: { op: "emptyTrash", version: "a".repeat(32) } }),
+  );
 });

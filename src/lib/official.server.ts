@@ -7,11 +7,38 @@ import { publishOfficial } from "./text-posts.server";
 export async function runOffice(
   db: SupabaseClient,
   data: OfficeAction,
-): Promise<{ rows: CatalogEntry[]; next: number | null }> {
+): Promise<{
+  rows: CatalogEntry[];
+  next: number | null;
+  trash?: { count: number; version: string };
+}> {
   const owner = await db.rpc("cl_is_owner");
   if (owner.error || owner.data !== true) throw Error("Access denied");
   const files = supabaseAdmin.storage.from("cinelog-text-v1");
   const empty = { rows: [], next: null };
+  if (data.op === "trashPreview" || data.op === "emptyTrash") {
+    const result = await db.rpc("cl_empty_trash", {
+      expected_in: data.op === "emptyTrash" ? data.version : null,
+    });
+    if (result.error || !result.data) throw Error("Trash unavailable or changed");
+    if (data.op === "trashPreview") return { ...empty, trash: result.data };
+    const paths: string[] = result.data.paths;
+    if (
+      !Array.isArray(paths) ||
+      !paths.every((path) =>
+        /^bin\/[0-9]{13}\/(posts\/[a-f0-9-]{36}_[a-f0-9-]{36}|actions\/[a-f0-9-]{36}_[a-f0-9-]{36}\/[a-f0-9-]{36}_[a-f0-9-]{36})$/.test(
+          path,
+        ),
+      )
+    )
+      throw Error("Invalid archive");
+    for (let i = 0; i < paths.length; i += 100) {
+      const batch = paths.slice(i, i + 100);
+      const deleted = await files.remove(batch);
+      if (deleted.error || deleted.data?.length !== batch.length) throw Error("Incomplete cleanup");
+    }
+    return empty;
+  }
   if (data.op === "publish") {
     const id = OFFICIAL + "_" + crypto.randomUUID();
     await publishOfficial(id, data.body, data.comments);
