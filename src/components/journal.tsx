@@ -1,3 +1,6 @@
+import { QuickAdd } from "./picks";
+import { TitleContext } from "@/hooks/use-film-names";
+import { useContext } from "react";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { displayDate } from "@/lib/display-date";
@@ -142,7 +145,41 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
     enabled: !!userId,
   });
   const rows = q.data ?? [];
-  const items = filterLibrary(rows, term, genre, sort, score, year);
+  const lookup = useContext(TitleContext);
+  const searching = !!term.trim();
+  const [aliases, setAliases] = useState<Map<string, string>>(new Map());
+  const [loadingTitles, setLoadingTitles] = useState(false);
+  useEffect(() => {
+    if (!lookup || !searching || !q.data?.length) {
+      setLoadingTitles(false);
+      return;
+    }
+    let active = true;
+    const entries = q.data;
+    setLoadingTitles(true);
+    const timer = setTimeout(async () => {
+      const names = new Map<string, string>();
+      for (let i = 0; i < entries.length && active; i += 6) {
+        await Promise.all(
+          entries.slice(i, i + 6).map(async ({ film }) => {
+            const item = await lookup(film.ref);
+            if (item)
+              names.set(
+                film.ref,
+                [item.primary, item.secondary, item.original].filter(Boolean).join(" "),
+              );
+          }),
+        );
+        if (active) setAliases(new Map(names));
+      }
+      if (active) setLoadingTitles(false);
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [lookup, searching, q.data]);
+  const items = filterLibrary(rows, term, genre, sort, score, year, aliases);
   const count = items.length;
   const invalidate = () =>
     Promise.all(
@@ -336,7 +373,9 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
           type="search"
           value={term}
           className="col-span-2 min-w-0 rounded-xl border bg-card p-2 text-sm"
-          placeholder={tr ? "Film, oyuncu veya yönetmen ara" : "Search title, cast or director"}
+          placeholder={
+            tr ? "Türkçe veya orijinal ad, oyuncu, yönetmen" : "Search title, cast or director"
+          }
           aria-label={tr ? "Ara" : "Search"}
           onChange={(e) => setTerm(e.target.value)}
         />
@@ -422,11 +461,16 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
           </Button>
         )}
       </div>
+      {loadingTitles && (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          {tr ? "Diğer film adları aranıyor…" : "Searching alternative titles…"}
+        </p>
+      )}
       {q.isError ? (
         <ErrorNote message={t("Could not load these films.")} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
         <PosterRowSkeleton count={6} className={POSTER_GRID} />
-      ) : !count ? (
+      ) : !count && loadingTitles ? null : !count ? (
         <EmptyState
           title={t(
             rows.length
@@ -443,7 +487,8 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
             {items.slice((page - 1) * size, page * size).map((row) => {
               const { film, rating } = row;
               return (
-                <li key={film.ref} className="min-w-0">
+                <li key={film.ref} className="group relative min-w-0">
+                  {!selecting && <QuickAdd film={film} />}
                   {mine && selecting && (
                     <label className="flex gap-2 items-center mb-2 text-sm">
                       <input
@@ -502,7 +547,8 @@ export function Shelf({ title, items }: { title: string; items: FilmLite[] }) {
       <h2 className="mb-4 font-display text-xl font-semibold">{title}</h2>
       <ul data-resume={"shelf-" + title} className="flex snap-x gap-4 overflow-x-auto pb-3">
         {items.map((f) => (
-          <li key={f.ref} className="w-28 shrink-0 snap-start sm:w-36">
+          <li key={f.ref} className="group relative w-28 shrink-0 snap-start sm:w-36">
+            <QuickAdd film={f} />
             <Link to="/film/$ref" params={{ ref: f.ref }}>
               <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
               <span className="mt-2 block truncate text-sm">

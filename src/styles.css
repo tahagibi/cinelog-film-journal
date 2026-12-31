@@ -411,3 +411,10 @@
     height: 14px;
   }
 }
+
+/* Let native scrolling start on controls, including nested icon paths. */
+@media (pointer: coarse) {
+  :where(button, a, [role="button"], [role="switch"], [role="tab"]) {
+    touch-action: manipulation;
+  }
+}

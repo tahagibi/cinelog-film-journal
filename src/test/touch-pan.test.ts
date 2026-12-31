@@ -28,3 +28,30 @@ it("lets a finger pan across a button without triggering it, preserving subseque
     stop();
   }
 });
+it("keeps native touch scrolling passive and ignores a synthetic click on another control", () => {
+  const stop = guardTouchPans();
+  const first = document.body.appendChild(document.createElement("button"));
+  const second = document.body.appendChild(document.createElement("button"));
+  const touch = (type: string, y: number) =>
+    first.dispatchEvent(
+      Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        touches: [{}],
+        changedTouches: [{ clientX: 0, clientY: y }],
+      }),
+    );
+  const click = () =>
+    second.dispatchEvent(new MouseEvent("click", { detail: 1, cancelable: true, bubbles: true }));
+  try {
+    touch("touchstart", 80);
+    expect(touch("touchmove", 73)).toBe(true);
+    touch("touchend", 80);
+    expect(click()).toBe(false);
+    touch("touchstart", 80);
+    touch("touchend", 79);
+    expect(click()).toBe(true);
+  } finally {
+    stop();
+    first.remove();
+    second.remove();
+  }
+});

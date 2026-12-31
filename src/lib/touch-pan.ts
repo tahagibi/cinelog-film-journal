@@ -1,48 +1,62 @@
-// Native pans must remain passive. Suppress only a trailing synthetic click,
-// including the case where scrolling moved a different control under the finger.
+// Observe the entire gesture without taking scrolling away from the browser.
+// Touch events also cover WebViews that drop pointer events during native scrolling.
 export function guardTouchPans() {
-  let start: { x: number; y: number; id: number } | null = null;
+  let active: { x: number; y: number; id: number } | null = null;
   let moved = false,
     until = 0;
-  const down = (e: PointerEvent) => {
-    until = 0;
+  const start = (x: number, y: number, id: number) => {
+    active = { x, y, id };
     moved = false;
-    start =
-      e.pointerType === "touch" || e.pointerType === "pen"
-        ? { x: e.clientX, y: e.clientY, id: e.pointerId }
-        : null;
+    until = 0;
   };
-  const move = (e: PointerEvent) => {
-    if (
-      start &&
-      e.pointerId === start.id &&
-      Math.hypot(e.clientX - start.x, e.clientY - start.y) > 9
-    )
-      moved = true;
+  const track = (x: number, y: number) => {
+    if (active && Math.hypot(x - active.x, y - active.y) >= 6) moved = true;
   };
-  const finish = (e: PointerEvent) => {
-    if (!start || e.pointerId !== start.id) return;
-    move(e);
-    if (moved || e.type === "pointercancel") until = performance.now() + 500;
-    start = null;
+  const finish = (cancel: boolean) => {
+    if (!active) return;
+    if (moved || cancel) until = performance.now() + 600;
+    active = null;
+  };
+  const pointer = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+    if (e.type === "pointerdown") {
+      if (e.isPrimary !== false) start(e.clientX, e.clientY, e.pointerId);
+      return;
+    }
+    if (active?.id !== e.pointerId) return;
+    track(e.clientX, e.clientY);
+    if (e.type !== "pointermove") finish(e.type === "pointercancel");
+  };
+  const touch = (e: TouchEvent) => {
+    const point = e.changedTouches[0];
+    if (e.type === "touchstart" && point) {
+      if (e.touches.length === 1) start(point.clientX, point.clientY, -1);
+      else moved = true;
+      return;
+    }
+    if (point) track(point.clientX, point.clientY);
+    if (e.type !== "touchmove") finish(e.type === "touchcancel");
+  };
+  const scroll = () => {
+    if (active) moved = true;
   };
   const click = (e: MouseEvent) => {
-    if (!e.detail || performance.now() >= until) return;
-    until = 0;
+    if (
+      !e.detail ||
+      performance.now() >= until ||
+      ("pointerType" in e && e.pointerType === "mouse")
+    )
+      return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
-  const options = { capture: true, passive: true };
-  document.addEventListener("pointerdown", down, options);
-  document.addEventListener("pointermove", move, options);
-  document.addEventListener("pointercancel", finish, options);
-  document.addEventListener("pointerup", finish, options);
-  document.addEventListener("click", click, true);
-  return () => {
-    document.removeEventListener("pointerdown", down, true);
-    document.removeEventListener("pointermove", move, true);
-    document.removeEventListener("pointercancel", finish, true);
-    document.removeEventListener("pointerup", finish, true);
-    document.removeEventListener("click", click, true);
-  };
+  const controller = new AbortController();
+  const opts = { capture: true, passive: true, signal: controller.signal };
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const)
+    document.addEventListener(type, pointer, opts);
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const)
+    document.addEventListener(type, touch, opts);
+  document.addEventListener("scroll", scroll, opts);
+  document.addEventListener("click", click, { capture: true, signal: controller.signal });
+  return () => controller.abort();
 }

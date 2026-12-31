@@ -477,3 +477,30 @@ it("changes or removes unvoted polls and preserves existing votes", async () => 
   await write(me, { ...edit, body: "updated" });
   expect((await read(me, { offset: 0 })).items[0]?.poll?.counts).toEqual([1, 0]);
 });
+it("discovers only public shared lists and respects blocks and withdrawal", async () => {
+  const { publicShelves, updateSharedProfile } = await import("@/lib/text-posts.server");
+  const viewer = session(author),
+    owner = session(reader);
+  const profile = { user_id: reader, username: "cine", display_name: "Cine", is_private: false };
+  tables["profiles"] = [profile as unknown as Record<string, string>];
+  tables["films"] = [{ id: "f", title: "Arrival", source: "tmdb" }];
+  try {
+    await updateSharedProfile(owner, { lists: [{ name: "İzle", films: ["f"] }] });
+    expect((await publicShelves(viewer, "izle", 0)).items[0]).toMatchObject({
+      name: "İzle",
+      username: "cine",
+    });
+    expect((await publicShelves(viewer, "Arrival", 0)).items).toHaveLength(1);
+    profile.is_private = true;
+    expect((await publicShelves(viewer, "", 0)).items).toHaveLength(0);
+    profile.is_private = false;
+    tables["blocks"]!.push({ blocker_id: author, blocked_id: reader });
+    expect((await publicShelves(viewer, "", 0)).items).toHaveLength(0);
+    tables["blocks"]!.pop();
+    await updateSharedProfile(owner, { remove: ["İzle"] });
+    expect((await publicShelves(viewer, "", 0)).items).toHaveLength(0);
+  } finally {
+    delete tables["profiles"];
+    delete tables["films"];
+  }
+});

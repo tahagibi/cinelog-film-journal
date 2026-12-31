@@ -1,3 +1,4 @@
+import { discoverLists } from "@/lib/text-posts.functions";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -385,7 +386,20 @@ function Results({
         .flatMap((r) => r.body.match(/#[\p{L}\p{N}_]+/gu) ?? []),
     ),
   ].filter((s) => !term || closeMatch(s, term));
-  const lists = prefs.lists.filter((l) => !term || closeMatch(l.name, term));
+  const lists = prefs.lists.filter(
+    (l) => !term || closeMatch(l.name, term) || l.films.some((f) => closeMatch(f.title, term)),
+  );
+  const discover = useServerFn(discoverLists);
+  const shared = useInfiniteQuery({
+    queryKey: ["profile", "showcase", "discovery", userId, term],
+    queryFn: ({ pageParam }) => discover({ data: { term, offset: pageParam } }),
+    initialPageParam: 0,
+    getNextPageParam: (p) => p.next,
+    enabled: !!userId && (tab === 5 || tab === 0),
+    staleTime: 0,
+    retry: 1,
+  });
+  const publicLists = shared.data?.pages.flatMap((p) => p.items) ?? [];
   const more = (q: typeof films | typeof persons | typeof posts) =>
     q.isError && !q.isFetchNextPageError ? (
       <ErrorNote message={t("Search failed.")} onRetry={() => void q.refetch()} />
@@ -535,7 +549,51 @@ function Results({
           {lists.slice(0, expanded ? undefined : 3).map((l) => (
             <Shelf key={l.name} title={l.name} items={l.films} />
           ))}
-          {tab === 5 && !lists.length && none}
+          {!!publicLists.length && (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-lg font-semibold">
+                  {tr ? "Herkese açık listeler" : "Public lists"}
+                </h3>
+                {!expanded && (publicLists.length > 3 || shared.hasNextPage) && (
+                  <button
+                    className="rounded-full border px-3 py-2 text-xs"
+                    onClick={() => choose(5)}
+                  >
+                    {tr ? "Hepsini göster" : "Show all"}
+                  </button>
+                )}
+              </div>
+              {publicLists.slice(0, expanded ? undefined : 3).map((l) => (
+                <article
+                  key={JSON.stringify([l.username, l.name])}
+                  className="min-w-0 rounded-2xl border bg-card p-4 [&>section]:my-2"
+                >
+                  <Link
+                    to="/u/$username"
+                    params={{ username: l.username }}
+                    className="text-sm text-muted-foreground hover:text-foreground"
+                  >
+                    @{l.username}
+                  </Link>
+                  <Shelf title={l.name} items={l.films} />
+                </article>
+              ))}
+            </section>
+          )}
+          {shared.isPending ? (
+            <CineLoading compact />
+          ) : shared.isError && !shared.isFetchNextPageError ? (
+            <ErrorNote message={t("Search failed.")} onRetry={() => void shared.refetch()} />
+          ) : shared.hasNextPage && (expanded || !publicLists.length) ? (
+            <More
+              busy={shared.isFetching}
+              failed={shared.isFetchNextPageError}
+              load={() => void shared.fetchNextPage()}
+            />
+          ) : (
+            tab === 5 && !lists.length && !publicLists.length && none
+          )}
         </>
       )}
       {(!tab || tab === 4) && !!tags.length && (

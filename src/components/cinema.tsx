@@ -1,3 +1,4 @@
+import { QuickAdd } from "./picks";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
@@ -111,22 +112,24 @@ export function Artist({
             </div>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
               {items.map((f) => (
-                <Link
-                  key={f.ref}
-                  to="/film/$ref"
-                  params={{ ref: f.ref }}
+                <div key={f.ref} className="group relative min-w-0">
+                  <QuickAdd film={f} />
+                  <Link
+                    to="/film/$ref"
+                    params={{ ref: f.ref }}
 
-                  className="min-w-0 text-xs"
-                >
-                  <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
-                  <span className="mt-2 block truncate">
-                    <FilmName filmRef={f.ref} title={f.title} />
-                  </span>
-                  {f.year}{" "}
-                  {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
-                  {f.director && <p>{tr ? "Yönetmen" : "Director"}</p>}
-                  {person.watched.includes(f.ref) && <p>✓ {t("Watched")}</p>}
-                </Link>
+                    className="min-w-0 text-xs"
+                  >
+                    <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
+                    <span className="mt-2 block truncate">
+                      <FilmName filmRef={f.ref} title={f.title} />
+                    </span>
+                    {f.year}{" "}
+                    {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
+                    {f.director && <p>{tr ? "Yönetmen" : "Director"}</p>}
+                    {person.watched.includes(f.ref) && <p>✓ {t("Watched")}</p>}
+                  </Link>
+                </div>
               ))}
             </div>
           </>

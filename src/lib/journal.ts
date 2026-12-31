@@ -128,6 +128,7 @@ export function filterLibrary(
   sort: string,
   minimum: number,
   year: string,
+  aliases: ReadonlyMap<string, string> = new Map(),
 ) {
   const norm = (v: string) =>
     v.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("ı", "i");
@@ -135,13 +136,16 @@ export function filterLibrary(
   return rows
     .filter(
       ({ film: f, rating }) =>
-        (!needle || norm([f.title, ...f.directors, ...f.cast].join(" ")).includes(needle)) &&
+        (!needle ||
+          norm([f.title, aliases.get(f.ref) ?? "", ...f.directors, ...f.cast].join(" ")).includes(
+            needle,
+          )) &&
         (!genre || f.genres.includes(genre)) &&
         (!year || f.year === Number(year)) &&
         (!minimum || (rating ?? 0) >= minimum),
     )
     .sort((a, b) => {
-      const date = (b.watchedOn ?? "").localeCompare(a.watchedOn ?? "");
+      const date = (b.addedAt ?? b.watchedOn ?? "").localeCompare(a.addedAt ?? a.watchedOn ?? "");
       return (
         (sort === "name"
           ? a.film.title.localeCompare(b.film.title)

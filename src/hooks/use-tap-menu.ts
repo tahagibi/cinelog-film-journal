@@ -8,9 +8,9 @@ export function useTapMenu() {
   return {
     root: { open, onOpenChange },
     trigger: {
-      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      onPointerDownCapture: (e: PointerEvent<HTMLButtonElement>) => {
         touch.current = e.pointerType === "touch" || e.pointerType === "pen";
-        if (touch.current) e.preventDefault();
+        if (touch.current) e.stopPropagation();
       },
       onPointerCancel: () => {
         touch.current = false;
@@ -18,7 +18,7 @@ export function useTapMenu() {
       onClick: () => {
         if (touch.current) {
           touch.current = false;
-          onOpenChange(true);
+          onOpenChange((current) => !current);
         }
       },
     },

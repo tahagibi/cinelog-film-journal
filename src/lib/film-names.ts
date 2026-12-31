@@ -1,4 +1,9 @@
-export type FilmNames = { primary: string; secondary: string | null; posterUrl: string | null };
+export type FilmNames = {
+  original?: string;
+  primary: string;
+  secondary: string | null;
+  posterUrl: string | null;
+};
 export function pairTitles(
   english: string,
   turkish: string | undefined,
@@ -14,6 +19,7 @@ export function pairTitles(
       .toLowerCase()
       .replace(/i\u0307/g, "i");
   return {
+    ...(original?.trim() ? { original: original.trim() } : {}),
     primary,
     secondary: second && normalize(second) !== normalize(primary) ? second : null,
     posterUrl,

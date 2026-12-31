@@ -1,3 +1,6 @@
+vi.mock("@/lib/text-posts.functions", () => ({
+  discoverLists: async () => ({ items: [], next: null }),
+}));
 import { TMDB_GENRES } from "@/lib/discovery";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";

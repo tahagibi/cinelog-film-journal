@@ -260,3 +260,13 @@ export const inboxComments = createServerFn({ method: "POST" })
     const { notificationComments } = await import("./text-posts.server");
     return notificationComments(context, data);
   });
+
+export const discoverLists = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z.object({ term: z.string().trim().max(200), offset: z.number().int().nonnegative() }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { publicShelves } = await import("./text-posts.server");
+    return publicShelves(context, data.term, data.offset);
+  });

@@ -1120,3 +1120,42 @@ export async function notificationComments(
   }
   return output;
 }
+
+// Only published shelves of public accounts. Personal collections never leave the owner.
+export async function publicShelves(ctx: Context, term: string, offset: number) {
+  const { closeMatch } = await import("./journal");
+  const size = 8;
+  const { data, error } = await ctx.supabase
+    .from("profiles")
+    .select("user_id,username")
+    .eq("is_private", false)
+    .neq("user_id", ctx.userId)
+    .order("user_id")
+    .range(offset, offset + size);
+  if (error) throw Error("Lists unavailable");
+  const page = (data ?? []).slice(0, size);
+  const visible = await members(
+    ctx,
+    page.map((p) => p.user_id),
+  );
+  const shelves = await Promise.all(
+    page
+      .filter((p) => visible.has(p.user_id))
+      .map(async (p) => {
+        const header = await readShowcaseHeader(ctx, p.user_id);
+        if (!header?.lists.length) return [];
+        const { lists } = await showcaseFilms(ctx.supabase, { favorites: [], lists: header.lists });
+        return lists
+          .filter(
+            (l) =>
+              l.films.length &&
+              (!term ||
+                closeMatch(l.name, term) ||
+                closeMatch("@" + p.username, term) ||
+                l.films.some((f) => closeMatch(f.title, term))),
+          )
+          .map((l) => ({ ...l, username: p.username }));
+      }),
+  );
+  return { items: shelves.flat(), next: data && data.length > size ? offset + size : null };
+}

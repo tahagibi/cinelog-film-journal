@@ -232,3 +232,18 @@ describe("Viewing diary", () => {
     ]);
   });
 });
+it("matches all library aliases outside the first page with active filters", () => {
+  const rows = [
+    ...Array.from({ length: 35 }, (_, i) => entry(String(i), 3)),
+    entry("Inception", 5),
+  ];
+  const names = new Map([["Inception", "Inception Başlangıç"]]);
+  for (const q of ["baslangic", "Başlangıç", "inception"])
+    expect(filterLibrary(rows, q, "Drama", "recent", 4, "2025", names)).toEqual([rows.at(-1)]);
+});
+it("uses watchlist entry times even on the same day", () => {
+  const older = { ...entry("A", 5), addedAt: "2026-12-31T13:00:00Z" };
+  const newer = { ...entry("Z", 2), addedAt: "2026-12-31T15:00:00Z" };
+  expect(filterLibrary([older, newer], "", "", "recent", 0, "")).toEqual([newer, older]);
+  expect(filterLibrary([newer, older], "", "", "old", 0, "")).toEqual([older, newer]);
+});

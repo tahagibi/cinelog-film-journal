@@ -194,6 +194,7 @@ export async function saveUserFilm(
 }
 
 export type VaultEntry = {
+  addedAt?: string;
   film: Film;
   watchedOn: string | null;
   rating: number | null;
@@ -239,11 +240,11 @@ export async function listMyVault(me: string): Promise<VaultEntry[]> {
 export async function listWatchlist(me: string): Promise<Film[]> {
   const { data, error } = await supabase
     .from("user_films")
-    .select("updated_at, film:films!inner(*)")
+    .select("film:films!inner(*)")
     .eq("film.source", "tmdb")
     .eq("user_id", me)
     .eq("on_watchlist", true)
-    .order("updated_at", { ascending: false })
+    .order("watchlist_added_at", { ascending: false })
     .order("film_id")
     .limit(500);
   fail(error, "Could not load your watchlist.");
@@ -302,16 +303,24 @@ export async function communityFeed(limit: number): Promise<ReviewItem[]> {
 }
 
 export async function trendingReviews(limit: number): Promise<ReviewItem[]> {
-  const since = new Date(Date.now() - TRENDING_WINDOW_DAYS * 864e5).toISOString();
-  const { data, error } = await supabase
-    .from("review_feed")
-    .select("*")
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(300);
-  fail(error, "Could not load trending reviews.");
-  return rankTrending((data ?? []).map(toReviewItem), new Date(), limit);
+  const now = new Date();
+  const since = new Date(now.getTime() - TRENDING_WINDOW_DAYS * 864e5).toISOString();
+  let best: ReviewItem[] = [];
+  for (let start = 0; limit > 0; start += 300) {
+    const { data, error } = await supabase
+      .from("review_feed")
+      .select("*")
+      .gte("created_at", since)
+      .lte("created_at", now.toISOString())
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(start, start + 299);
+    fail(error, "Could not load trending reviews.");
+    // A lower-ranked entry within a page cannot outrank the combined top N.
+    best = rankTrending([...best, ...(data ?? []).map(toReviewItem)], now, limit);
+    if (!data || data.length < 300) break;
+  }
+  return best;
 }
 
 export async function reviewsWhere(
@@ -469,7 +478,7 @@ export async function libraryPage(user: string, watchlist: boolean, page: number
     .eq("film.source", "tmdb")
     .eq("user_id", user)
     .eq(watchlist ? "on_watchlist" : "watched", true)
-    .order(watchlist ? "updated_at" : "watched_on", { ascending: false, nullsFirst: false })
+    .order(watchlist ? "watchlist_added_at" : "watched_on", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .order("film_id")
     .range(start, start + 29);
@@ -551,23 +560,28 @@ export async function watchedHistory(id: string, watchlist = false) {
   for (let start = 0; ; start += 500) {
     const { data, error } = await supabase
       .from("user_films")
-      .select("watched_on,created_at,updated_at,rating,film:films!inner(*)")
+      .select("*,film:films!inner(*)")
       .eq("film.source", "tmdb")
       .eq(watchlist ? "on_watchlist" : "watched", true)
       .eq("user_id", id)
       .order("film_id")
       .range(start, start + 499);
     if (error) throw new Error("Could not load these films.");
-    for (const entry of data)
+    for (const entry of data) {
+      const addedAt =
+        (entry as typeof entry & { watchlist_added_at?: string | null }).watchlist_added_at ??
+        entry.created_at;
       if (entry.film)
         records.push({
           film: rowToFilm(entry.film),
           watchedOn: watchlist
-            ? entry.updated_at.slice(0, 10)
+            ? addedAt.slice(0, 10)
             : (entry.watched_on ?? entry.created_at.slice(0, 10)),
           rating: entry.rating,
+          ...(watchlist ? { addedAt } : {}),
           hasNote: false,
         });
+    }
     if (data.length < 500) return records;
   }
 }

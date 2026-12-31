@@ -1,3 +1,4 @@
+import { QuickAdd } from "./picks";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { FilmName } from "@/components/film-name";
 import { ListVisibility } from "./showcase";
@@ -508,7 +509,8 @@ export function Collections() {
                 className="flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-4 pt-1"
               >
                 {l.films.map((f) => (
-                  <li key={f.ref} className="w-24 shrink-0 snap-start sm:w-28">
+                  <li key={f.ref} className="group relative w-24 shrink-0 snap-start sm:w-28">
+                    <QuickAdd film={f} />
                     <Link
                       to="/film/$ref"
                       params={{ ref: f.ref }}
