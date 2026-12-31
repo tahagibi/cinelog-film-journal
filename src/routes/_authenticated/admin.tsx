@@ -196,7 +196,10 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void result.refetch()}
+          onClick={() => {
+            void result.refetch();
+            void cache.invalidateQueries({ queryKey: ["office", id] });
+          }}
           disabled={result.isFetching}
         >
           <RefreshCw className={result.isFetching ? "animate-spin" : ""} />

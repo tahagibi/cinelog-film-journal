@@ -12,7 +12,12 @@ vi.mock("@/lib/community", () => ({ community: rpc }));
 vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ userId: "qa" }) }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
 vi.mock("@/components/app-shell", () => ({
-  Page: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  Page: ({ children, actions }: { children: React.ReactNode; actions?: React.ReactNode }) => (
+    <main>
+      {actions}
+      {children}
+    </main>
+  ),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
@@ -246,4 +251,36 @@ it("navigates to filtered results even for the current summary card", async () =
     });
   }
   expect(scroll).toHaveBeenCalledTimes(5);
+});
+it("refreshes the open content catalog from the dashboard refresh button", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: {}, items: [] },
+  );
+  const fn = vi.mocked(office as (a: { data: { op: string } }) => Promise<unknown>);
+  let gone = false;
+  fn.mockImplementation(async () => ({
+    rows: gone
+      ? []
+      : [
+          {
+            kind: "post",
+            ref: "demo",
+            author: "qa",
+            body: "old reply",
+            created: "2026-12-30T11:00:00Z",
+          },
+        ],
+    next: null,
+  }));
+  open();
+  fireEvent.click(await screen.findByText("Resmî hesap ve içerik yönetimi"));
+  fireEvent.click(screen.getByText("Tüm içerikler"));
+  expect(await screen.findByText("old reply")).toBeVisible();
+  gone = true;
+  fireEvent.click(screen.getByRole("button", { name: "Yenile" }));
+  await waitFor(() => expect(screen.queryByText("old reply")).toBeNull());
 });

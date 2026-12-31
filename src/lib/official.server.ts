@@ -4,6 +4,13 @@ import { OFFICIAL, type CatalogEntry } from "./official";
 import type { OfficeAction } from "./official.functions";
 import { publishOfficial } from "./text-posts.server";
 
+// Objects can disappear between the catalog snapshot and the storage request.
+function missingObject(error: { statusCode?: string | undefined; message: string }) {
+  return (
+    error.statusCode === "NoSuchKey" ||
+    /^(object not found|the resource was not found)\.?$/i.test(error.message)
+  );
+}
 export async function runOffice(
   db: SupabaseClient,
   data: OfficeAction,
@@ -66,7 +73,10 @@ export async function runOffice(
       batch.map(async (row) => {
         if (row.path) {
           const result = await files.download(row.path);
-          if (result.error) throw Error("Storage unavailable");
+          if (result.error) {
+            if (missingObject(result.error)) return null;
+            throw Error("Storage unavailable");
+          }
           const doc = JSON.parse(await result.data.text());
           row.body = doc.body || doc.poll?.join(" · ") || "📷";
         }
@@ -74,11 +84,13 @@ export async function runOffice(
       }),
     );
     return {
-      rows: rows.filter((r) =>
-        [r.body, r.username, r.ref, r.author, r.reply].some((v) =>
-          v?.toLocaleLowerCase("tr-TR").includes(term),
+      rows: rows
+        .filter((r): r is CatalogEntry => r !== null)
+        .filter((r) =>
+          [r.body, r.username, r.ref, r.author, r.reply].some((v) =>
+            v?.toLocaleLowerCase("tr-TR").includes(term),
+          ),
         ),
-      ),
       next: items.length > 20 ? data.offset + 20 : null,
     };
   }
@@ -109,15 +121,17 @@ export async function runOffice(
       if (reply) {
         const folder = "actions/" + t.ref;
         const result = await files.list(folder, { search: reply, limit: 100 });
-        const match = result.data?.find(
+        if (result.error) throw Error("Storage unavailable");
+        const match = result.data.find(
           (v) => /^[a-f0-9-]{36}_[a-f0-9-]{36}$/.test(v.name) && v.name.endsWith("_" + reply),
         );
-        if (!match) throw Error("Missing reply");
+        if (!match) return empty;
         path = folder + "/" + match.name;
       }
       moved = { from: path, to: "bin/" + Date.now() + "/" + path };
     }
     const result = await files.move(moved.from, moved.to);
+    if (result.error && !data.restore && missingObject(result.error)) return empty;
     if (result.error) throw Error("Move failed");
   }
   const { error } = await db.rpc("cl_moderate", {

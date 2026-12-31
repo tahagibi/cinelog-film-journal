@@ -319,13 +319,15 @@ function Catalog({ mode }: { mode: CatalogMode }) {
     queryFn: ({ pageParam }) => office({ data: { op: "list", mode, term, offset: pageParam } }),
     getNextPageParam: (p) => p.next ?? undefined,
     gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     retry: 1,
   });
   useResumePages("office." + mode + "." + term, result);
   const rows = result.data?.pages.flatMap((p) => p.rows) ?? [];
   const { hasNextPage, isFetching, fetchNextPage, isError } = result;
   useEffect(() => {
-    if (term && rows.length === 0 && hasNextPage && !isFetching && !isError) void fetchNextPage();
+    if (rows.length === 0 && hasNextPage && !isFetching && !isError) void fetchNextPage();
   }, [term, rows.length, hasNextPage, isFetching, isError, fetchNextPage]);
   return (
     <div className="space-y-3">

@@ -261,6 +261,8 @@ function useTextWriter(tr: boolean) {
   return useMutation({
     mutationFn: (data: TextAction) => write({ data }),
     onSuccess: (saved, action) => {
+      if (action.action !== "like" && action.action !== "likeReply" && action.action !== "vote")
+        void qc.invalidateQueries({ queryKey: ["office"] });
       if (action.action === "publish" && typeof saved === "object" && saved) {
         const me = saved.author.id;
         type Page = { items: Post[]; next: number | null };
