@@ -1,3 +1,5 @@
+import { afterLogin } from "@/lib/account-path";
+import { useLang } from "@/lib/i18n";
 import { CineLoading } from "@/components/cine-loading";
 import { supabase } from "@/integrations/supabase/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -20,20 +22,25 @@ import { LangProvider } from "@/components/language";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
+  const tr = useLang().lang === "tr";
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">
+          {tr ? "Sayfa bulunamadı" : "Page not found"}
+        </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+          {tr
+            ? "Aradığın sayfa kaldırılmış veya taşınmış olabilir."
+            : "The page you're looking for doesn't exist or has been moved."}
         </p>
         <div className="mt-6">
           <Link
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Go home
+            {tr ? "Ana sayfaya dön" : "Go home"}
           </Link>
         </div>
       </div>
@@ -42,16 +49,26 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
+  return (
+    <LangProvider>
+      <LocalizedError error={error} reset={reset} />
+    </LangProvider>
+  );
+}
+function LocalizedError({ error, reset }: ErrorComponentProps) {
+  const tr = useLang().lang === "tr";
   console.error(error);
   const router = useRouter();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+          {tr ? "Sayfa yüklenemedi" : "This page didn't load"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          {tr
+            ? "Bir sorun oluştu. Tekrar deneyebilir veya ana sayfaya dönebilirsin."
+            : "Something went wrong on our end. You can try refreshing or head back home."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -61,13 +78,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Try again
+            {tr ? "Tekrar dene" : "Try again"}
           </button>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Go home
+            {tr ? "Ana sayfaya dön" : "Go home"}
           </a>
         </div>
       </div>
@@ -83,13 +100,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   headers: () => ({ "Cache-Control": "private, no-store" }),
   ssr: ({ location }) =>
     ["/", "/login", "/register", "/forgot-password"].includes(location.pathname),
-  beforeLoad: async () => {
+  beforeLoad: async ({ location: route }) => {
     const recovery =
       typeof window !== "undefined" &&
       new URLSearchParams(location.hash.slice(1)).get("type") === "recovery";
     const session = await loadSession();
     if (recovery && session && location.pathname !== "/password")
       throw redirect({ to: "/password", replace: true });
+    if (session && ["/login", "/register"].includes(route.pathname))
+      throw redirect({ href: afterLogin(route.searchStr), replace: true });
     return { session };
   },
   head: () => ({
@@ -144,7 +163,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 // The hosted font stylesheet must not block first paint.
 function RootComponent() {
-  const landing = useRouterState({ select: (s) => s.location.pathname === "/" });
+  const landing = useRouterState({
+    select: (s) => ["/", "/login", "/register"].includes(s.location.pathname),
+  });
   // The public HTML cannot know whether the browser has a session.
   const [checking, setChecking] = useState(landing);
   const waiting = checking && landing;
@@ -166,11 +187,13 @@ function RootComponent() {
       if (!alive) return;
       if (
         session &&
-        window.location.pathname === "/" &&
+        ["/", "/login", "/register"].includes(window.location.pathname) &&
         (event === "INITIAL_SESSION" || event === "PASSWORD_RECOVERY" || event === "SIGNED_IN")
       ) {
         window.location.replace(
-          recoveryReturn || event === "PASSWORD_RECOVERY" ? "/password" : "/feed",
+          recoveryReturn || event === "PASSWORD_RECOVERY"
+            ? "/password"
+            : afterLogin(window.location.search),
         );
         return;
       }

@@ -1,4 +1,5 @@
-import { Link, useRouteContext } from "@tanstack/react-router";
+import { afterLogin } from "@/lib/account-path";
+import { Link, useRouterState, useRouteContext } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import "./auth-page.css";
 
 type Mode = "register" | "login" | "forgot-password" | "password" | "account-email";
 export function AuthPage({ mode }: { mode: Mode }) {
+  const next = useRouterState({ select: (s) => afterLogin(s.location.searchStr) });
   const { lang } = useLang();
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -103,16 +105,20 @@ export function AuthPage({ mode }: { mode: Mode }) {
           const { error } = await auth.setSession(await r.json());
           if (error) throw error;
         }
-        return window.location.replace("/feed");
+        return window.location.replace(next);
       }
       if (register) {
         const { data, error } = await auth.signUp({
           email,
           password: pass,
-          options: { data: { username: handle }, emailRedirectTo: home },
+          options: {
+            data: { username: handle },
+            emailRedirectTo:
+              next === "/feed" ? home : new URL("/?next=" + encodeURIComponent(next), home).href,
+          },
         });
         if (error) throw error;
-        if (data.session) return window.location.replace("/feed");
+        if (data.session) return window.location.replace(next);
         return finish(
           t(
             "Kaydı tamamlamak için e-postandaki bağlantıyı aç. Zaten hesabın varsa giriş yap.",
@@ -226,7 +232,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             <div role="status" className="mt-5 grid gap-5">
               <MailCheck className="text-primary" aria-hidden="true" />
               {done}
-              <Link className="underline" to={member ? "/settings" : "/login"}>
+              <Link className="underline" to={member ? "/settings" : "/login"} search={true}>
                 {member ? t("Ayarlara dön", "Back to settings") : t("Giriş yap", "Sign in")}
               </Link>
             </div>
@@ -357,6 +363,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                     : t("Zaten hesabın var mı?", "Already a member?")}{" "}
                   <Link
                     to={login ? "/register" : "/login"}
+                    search={true}
                     className="font-semibold text-foreground hover:underline"
                   >
                     {login ? t("Hesap oluştur", "Create account") : t("Giriş yap", "Sign in")}

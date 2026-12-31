@@ -1,3 +1,4 @@
+import { AccountForm } from "./account-actions";
 import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { displayDate } from "@/lib/display-date";
@@ -22,6 +23,12 @@ export function MemberGate({ children }: { children: React.ReactNode }) {
   if (data && !data.blocked)
     return <BadgeContext.Provider value={badges}>{children}</BadgeContext.Provider>;
   if (!data && !isError) return <CineLoading />;
+  if (data?.blocked && data.frozen)
+    return (
+      <main className="mx-auto max-w-md px-4 pt-20">
+        <AccountForm action="resume" />
+      </main>
+    );
   const lock = data?.blocked ? data.restriction : null;
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-24">

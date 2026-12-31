@@ -1,3 +1,4 @@
+import { AccountActions } from "@/components/account-actions";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ConsoleLink } from "@/components/community-tools";
@@ -113,6 +114,7 @@ function Settings() {
             <SignOutControl>
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
+            <AccountActions />
           </div>
         )}
       </div>

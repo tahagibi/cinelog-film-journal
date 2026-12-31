@@ -86,7 +86,7 @@ export type Notice = {
   dismissed: boolean;
 };
 export type Board =
-  | { blocked: true; restriction: Restriction }
+  | { blocked: true; frozen?: boolean; restriction: Restriction | null }
   | {
       blocked: false;
       notices: Notice[];
