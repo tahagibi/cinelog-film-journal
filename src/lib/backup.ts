@@ -1,6 +1,10 @@
 import { z } from "zod";
 const film = z.object({
   ref: z.string().regex(/^[\w-]+$/),
+  tmdbRef: z
+    .string()
+    .regex(/^tmdb-\d+$/)
+    .optional(),
   title: z.string(),
   year: z.number().nullable(),
   posterUrl: z
@@ -26,5 +30,14 @@ export function restore(input: unknown, userId: string) {
       rewatches: z.record(recordKey, z.array(z.string().regex(/^\d{4}-\d\d-\d\d$/))),
     })
     .parse(input);
-  return { lists, favorites, saved, pins, goals, rewatches };
+  const normalize = ({ tmdbRef, ...item }: z.infer<typeof film>) =>
+    tmdbRef ? { ...item, tmdbRef } : item;
+  return {
+    lists: lists.map((l) => ({ ...l, films: l.films.map(normalize) })),
+    favorites: favorites.map(normalize),
+    saved,
+    pins,
+    goals,
+    rewatches,
+  };
 }

@@ -26,11 +26,11 @@ export function Help() {
         ],
         [
           "Verilerim nerede?",
-          "Profilin ve izleme kayıtların hesabındadır. Site ön plandayken son etkinlik zamanın üye istatistikleri için güncellenir. Yönetici e-posta adresini, kayıt, son giriş ve son etkinlik zamanını görebilir. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Kapak ve arşiv tercihlerini diğer cihazlara taşımak için her cihazda otomatik eşitlemeyi aç. Eşitlenmeyen verileri tarayıcıyı temizlediğinde kaybedebilirsin. Metin taslakları sekme kapanana kadar saklanır.",
+          "Profilin ve izleme kayıtların hesabındadır. Site ön plandayken son etkinlik zamanın üye istatistikleri için güncellenir. Yönetici e-posta adresini, kayıt, son giriş ve son etkinlik zamanını görebilir. Hedef, ek izlemeler, listeler, favoriler, sabitlenenler, kaydedilenler, kapak ve okundu durumu bu tarayıcıdadır. Otomatik eşitleme yeni cihazlarda açık gelir. Daha önce kapalıysa Ayarlar’dan açabilirsin. Eşitlenmeyen verileri tarayıcıyı temizlediğinde kaybedebilirsin. Metin taslakları sekme kapanana kadar saklanır.",
         ],
         [
           "Kim neyi görebilir?",
-          "Ad, kullanıcı adı, profil fotoğrafı ve biyografi üyelere açıktır. Gizli hesapta incelemeleri ve filmleri yalnızca onaylı takipçiler görebilir. Özel notlar hesabına özeldir. Beğeniler sekmesi yalnızca sana gösterilir ancak görünür incelemelerdeki beğeni kayıtlarını başka üyeler okuyabilir.",
+          "Ad, kullanıcı adı, profil fotoğrafı ve biyografi üyelere açıktır. Gizli hesapta incelemeleri ve filmleri yalnızca onaylı takipçiler görebilir. Özel notlar hesabına özeldir. Profilindeki Beğeniler sekmesini kimlerin göreceğini sen seçersin. Gönderiyi görenler beğenini görebilir.",
         ],
         [
           "Topluluk kuralları",
@@ -56,11 +56,11 @@ export function Help() {
         ],
         [
           "Where is my data stored?",
-          "Your profile and primary viewing records belong to your account. We update your last active time while the site is visible. The admin can see your email, registration date, last sign-in and last activity. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Enable automatic sync on each device for your cover and library preferences. Clearing browser data can remove unsynced items. Text drafts last for this tab.",
+          "Your profile and primary viewing records belong to your account. We update your last active time while the site is visible. The admin can see your email, registration date, last sign-in and last activity. Goals, rewatches, lists, favourites, pins, bookmarks, cover and read status stay in this browser. Automatic sync is on by default on new devices. You can enable it in Settings if previously off. Clearing browser data can remove unsynced items. Text drafts last for this tab.",
         ],
         [
           "Who can see my data?",
-          "Members can see your name, handle, avatar and bio. Private profiles limit films and reviews to approved followers. Notes are private. Only you see your Likes tab, but members can read like records on visible reviews.",
+          "Members can see your name, handle, avatar and bio. Private profiles limit films and reviews to approved followers. Notes are private. You choose who sees your Likes tab. Anyone who can see a post can see your like.",
         ],
         [
           "Community guidelines",

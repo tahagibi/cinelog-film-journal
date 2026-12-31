@@ -22,6 +22,7 @@ vi.mock("@/lib/chat.functions", () => ({
 vi.mock("@/lib/text-posts.functions", () => ({ refreshShowcase: publish }));
 vi.mock("@/lib/device.functions", () => ({
   getTopic: async () => null,
+  syncLibrary: async () => null,
   getExclusions: async () => [],
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));

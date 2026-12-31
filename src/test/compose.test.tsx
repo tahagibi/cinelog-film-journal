@@ -238,3 +238,34 @@ it("shows a saved post without waiting for refetch and leaves other profiles alo
   expect(client.getQueryData(other)).toEqual(empty);
   view.unmount();
 });
+it("restores reply restrictions, poll edits and attachments, then clears all on discard", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const key = "cinelog-compose:a:home";
+  sessionStorage.setItem(
+    key,
+    JSON.stringify({ body: "Film?", audience: "closed", poll: ["Alien", "Arrival"] }),
+  );
+  sessionStorage.setItem(key + ":photos", JSON.stringify(["data:image/jpeg;base64,/9j/AA=="]));
+  const first = show();
+  const option = first.container.querySelector<HTMLInputElement>('input[placeholder="Seçenek 2"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(option, "Dune");
+    option.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  first.unmount();
+  const second = show();
+  expect(second.container.textContent).toContain("Yanıtlar kapalı");
+  expect(
+    second.container.querySelector<HTMLInputElement>('input[placeholder="Seçenek 2"]')?.value,
+  ).toBe("Dune");
+  expect(second.container.querySelector("img")?.src).toContain("data:image/jpeg");
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  act(() =>
+    Array.from(second.container.querySelectorAll("button"))
+      .find((b) => b.textContent === "Taslağı sil")!
+      .click(),
+  );
+  expect(sessionStorage.length).toBe(0);
+  expect(second.container.querySelector("img")).toBeNull();
+  second.unmount();
+});

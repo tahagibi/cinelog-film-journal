@@ -337,41 +337,100 @@ function DraftComposer({
   const [processing, setProcessing] = useState(false);
   const busy = processing || sending || writer.isPending;
   const editor = useRef<HTMLTextAreaElement>(null);
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [poll, setPoll] = useState<string[]>([]);
-  const [audience, setAudience] = useState<NonNullable<Post["audience"]>>("everyone");
   const submit = useRef<HTMLButtonElement>(null);
-  const photo = photos[0];
+  const photoKey = draftKey + ":photos";
+  const [photos, setPhotos] = useState<string[]>(() => {
+    try {
+      const values: unknown = draftKey && JSON.parse(sessionStorage.getItem(photoKey) ?? "[]");
+      return Array.isArray(values)
+        ? values
+            .filter((v) => typeof v === "string" && v.startsWith("data:image/jpeg;base64,"))
+            .slice(0, 4)
+        : [];
+    } catch {
+      return [];
+    }
+  });
   const [draft, setDraft] = useState(() => {
     try {
-      const value = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+      const value = draftKey && JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
       if (typeof value?.body === "string")
-        return { body: String(value.body).slice(0, 500), spoiler: value.spoiler === true };
+        return {
+          body: String(value.body).slice(0, 500),
+          spoiler: value.spoiler === true,
+          audience: (value.audience === "following" || value.audience === "closed"
+            ? value.audience
+            : "everyone") as AudienceValue,
+          poll:
+            Array.isArray(value.poll) &&
+            value.poll.length >= 2 &&
+            value.poll.length <= 4 &&
+            value.poll.every((v: unknown) => typeof v === "string" && v.length <= 60)
+              ? (value.poll as string[])
+              : [],
+        };
     } catch {
       /* Storage may be disabled. */
     }
-    return { body: "", spoiler: false };
+    return {
+      body: "",
+      spoiler: false,
+      audience: "everyone" as AudienceValue,
+      poll: [] as string[],
+    };
   });
-  const { body, spoiler } = draft;
-  const [stored, setStored] = useState(!!body);
+  const { body, spoiler, audience, poll } = draft;
+  const photo = photos[0];
+  const hasDraft = !!(body || spoiler || poll.length || audience !== "everyone" || photo);
+  const [stored, setStored] = useState(true);
+  const [imagesStored, setImagesStored] = useState(true);
+  // Keep large images out of the per-keystroke save.
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      if (photos.length) sessionStorage.setItem(photoKey, JSON.stringify(photos));
+      else sessionStorage.removeItem(photoKey);
+      setImagesStored(true);
+    } catch {
+      try {
+        sessionStorage.removeItem(photoKey);
+      } catch {
+        /* blocked storage */
+      }
+      setImagesStored(false);
+    }
+  }, [photos, photoKey, draftKey]);
   function edit(next: typeof draft) {
     setDraft(next);
     if (!draftKey) return;
     try {
-      if (next.body) sessionStorage.setItem(draftKey, JSON.stringify(next));
+      if (next.body || next.spoiler || next.poll.length || next.audience !== "everyone")
+        sessionStorage.setItem(draftKey, JSON.stringify(next));
       else sessionStorage.removeItem(draftKey);
-      setStored(!!next.body);
+      setStored(true);
     } catch {
       setStored(false);
     }
   }
+  function setAudience(value: AudienceValue) {
+    edit({ ...draft, audience: value });
+  }
+  function setPoll(value: string[]) {
+    edit({ ...draft, poll: value });
+  }
+  function discard() {
+    edit({ body: "", spoiler: false, poll: [], audience: "everyone" });
+    try {
+      sessionStorage.removeItem(photoKey);
+    } catch {
+      /* blocked storage */
+    }
+    setPhotos([]);
+  }
   const [film, setFilm] = useState<FilmLite | null>(null);
   const ensure = useServerFn(ensureFilm);
   function reset() {
-    edit({ body: "", spoiler: false });
-    setPhotos([]);
-    setPoll([]);
-    setAudience("everyone");
+    discard();
     done?.();
   }
   return (
@@ -403,23 +462,27 @@ function DraftComposer({
         />
       </div>
       <Mentions body={body} max={500} change={(v) => edit({ ...draft, body: v })} />
-      {body && (
+      {hasDraft && (
         <div className="flex gap-2 items-center justify-between text-xs text-muted-foreground">
           <span role="status">
-            {stored
+            {!imagesStored && photos.length
               ? tr
-                ? "Metin bu sekmede saklandı"
-                : "Text saved in this tab"
-              : tr
-                ? "Taslak kaydedilemedi"
-                : "Draft not saved"}
+                ? "Fotoğraflar saklanamadı. Yenilersen ekler kaybolur."
+                : "Photos could not be saved and will be lost on reload."
+              : stored
+                ? tr
+                  ? "Taslak bu sekmede saklandı"
+                  : "Draft saved in this tab"
+                : tr
+                  ? "Taslak kaydedilemedi"
+                  : "Draft not saved"}
           </span>
           <button
             disabled={busy}
             className="hover:underline"
             onClick={() => {
-              if (confirm(tr ? "Metin taslağı silinsin mi?" : "Discard text draft?"))
-                edit({ body: "", spoiler: false });
+              if (confirm(tr ? "Taslak ve ekleri silinsin mi?" : "Discard draft and attachments?"))
+                discard();
             }}
           >
             {tr ? "Taslağı sil" : "Discard draft"}

@@ -32,8 +32,8 @@ export type Preferences = {
   large: boolean;
   motion: boolean;
 };
-const initial: Preferences = {
-  autoSync: false,
+export const initial: Preferences = {
+  autoSync: true,
   lists: [],
   favorites: [],
   saved: [],
@@ -77,7 +77,7 @@ export function useLibrary() {
     try {
       return cleanLibrary({ ...initial, ...JSON.parse(raw ?? "{}") });
     } catch {
-      return initial;
+      return { ...initial, autoSync: false };
     }
   }, [raw]);
   useEffect(() => {

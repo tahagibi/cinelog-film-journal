@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { clearCopies, getExclusions, getTopic, syncLibrary } from "@/lib/device.functions";
 import { cloudJSON, libraryData, syncPlan, type CloudCopy } from "@/lib/device-sync";
 import { useMe } from "@/hooks/use-me";
-import { useLibrary } from "@/hooks/use-library";
+import { initial, useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { profileChanges, profileFields, publicLists } from "@/lib/showcase";
@@ -147,6 +147,7 @@ function PublishChanges({ me, revision }: { me: string; revision: string }) {
     </Button>
   ) : null;
 }
+const blankLibrary = JSON.stringify(libraryData(initial));
 function AutoSync({ me }: { me: string }) {
   const { prefs, update } = useLibrary(),
     qc = useQueryClient(),
@@ -156,6 +157,7 @@ function AutoSync({ me }: { me: string }) {
   const cloud = useQuery({
     queryKey: ["device-copy", me],
     queryFn: () => sync({ data: undefined }),
+    staleTime: 0,
     refetchInterval: 60000,
     retry: 1,
     gcTime: 0,
@@ -178,7 +180,7 @@ function AutoSync({ me }: { me: string }) {
     };
   }, []);
   const remote = cloud.data;
-  const plan = remote === undefined ? null : syncPlan(local, base, remote);
+  const plan = remote === undefined ? null : syncPlan(local, base, remote, blankLibrary);
   function remember(value: string) {
     localStorage.setItem(key, value);
     setBase(value);
@@ -190,14 +192,18 @@ function AutoSync({ me }: { me: string }) {
       if (action === "upload") {
         const saved = await sync({ data: { version: copy?.version ?? null, payload: local } });
         if (!active.current) return;
+        if (!saved?.data) throw Error();
         remember(local);
         qc.setQueryData(["device-copy", me], saved);
       } else if (action === "download" && copy?.data) {
         if (
-          !update({
-            ...copy.data,
-            cover: copy.data.cover ?? prefs.cover,
-            showcase: copy.data.showcase ?? null,
+          !update((current) => {
+            if (!current.autoSync || JSON.stringify(libraryData(current)) !== local) throw Error();
+            return {
+              ...copy.data,
+              cover: copy.data!.cover ?? current.cover,
+              showcase: copy.data!.showcase ?? null,
+            };
           })
         )
           throw Error();
@@ -219,6 +225,7 @@ function AutoSync({ me }: { me: string }) {
   useEffect(() => {
     if (
       !plan ||
+      plan === "idle" ||
       plan === "conflict" ||
       error ||
       busy ||
@@ -317,8 +324,8 @@ export function SyncSetting() {
         {tr ? "Bu cihazda otomatik eşitle" : "Automatically sync this device"}
         <small className="block text-muted-foreground mt-2">
           {tr
-            ? "Kapak fotoğrafı, liste görünürlüğü, listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Diğer cihazda da aç. Kapatmak bulut kopyasını silmez."
-            : "Sync cover photo, list visibility, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. Enable on each device. Turning it off keeps the cloud copy."}
+            ? "Kapak fotoğrafı, liste görünürlüğü, listeler, favoriler, kayıtlar, sabitler, hedefler, tekrar izlemeler, sessize alma, gizlenenler, görünüm ve bildirim tercihleri hesabınla eşitlenir. Yeni cihazlarda varsayılan olarak açık. Daha önce kapalı olan cihazlarda buradan açabilirsin. Kapatmak bulut kopyasını silmez."
+            : "Sync cover photo, list visibility, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. On by default on new devices. Enable it here on devices where it was off. Turning it off keeps the cloud copy."}
         </small>
       </label>
       <Button

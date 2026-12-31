@@ -644,3 +644,47 @@ it("keeps group pictures admin-controlled and restores joined portraits after re
   const direct = await start(true);
   await expect(mutateChat(ctx(a), { ...update, room: direct })).rejects.toThrow();
 });
+it("bootstraps empty devices without replacing nonempty or deleted libraries", async () => {
+  const { libraryData, cloudJSON } = await import("@/lib/device-sync");
+  const data = libraryData({
+    lists: [],
+    favorites: [],
+    pins: [],
+    saved: [],
+    goals: {},
+    rewatches: {},
+    disabledEvents: [],
+    dismissed: [],
+    hiddenReviews: [],
+    large: false,
+    motion: false,
+    hideWatched: false,
+    muted: [],
+    cover: "",
+    autoSync: true,
+    history: [],
+    requested: {},
+    recent: [],
+    readEvents: [],
+  });
+  const empty = cloudJSON(data);
+  expect(syncPlan(empty, null, null, empty)).toBe("idle");
+  const film = {
+    ref: "catalogue",
+    title: "Dune",
+    year: 2021,
+    posterUrl: null,
+    tmdbRef: "tmdb-438631",
+  };
+  const payload = cloudJSON({
+    ...data,
+    favorites: [film],
+    lists: [{ name: "Sci-fi", films: [film] }],
+  });
+  const saved = await syncDevice(a, { payload, version: null });
+  expect(saved?.data?.favorites[0]?.tmdbRef).toBe(film.tmdbRef);
+  expect(syncPlan(empty, null, saved, empty)).toBe("download");
+  expect(syncPlan(payload, null, saved, empty)).toBe("same");
+  expect(syncPlan("other", null, saved, empty)).toBe("conflict");
+  expect(syncPlan(empty, null, { version: "x", data: null }, empty)).toBe("conflict");
+});
