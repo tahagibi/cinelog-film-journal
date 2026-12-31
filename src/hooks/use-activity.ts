@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getTextActivity, notificationState } from "@/lib/text-posts.functions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useMe } from "./use-me";
+import { useMe, usePendingRequests } from "./use-me";
 import { useLibrary } from "./use-library";
 import { activity } from "@/lib/activity";
 import { archiveFor, emptyArchive, mergeArchive, type Change } from "@/lib/notification-archive";
@@ -11,6 +11,7 @@ import { archiveFor, emptyArchive, mergeArchive, type Change } from "@/lib/notif
 export function useActivity(enabled: boolean, poll = false) {
   const { profile, userId } = useMe();
   const { prefs } = useLibrary();
+  const requests = usePendingRequests();
   const blocked = useExclusions(userId);
   const qc = useQueryClient();
   const sync = useServerFn(notificationState);
@@ -80,12 +81,32 @@ export function useActivity(enabled: boolean, poll = false) {
       );
     }
   }
-  const items = (archive.data?.items ?? []).filter(
-    (n) =>
-      !blocked.includes(n.actor.id) &&
-      !prefs.muted.includes(n.actor.id) &&
-      !prefs.disabledEvents.includes(n.kind),
-  );
+  const pending = requests.data?.map(({ createdAt, profile: p }) => ({
+    id: "request:" + p.user_id + ":" + createdAt,
+    kind: "request" as const,
+    created: createdAt,
+    actor: { id: p.user_id, name: p.display_name, username: p.username, photo: p.avatar_url },
+    review: null,
+    post: null,
+    read: false,
+  }));
+  const stored = archive.data ?? emptyArchive;
+  const items = [
+    ...stored.items.filter((n) => n.kind !== "request" || !pending),
+    ...(pending ?? [])
+      .filter((n) => !stored.removed.includes(n.id))
+      .map((n) => ({
+        ...n,
+        read: stored.items.find((r) => r.id === n.id)?.read ?? prefs.readEvents.includes(n.id),
+      })),
+  ]
+    .sort((a, b) => Date.parse(b.created) - Date.parse(a.created))
+    .filter(
+      (n) =>
+        !blocked.includes(n.actor.id) &&
+        !prefs.muted.includes(n.actor.id) &&
+        !prefs.disabledEvents.includes(n.kind),
+    );
   return {
     items,
     result,

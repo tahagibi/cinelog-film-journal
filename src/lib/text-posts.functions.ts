@@ -236,3 +236,17 @@ export const getShowcaseHeader = createServerFn({ method: "POST" })
     const { readShowcaseHeader } = await import("./text-posts.server");
     return readShowcaseHeader(context, data);
   });
+
+// Read bodies only when a notification page is open. The permanent archive keeps references.
+export const inboxComments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((raw) =>
+    z
+      .array(z.object({ post: id, action: id }))
+      .max(30)
+      .parse(raw),
+  )
+  .handler(async ({ context, data }) => {
+    const { notificationComments } = await import("./text-posts.server");
+    return notificationComments(context, data);
+  });

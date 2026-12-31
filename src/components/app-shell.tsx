@@ -151,6 +151,7 @@ function MemberShell() {
               <Link
                 key={item.to}
                 to={item.to}
+                activeOptions={{ exact: item.to === "/feed", includeSearch: true }}
                 className="flex h-10 items-center justify-between rounded-md border-l-2 border-transparent px-3 text-[15px] text-muted-foreground transition-colors hover:text-foreground"
                 activeProps={{
                   className:
@@ -171,6 +172,10 @@ function MemberShell() {
                 key={x.tab}
                 to="/feed"
                 search={{ tab: x.tab }}
+                activeProps={{
+                  className:
+                    "rounded-md bg-primary/10 font-semibold !text-foreground [&_svg]:text-primary",
+                }}
                 className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
               >
                 <x.icon size={16} />
@@ -245,6 +250,7 @@ function MemberShell() {
             <Link
               key={item.to}
               to={item.to}
+              activeOptions={{ exact: item.to === "/feed", includeSearch: true }}
               className="relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] text-muted-foreground"
               activeProps={{ className: "!text-foreground font-medium [&_svg]:text-primary" }}
             >

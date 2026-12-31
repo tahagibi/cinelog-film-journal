@@ -1042,3 +1042,32 @@ export async function publishOfficial(id: string, body: string, comments: boolea
     audience: comments ? "everyone" : "closed",
   });
 }
+
+export async function notificationComments(
+  ctx: Context,
+  items: { post: string; action: string }[],
+) {
+  const visible = await members(
+    ctx,
+    items.flatMap((r) => [owner(r.post), owner(r.action)]),
+  );
+  const { commentText } = await import("./notification-details");
+  const posts = new Map<string, Promise<Document>>();
+  const output: Record<string, ReturnType<typeof commentText>> = {};
+  for (let offset = 0; offset < items.length; offset += 5) {
+    await Promise.all(
+      items.slice(offset, offset + 5).map(async ({ post, action }) => {
+        if (!visible.has(owner(post)) || !visible.has(owner(action))) return;
+        try {
+          if (!posts.has(post)) posts.set(post, get("posts/" + post));
+          await posts.get(post);
+          const doc = await get("actions/" + post + "/" + action);
+          output[post + "/" + action] = commentText(doc.body, doc.spoiler);
+        } catch {
+          /* A removed post or comment must not be reconstructed from history. */
+        }
+      }),
+    );
+  }
+  return output;
+}

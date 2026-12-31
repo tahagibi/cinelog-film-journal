@@ -145,7 +145,12 @@ export async function pendingRequests(me: string) {
   );
 }
 
-export async function answerRequest(me: string, follower: string, approve: boolean) {
+export async function answerRequest(
+  me: string,
+  follower: string,
+  approve: boolean,
+  created?: string,
+) {
   const q = approve
     ? supabase
         .from("follows")
@@ -153,8 +158,11 @@ export async function answerRequest(me: string, follower: string, approve: boole
         .eq("following_id", me)
         .eq("follower_id", follower)
     : supabase.from("follows").delete().eq("following_id", me).eq("follower_id", follower);
-  const { error } = await q;
+  q.eq("status", "pending");
+  if (created) q.eq("created_at", created);
+  const { error, data } = await q.select("follower_id");
   fail(error, "Could not update that request.");
+  return !!data?.length;
 }
 
 // ---------- vault ----------

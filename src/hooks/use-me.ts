@@ -36,6 +36,8 @@ export function usePendingRequests() {
   return useQuery({
     queryKey: ["requests", userId],
     queryFn: () => pendingRequests(userId!),
+    staleTime: 15000,
+    refetchInterval: 60000,
     enabled: !!userId,
   });
 }

@@ -1,11 +1,12 @@
+import { SlidersHorizontal } from "lucide-react";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { useReadBroadcasts } from "@/hooks/use-read-broadcasts";
 import { BroadcastInbox } from "./broadcasts";
-import { displayDate } from "@/lib/display-date";
+import { ActivityList } from "./activity-list";
 import { DatePicker } from "@/components/date-picker";
-import { OfficialMark } from "./official";
+
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Bulletins, OfficialAlerts, BadgeNotice } from "./bulletins";
 import { useChat } from "@/hooks/use-chat";
@@ -13,7 +14,7 @@ import { Help } from "./help";
 import { useActivity } from "@/hooks/use-activity";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
 import { useMe } from "@/hooks/use-me";
@@ -67,11 +68,15 @@ export function Notifications() {
     result,
   } = useActivity(local && state.isError);
   const [kind, setKind] = useEntryState("inbox.kind", "");
-  const [openPost, setOpenPost] = useEntryState("inbox.openPost", "");
+
   const [date, setDate] = useEntryState("inbox.date", "");
   const [unread, setUnread] = useEntryState("inbox.unread", false);
   const [limit, setLimit] = useEntryState("inbox.limit", 30);
   const items = state.data?.notifications ?? activity;
+  const [filters, setFilters] = useEntryState("inbox.filters", false);
+  const waiting = items.filter((n) => n.kind === "request").length;
+  const chips = tr ? ["Tümü", "İstekler", "Okunmamış"] : ["All", "Requests", "Unread"];
+  const activeChip = date ? -1 : unread ? (kind ? -1 : 2) : kind === "request" ? 1 : kind ? -1 : 0;
   const matches = (posted: string, isUnread: boolean) =>
     (!kind || kind === "cinelog") &&
     (!unread || isUnread) &&
@@ -92,32 +97,67 @@ export function Notifications() {
   if (local && !items.length && (loading || result.isPending)) return <CineLoading inline />;
   return (
     <section className="space-y-3">
-      <Button
-        variant="outline"
-        disabled={readBroadcasts.isPending || (!unreadIds.length && !items.some((n) => !n.read))}
-        onClick={() => {
-          if (unreadIds.length) readBroadcasts.mutate(unreadIds);
-          if (items.some((n) => !n.read)) {
-            if (local) mark();
-            else send("readAll");
-          }
-        }}
-      >
-        {tr ? "Tümünü okundu işaretle" : "Mark all read"}
-      </Button>
-      {local && (
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map((label, i) => (
+            <Button
+              key={label}
+              size="sm"
+              className="rounded-full px-3 text-xs"
+              variant={activeChip === i ? "default" : "outline"}
+              aria-pressed={activeChip === i}
+              onClick={() => {
+                setKind(i === 1 ? "request" : "");
+                setUnread(i === 2);
+                setDate("");
+                setLimit(30);
+                setFilters(false);
+              }}
+            >
+              {label}
+              {i === 1 && waiting > 0 && (
+                <span className="rounded-full bg-foreground/10 px-1.5 tabular-nums">{waiting}</span>
+              )}
+            </Button>
+          ))}
+        </div>
+        <Button
+          variant={filters || activeChip === -1 ? "secondary" : "ghost"}
+          aria-expanded={filters}
+          aria-label={tr ? "Bildirim filtreleri" : "Notification filters"}
+          size="icon"
+          onClick={() => setFilters(!filters)}
+        >
+          <SlidersHorizontal />
+        </Button>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{tr ? "Hareketler" : "Activity"}</span>{" "}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-xs text-muted-foreground"
+          disabled={readBroadcasts.isPending || (!unreadIds.length && !items.some((n) => !n.read))}
+          onClick={() => {
+            if (unreadIds.length) readBroadcasts.mutate(unreadIds);
+            if (items.some((n) => !n.read)) {
+              if (local) mark();
+              else send("readAll");
+            }
+          }}
+        >
+          {tr ? "Tümünü okundu işaretle" : "Mark all read"}
+        </Button>
+      </div>
+      {local && (failed || offline) && (
         <p className="text-xs text-muted-foreground">
           {failed
             ? tr
               ? "Arşiv bu cihazda kaydedilemedi."
               : "Could not save this archive."
-            : offline
-              ? tr
-                ? "Cihazlar arası eşitleme başarısız."
-                : "Device sync failed."
-              : tr
-                ? "Geçmiş bu tarayıcıda saklanır. Okundu ve silindi bilgileri hesabınla eşitlenir."
-                : "History stays in this browser. Read and dismissed states sync to your account."}
+            : tr
+              ? "Cihazlar arası eşitleme başarısız."
+              : "Device sync failed."}
         </p>
       )}
       {local && result.isError && (
@@ -126,51 +166,53 @@ export function Notifications() {
           onRetry={() => void result.refetch()}
         />
       )}
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <ChoiceMenu
-          aria-label={tr ? "Bildirim türü" : "Type"}
+      {(filters || activeChip === -1) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card p-3 text-sm">
+          <ChoiceMenu
+            aria-label={tr ? "Bildirim türü" : "Type"}
 
-          value={kind}
-          onValueChange={(choice) => setKind(choice)}
-        >
-          <option value="">{tr ? "Tüm türler" : "All types"}</option>
-          <option value="cinelog">CineLog</option>
-          {events.map((k, i) => (
-            <option key={k} value={k}>
-              {labels[tr ? "tr" : "en"][i]}
-            </option>
-          ))}
-        </ChoiceMenu>
-        <DatePicker
-          label={tr ? "Tarih seç" : "Select date"}
-          value={date}
-          clearable
-          onChange={setDate}
-        />
-        <button
-          type="button"
-          aria-pressed={unread}
-          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border bg-card px-3 text-sm aria-pressed:border-primary/50 aria-pressed:bg-primary/10"
-          onClick={() => setUnread(!unread)}
-        >
-          <span
-            aria-hidden
-            className={"size-2 rounded-full " + (unread ? "bg-primary" : "bg-muted-foreground")}
-          />
-          {tr ? "Okunmamış" : "Unread"}
-        </button>
-        {(kind || date || unread) && (
-          <button
-            onClick={() => {
-              setDate("");
-              setKind("");
-              setUnread(false);
-            }}
+            value={kind}
+            onValueChange={(choice) => setKind(choice)}
           >
-            {tr ? "Temizle" : "Clear"}
+            <option value="">{tr ? "Tüm türler" : "All types"}</option>
+            <option value="cinelog">CineLog</option>
+            {events.map((k, i) => (
+              <option key={k} value={k}>
+                {labels[tr ? "tr" : "en"][i]}
+              </option>
+            ))}
+          </ChoiceMenu>
+          <DatePicker
+            label={tr ? "Tarih seç" : "Select date"}
+            value={date}
+            clearable
+            onChange={setDate}
+          />
+          <button
+            type="button"
+            aria-pressed={unread}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border bg-card px-3 text-sm aria-pressed:border-primary/50 aria-pressed:bg-primary/10"
+            onClick={() => setUnread(!unread)}
+          >
+            <span
+              aria-hidden
+              className={"size-2 rounded-full " + (unread ? "bg-primary" : "bg-muted-foreground")}
+            />
+            {tr ? "Okunmamış" : "Unread"}
           </button>
-        )}
-      </div>
+          {(kind || date || unread) && (
+            <button
+              onClick={() => {
+                setDate("");
+                setKind("");
+                setUnread(false);
+              }}
+            >
+              {tr ? "Temizle" : "Clear"}
+            </button>
+          )}
+        </div>
+      )}
       {readBroadcasts.isError && (
         <p role="alert">{tr ? "Okundu bilgisi kaydedilemedi." : "Unable to mark as read."}</p>
       )}
@@ -185,63 +227,13 @@ export function Notifications() {
         !(!unread && !date && (!kind || kind === "cinelog") && board?.notices.length) && (
           <EmptyState title={tr ? "Bildirim yok" : "No notifications"} />
         )}
-      {visible.slice(0, limit).map((n) => (
-        <div
-          key={n.id}
-          onClick={() => {
-            if (local && !n.read) mark(n.id);
-          }}
-          className={"rounded-xl border p-4 " + (n.read ? "bg-card" : "bg-primary/10")}
-        >
-          {local && (
-            <button
-              className="float-right ml-3 text-xs underline"
-              onClick={(e) => {
-                e.stopPropagation();
-                void remove(n.id);
-              }}
-            >
-              {tr ? "Sil" : "Delete"}
-            </button>
-          )}
-          {local && !n.read && (
-            <button className="float-right text-xs underline">
-              {tr ? "Okundu işaretle" : "Mark read"}
-            </button>
-          )}
-          <Link className="font-semibold" to="/u/$username" params={{ username: n.actor.username }}>
-            @{n.actor.username} <OfficialMark id={n.actor.id} />
-          </Link>{" "}
-          · {labels[tr ? "tr" : "en"][events.indexOf(n.kind)]}
-          <time className="ml-2 text-xs text-muted-foreground">
-            {displayDate(n.created, tr, "time")}
-          </time>
-          {n.review && (
-            <Link to="/review/$id" params={{ id: n.review }} className="ml-2 underline">
-              {tr ? "İnceleme" : "Review"}
-            </Link>
-          )}
-          {n.kind === "request" && (
-            <Link to="/profile" className="ml-2 underline">
-              {tr ? "İstekler" : "Requests"}
-            </Link>
-          )}
-          {n.post && (
-            <details
-              open={openPost === n.id}
-              onToggle={(e) => {
-                if (e.currentTarget.open) setOpenPost(n.id);
-                else setOpenPost((v) => (v === n.id ? "" : v));
-              }}
-            >
-              <summary className="cursor-pointer text-sm underline">
-                {tr ? "Gönderiyi aç" : "Open post"}
-              </summary>
-              {openPost === n.id && <Posts filter={{ id: n.post, open: "yes" }} />}
-            </details>
-          )}
-        </div>
-      ))}
+      <ActivityList
+        items={visible.slice(0, limit)}
+        local={local}
+        mark={mark}
+        remove={remove}
+        labels={labels[tr ? "tr" : "en"]}
+      />
       {visible.length > limit && (
         <More busy={false} failed={false} load={() => setLimit(limit + 30)} />
       )}
