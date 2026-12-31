@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { changeChat, inboxChat } from "@/lib/chat.functions";
 import { useSocial } from "./use-social";
 
-export function useChat(interval = false) {
+export function useChat(interval = false, inMessages = false) {
   const social = useSocial();
   const { userId, tr } = social;
   const local = social.state.error?.message === "unavailable";
@@ -19,7 +19,9 @@ export function useChat(interval = false) {
     retry: 1,
     staleTime: 5000,
     gcTime: 0,
-    refetchInterval: interval ? 12000 : false,
+    // Broadcast invalidation remains immediate. Poll only as a fallback.
+    refetchInterval: interval ? (inMessages ? 12000 : 60000) : false,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const first = await load({ data: { offset: 0 } });
       let next = first.next;

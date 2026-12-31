@@ -72,3 +72,15 @@ it("keeps the plus action separate", async () => {
   fireEvent.click(screen.getByRole("button", { name: /İzleme listesine/ }));
   await waitFor(() => expect(m.save).toHaveBeenCalledWith("me", "film", { on_watchlist: true }));
 });
+
+it("indexes the shared vault once per snapshot, including TMDB aliases", async () => {
+  const { watchedIndex } = await import("@/lib/watched-index");
+  const rows = [
+    { film: { ref: "catalogue", tmdbRef: "tmdb-12" } },
+  ] as import("@/lib/api").VaultEntry[];
+  const index = watchedIndex(rows);
+  expect(watchedIndex(rows)).toBe(index);
+  expect(index.has("tmdb-12")).toBe(true);
+  expect(index.has("catalogue")).toBe(true);
+  expect(watchedIndex([]).has("catalogue")).toBe(false);
+});

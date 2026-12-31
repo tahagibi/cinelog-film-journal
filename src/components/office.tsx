@@ -9,17 +9,11 @@ import { useState, useEffect } from "react";
 import { useQuery, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Pin, FolderSearch, Trash2, PenLine } from "lucide-react";
-import { useOwner } from "@/hooks/use-owner";
+
 import { useMe } from "@/hooks/use-me";
 import { community, type Member } from "@/lib/community";
 import { office } from "@/lib/official.functions";
-import {
-  OFFICIAL,
-  ManageContext,
-  type ManageTarget,
-  type Target,
-  type CatalogMode,
-} from "@/lib/official";
+import { OFFICIAL, type ManageTarget, type Target, type CatalogMode } from "@/lib/official";
 import { useLang } from "@/lib/i18n";
 import { OfficialMark } from "./official";
 import { AccountControl, Confirm } from "./moderation";
@@ -28,18 +22,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
-export function Management({ children }: { children: React.ReactNode }) {
-  const owner = useOwner();
-  const [selected, select] = useState<ManageTarget | null>(null);
-  const allowed = !!owner.data && !owner.error;
-  return (
-    <ManageContext.Provider value={allowed ? select : null}>
-      {children}
-      {allowed && selected && <Inspect item={selected} close={() => select(null)} />}
-    </ManageContext.Provider>
-  );
-}
-function Inspect({ item, close }: { item: ManageTarget; close: () => void }) {
+export function Inspect({ item, close }: { item: ManageTarget; close: () => void }) {
   const { userId } = useMe(),
     tr = useLang().lang === "tr";
   const account = useQuery({

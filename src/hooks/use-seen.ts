@@ -1,3 +1,4 @@
+import { watchedIndex } from "@/lib/watched-index";
 import { useQuery } from "@tanstack/react-query";
 import { useMe } from "./use-me";
 import { useLibrary } from "./use-library";
@@ -10,7 +11,5 @@ export function useSeen() {
     queryFn: () => watchedHistory(userId!),
     enabled: !!userId && prefs.hideWatched,
   });
-  return new Set(
-    prefs.hideWatched ? history.data?.flatMap((r) => [r.film.ref, r.film.tmdbRef]) : [],
-  );
+  return prefs.hideWatched && history.data ? watchedIndex(history.data) : new Set<string>();
 }

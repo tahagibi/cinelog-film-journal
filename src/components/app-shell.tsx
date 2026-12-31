@@ -1,6 +1,6 @@
 import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
-import { Management } from "./office";
+import { Management } from "./management";
 
 import { MemberGate } from "./bulletins";
 import { ActivityPing } from "./community-tools";
@@ -8,7 +8,7 @@ import { DeviceServices } from "./device";
 import { useChat } from "@/hooks/use-chat";
 import { Brand } from "@/components/brand";
 import { useActivity } from "@/hooks/use-activity";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { MobileActions } from "./mobile-actions";
 import { useSocial } from "@/hooks/use-social";
 import { useLibrary } from "@/hooks/use-library";
@@ -109,7 +109,10 @@ function MemberShell() {
     (announcements?.badgeNotice?.unread ? 1 : 0) +
     (announcements?.official?.filter((n) => n.unread).length ?? 0) +
     (state.data?.notifications ?? activity.items).filter((n) => !n.read).length;
-  const chat = useChat(true);
+  const inMessages = useRouterState({
+    select: ({ location }) => location.pathname === "/feed" && location.search.tab === "messages",
+  });
+  const chat = useChat(true, inMessages);
   const unread = chat.state.data?.rooms.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) ?? 0;
   const extras = [
     {

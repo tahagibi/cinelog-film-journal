@@ -1,3 +1,4 @@
+import { watchedIndex } from "@/lib/watched-index";
 import { Eye, EyeOff, Check, Plus, LoaderCircle } from "lucide-react";
 import { recommendationWhy } from "@/lib/recommend";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
@@ -47,13 +48,10 @@ export function QuickAdd({ film }: { film: FilmLite }) {
     queryKey: ["vault", "history", userId, userId],
     queryFn: () => watchedHistory(userId!),
     enabled: !!userId,
-    select: (rows) =>
-      rows.some(
-        ({ film: f }) =>
-          f.ref === film.ref ||
-          f.tmdbRef === film.ref ||
-          (!!film.tmdbRef && f.tmdbRef === film.tmdbRef),
-      ),
+    select: (rows) => {
+      const index = watchedIndex(rows);
+      return index.has(film.ref) || (!!film.tmdbRef && index.has(film.tmdbRef));
+    },
   });
   const label = tr ? "İzleme listesine ekle" : "Add to watchlist";
   const seenLabel = watched
