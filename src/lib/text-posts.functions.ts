@@ -20,12 +20,22 @@ const input = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("edit"),
+    photos: z
+      .array(z.union([photo, z.number().int().min(0).max(3)]))
+      .max(4)
+      .optional(),
+    poll: z.array(z.string().trim().min(1).max(60)).min(2).max(4).nullable().optional(),
     post: id,
     body: z.string().trim().max(500),
     spoiler: z.boolean(),
     audience: audience.optional(),
   }),
-  z.object({ action: z.literal("vote"), post: id, choice: z.number().int().min(0).max(3) }),
+  z.object({
+    action: z.literal("vote"),
+    options: z.array(z.string().max(60)).max(4).optional(),
+    post: id,
+    choice: z.number().int().min(0).max(3),
+  }),
   z.object({
     action: z.literal("editReply"),
     post: id,

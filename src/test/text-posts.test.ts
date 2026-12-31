@@ -446,3 +446,34 @@ it("releases the cover before any film lookup and enforces profile access", asyn
   expect(spy).not.toHaveBeenCalledWith("follows");
   expect(await readShowcaseHeader(session(reader), author)).toBeNull();
 });
+it("edits photos without replacing retained files and cleans them on delete", async () => {
+  const me = session(author);
+  await write(me, { ...publish, photos: ["first", "second"] });
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  const edit = { action: "edit", body: "", spoiler: false, post, photos: [1, "third"] } as const;
+  const { images } = await import("@/lib/text-posts.server");
+  await expect(write(session(reader, true), { ...edit, photos: [0] })).rejects.toThrow();
+  await write(me, { ...edit, photos: [...edit.photos] });
+  expect(await images(me, post)).toEqual(["second", "third"]);
+  await expect(write(me, { ...edit, photos: [] })).rejects.toThrow();
+  await write(me, { ...edit, body: "ok", photos: [] });
+  expect(await images(me, post)).toEqual([]);
+  await write(me, { action: "delete", post });
+  expect(objects.size).toBe(0);
+});
+it("changes or removes unvoted polls and preserves existing votes", async () => {
+  const me = session(author);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  const edit = { ...publish, action: "edit", post } as const;
+  await write(me, { ...edit, poll: ["A", "B"] });
+  await write(me, { ...edit, poll: null });
+  expect((await read(me, { offset: 0 })).items[0]?.poll).toBeUndefined();
+  await write(me, { ...edit, poll: ["B", "C"] });
+  const vote = { action: "vote", post, choice: 0 } as const;
+  await expect(write(me, { ...vote, options: ["A", "B"] })).rejects.toThrow();
+  await write(me, { ...vote, options: ["B", "C"] });
+  await expect(write(me, { ...edit, poll: null })).rejects.toThrow();
+  await write(me, { ...edit, body: "updated" });
+  expect((await read(me, { offset: 0 })).items[0]?.poll?.counts).toEqual([1, 0]);
+});

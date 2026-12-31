@@ -291,6 +291,11 @@ function useTextWriter(tr: boolean) {
         return;
       }
       return Promise.all([
+        action.action === "edit" &&
+          qc.invalidateQueries({
+            queryKey: ["post-images"],
+            predicate: (q) => q.queryKey[2] === action.post,
+          }),
         qc.invalidateQueries({ queryKey: ["text-posts"] }),
         qc.invalidateQueries({ queryKey: ["reviews", "reposts"] }),
       ]);
@@ -918,7 +923,14 @@ export function PostCard({
                   variant={post.poll!.choice === i ? "default" : "outline"}
                   className="h-auto whitespace-normal justify-between"
                   disabled={embedded || busy || (post.poll!.choice ?? -1) >= 0}
-                  onClick={() => writer.mutate({ action: "vote", post: post.id, choice: i })}
+                  onClick={() =>
+                    writer.mutate({
+                      action: "vote",
+                      post: post.id,
+                      choice: i,
+                      options: post.poll!.options,
+                    })
+                  }
                 >
                   {v}
                   <span>{post.poll!.counts[i]}</span>
@@ -1548,6 +1560,21 @@ function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () =>
     [body, setBody] = useState((row ?? post).body),
     [spoiler, setSpoiler] = useState(!!(row ?? post).spoiler),
     [audience, setAudience] = useState<AudienceValue>(post.audience ?? "everyone");
+  const [photos, setPhotos] = useState<(number | string)[]>(() =>
+    Array.from({ length: post.photoCount ?? 0 }, (_, i) => i),
+  );
+  const [processing, setProcessing] = useState(false);
+  const [poll, setPoll] = useState(post.poll?.options ?? []);
+  const locked = post.poll?.counts.some((n) => n > 0);
+  const options = poll.map((x) => x.trim());
+  const load = useServerFn(loadPostPhotos);
+  const { userId } = useSocial();
+  const images = useQuery({
+    queryKey: ["post-images", userId, post.id],
+    enabled: open && !row && !!post.photoCount,
+    queryFn: () => load({ data: { id: post.id } }),
+    gcTime: 0,
+  });
   function change(v: boolean) {
     if (!v && close) {
       close();
@@ -1574,7 +1601,11 @@ function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () =>
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent aria-describedby={undefined} data-card-control>
+      <DialogContent
+        className="max-h-[88dvh] overflow-y-auto"
+        aria-describedby={undefined}
+        data-card-control
+      >
         <DialogTitle>{tr ? "Düzenle" : "Edit"}</DialogTitle>
         <Textarea
           value={body}
@@ -1582,9 +1613,90 @@ function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () =>
           onChange={(e) => setBody(e.target.value)}
         />
         <SpoilerToggle checked={spoiler} disabled={writer.isPending} onChange={setSpoiler} />
+        {!row && (
+          <fieldset disabled={writer.isPending || processing} className="grid min-w-0 gap-3">
+            <div className="flex items-center gap-2">
+              {photos.map((v, i) => (
+                <button
+                  type="button"
+                  key={i}
+                  className="relative min-w-0"
+                  aria-label={(tr ? "Fotoğrafı kaldır " : "Remove photo ") + (i + 1)}
+                  onClick={() => setPhotos(photos.filter((_, j) => j !== i))}
+                >
+                  <img
+                    className="size-16 rounded-lg object-cover bg-muted"
+                    src={typeof v === "number" ? images.data?.[v] : v}
+                    alt={String(i + 1)}
+                  />
+                  <span className="absolute top-0 right-0 rounded-full bg-background/90 size-5">
+                    ×
+                  </span>
+                </button>
+              ))}
+              {photos.length < 4 && (
+                <Photo
+                  limit={4 - photos.length}
+                  processing={setProcessing}
+                  onChange={(src) => setPhotos((old) => [...old, src].slice(0, 4))}
+                />
+              )}
+            </div>
+            {images.isError && !images.data && (
+              <button type="button" onClick={() => void images.refetch()}>
+                {tr ? "Fotoğrafları tekrar yükle" : "Retry photos"}
+              </button>
+            )}
+            {poll.map((v, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <input
+                  className="flex-1 min-w-0 rounded-xl border bg-background px-3 py-2"
+                  aria-label={(tr ? "Seçenek " : "Option ") + (i + 1)}
+                  placeholder={(tr ? "Seçenek " : "Option ") + (i + 1)}
+                  value={v}
+                  disabled={locked}
+                  maxLength={60}
+                  onChange={(e) => setPoll(poll.map((x, j) => (j === i ? e.target.value : x)))}
+                />
+                {!locked && poll.length > 2 && (
+                  <button
+                    type="button"
+                    aria-label={tr ? "Seçeneği kaldır" : "Remove option"}
+                    onClick={() => setPoll(poll.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+            {locked ? (
+              <small className="text-muted-foreground">
+                {tr
+                  ? "Oy verilmiş anketin seçenekleri korunur."
+                  : "Options are locked after voting starts."}
+              </small>
+            ) : (
+              <div className="flex gap-3 text-sm">
+                <button type="button" onClick={() => setPoll(poll.length ? [] : ["", ""])}>
+                  {poll.length ? (tr ? "Anketi kaldır" : "Remove poll") : tr ? "+ Anket" : "+ Poll"}
+                </button>
+                {!!poll.length && poll.length < 4 && (
+                  <button type="button" onClick={() => setPoll([...poll, ""])}>
+                    {tr ? "+ Seçenek" : "+ Option"}
+                  </button>
+                )}
+              </div>
+            )}
+          </fieldset>
+        )}
         {!row && <Audience tr={tr} value={audience} change={setAudience} />}
         <Button
-          disabled={writer.isPending || (!body.trim() && (!!row || !post.photoCount))}
+          disabled={
+            writer.isPending ||
+            processing ||
+            (!body.trim() && (!!row || !photos.length)) ||
+            (!row && !locked && (options.includes("") || new Set(options).size !== options.length))
+          }
           onClick={() =>
             writer.mutate(
               row
@@ -1595,7 +1707,15 @@ function EditPost({ post, row, close }: { post: Post; row?: Reply; close?: () =>
                     body: body.trim(),
                     spoiler,
                   }
-                : { action: "edit", post: post.id, body: body.trim(), spoiler, audience },
+                : {
+                    action: "edit",
+                    post: post.id,
+                    body: body.trim(),
+                    spoiler,
+                    audience,
+                    photos,
+                    poll: locked ? undefined : options.length ? options : null,
+                  },
               { onSuccess: () => change(false) },
             )
           }

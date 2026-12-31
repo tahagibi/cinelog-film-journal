@@ -188,7 +188,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
   }
   return (
     <div
-      className="absolute right-1 top-1 z-10 flex flex-col gap-1.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+      className="poster-actions absolute right-1 top-1 z-10 flex flex-col gap-1.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 [@media(hover:none)]:opacity-100"
       data-card-control=""
     >
       <button

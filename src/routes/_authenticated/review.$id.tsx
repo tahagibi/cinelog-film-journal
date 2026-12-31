@@ -21,7 +21,15 @@ import { EmptyState, ErrorNote } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useMe } from "@/hooks/use-me";
-import { addComment, deleteComment, getReview, listComments } from "@/lib/api";
+import { Heart, Pencil } from "lucide-react";
+import {
+  editReviewComment,
+  likeReviewComment,
+  addComment,
+  deleteComment,
+  getReview,
+  listComments,
+} from "@/lib/api";
 import { pageHead } from "@/lib/head";
 import { useLang } from "@/lib/i18n";
 import type { ReviewItem } from "@/lib/types";
@@ -120,6 +128,23 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
     onError,
   });
   const valid = !!body.trim() && body.length <= max && (!reply || !!target) && !post.isPending;
+  const [editing, setEditing] = useState<{ id: string; text: string; prefix: string } | null>(null);
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: string }) => editReviewComment(id, body),
+    onSuccess: async () => {
+      await refresh();
+      setEditing(null);
+    },
+    onError: () => toast.error(tr ? "Yorum güncellenemedi" : "Could not update comment"),
+  });
+  const reaction = useMutation({
+    mutationFn: ({ id, liked }: { id: string; liked: boolean }) => likeReviewComment(id, liked),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["comments", id] }),
+    onError: () => {
+      void refresh();
+      toast.error(tr ? "Beğeni kaydedilemedi" : "Could not save like");
+    },
+  });
   const remove = useMutation({ mutationFn: deleteComment, onSuccess: refresh, onError });
   return (
     <>
@@ -351,7 +376,37 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   </Button>
                 )}
               </div>
-              {c.body.startsWith(spoilerLabel) && !open.includes(c.id) ? (
+              {editing?.id === c.id ? (
+                <div className="mt-3 grid gap-2">
+                  <Textarea
+                    autoFocus
+                    aria-label={tr ? "Yorumu düzenle" : "Edit comment"}
+                    value={editing.text}
+                    maxLength={2000 - editing.prefix.length}
+                    onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                    disabled={update.isPending}
+                  />
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={update.isPending}
+                      onClick={() => setEditing(null)}
+                    >
+                      {tr ? "Vazgeç" : "Cancel"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={update.isPending || !editing.text.trim()}
+                      onClick={() =>
+                        update.mutate({ id: c.id, body: editing.prefix + editing.text.trim() })
+                      }
+                    >
+                      {tr ? "Kaydet" : "Save"}
+                    </Button>
+                  </div>
+                </div>
+              ) : c.body.startsWith(spoilerLabel) && !open.includes(c.id) ? (
                 <Button size="sm" variant="outline" onClick={() => setOpen([...open, c.id])}>
                   {tr ? "Spoiler · Göster" : "Spoiler · Reveal"}
                 </Button>
@@ -365,6 +420,42 @@ function Discussion({ review, me }: { review: ReviewItem; me: string }) {
                   className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]"
                 />
               )}
+              <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
+                {c.likes != null && (
+                  <button
+                    type="button"
+                    className="flex min-h-9 items-center gap-1.5 aria-pressed:text-primary hover:text-primary"
+                    aria-pressed={c.liked}
+                    disabled={reaction.isPending}
+                    aria-label={
+                      (c.liked ? (tr ? "Beğeniyi kaldır" : "Unlike") : tr ? "Beğen" : "Like") +
+                      " · " +
+                      c.likes
+                    }
+                    onClick={() => reaction.mutate({ id: c.id, liked: !c.liked })}
+                  >
+                    <Heart size={16} fill={c.liked ? "currentColor" : "none"} />
+                    {c.likes}
+                  </button>
+                )}
+                {c.user_id === me && !editing && (
+                  <button
+                    type="button"
+                    className="flex min-h-9 items-center gap-1.5 hover:text-foreground"
+                    onClick={() => {
+                      const tag = c.body.startsWith(spoilerLabel) ? spoilerLabel : "";
+                      setEditing({
+                        id: c.id,
+                        text: c.body.slice(tag.length),
+                        prefix: (c.parent ? replyLink(c.parent) : "") + tag,
+                      });
+                    }}
+                  >
+                    <Pencil size={14} />
+                    {tr ? "Düzenle" : "Edit"}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
           {comments.hasNextPage && (

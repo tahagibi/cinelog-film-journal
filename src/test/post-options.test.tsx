@@ -24,7 +24,11 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/chat.functions", () => ({ changeChat: vi.fn(), checkShare: vi.fn() }));
-vi.mock("@/lib/text-posts.functions", () => ({ readText: vi.fn(), writeText: vi.fn() }));
+vi.mock("@/lib/text-posts.functions", () => ({
+  readText: vi.fn(),
+  writeText: vi.fn(),
+  loadPostPhotos: vi.fn(),
+}));
 vi.mock("@/components/reposts", () => ({ RepostButton: () => null }));
 vi.mock("@/components/report", () => ({ Report: () => null }));
 vi.mock("@/components/review-composer", () => ({ ReviewComposer: () => null }));
@@ -136,6 +140,20 @@ it("keeps the original below the new post, protects spoilers and limits manageme
     expect(items.map((i) => i.textContent)).toEqual(["Düzenle", "Sil", "Bağlantıyı kopyala"]);
     await act(async () => items[0]!.click());
     expect(document.querySelector("textarea")?.value).toBe(post.body);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('input[accept="image/*"]')).not.toBeNull();
+    await act(async () =>
+      Array.from(dialog.querySelectorAll("button"))
+        .find((b) => b.textContent === "+ Anket")!
+        .click(),
+    );
+    expect(dialog.querySelectorAll('input[aria-label^="Seçenek "]')).toHaveLength(2);
+    await act(async () =>
+      Array.from(dialog.querySelectorAll("button"))
+        .find((b) => b.textContent === "Anketi kaldır")!
+        .click(),
+    );
+    expect(dialog.querySelectorAll('input[aria-label^="Seçenek "]')).toHaveLength(0);
     await render({ ...original, quote: "film" });
     expect(el.textContent).toContain("Arrival");
     const spoiler = el.querySelector('p[aria-hidden="true"]')!;

@@ -392,6 +392,44 @@ export async function setHelpful(me: string, reviewId: string, stars: number | n
   fail(error, "Could not save your rating.");
 }
 
+// Schema extension for ops/review_comment_actions.sql until the next type generation.
+type ReactionSchema = {
+  public: {
+    Tables: {
+      review_comment_likes: {
+        Row: { comment_id: string; user_id: string };
+        Insert: { comment_id: string };
+        Update: never;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      review_comment_counts: {
+        Args: { ids: string[] };
+        Returns: { comment_id: string; total: number; liked: boolean }[];
+      };
+    };
+  };
+};
+const reactions =
+  supabase as unknown as import("@supabase/supabase-js").SupabaseClient<ReactionSchema>;
+export async function editReviewComment(id: string, body: string) {
+  const { error } = await supabase
+    .from("review_comments")
+    .update({ body })
+    .eq("id", id)
+    .select("id")
+    .single();
+  fail(error, "Could not save changes");
+}
+export async function likeReviewComment(id: string, liked: boolean) {
+  const table = reactions.from("review_comment_likes");
+  const { error } = await (liked
+    ? table.insert({ comment_id: id })
+    : table.delete().eq("comment_id", id));
+  fail(error, "Could not save changes");
+}
 export async function listComments(reviewId: string, page = 0) {
   const { data, error } = await supabase
     .from("review_comments")
@@ -401,7 +439,14 @@ export async function listComments(reviewId: string, page = 0) {
     .order("id")
     .range(page * 30, page * 30 + 30);
   fail(error, "Could not load comments.");
-  return data ?? [];
+  if (!data?.length) return [];
+  const counts = await reactions.rpc("review_comment_counts", { ids: data.map((c) => c.id) });
+  const byId = new Map(counts.data?.map((row) => [row.comment_id, row]));
+  return data.map((c) => ({
+    ...c,
+    likes: counts.error ? null : (byId.get(c.id)?.total ?? 0),
+    liked: byId.get(c.id)?.liked ?? false,
+  }));
 }
 
 export async function addComment(me: string, reviewId: string, body: string) {

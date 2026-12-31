@@ -88,6 +88,8 @@ type Document = {
   spoiler: boolean;
   parent: string | null;
   photoCount?: number;
+  photoKeys?: string[];
+  pollKey?: string;
   edited?: boolean;
   quote?: string;
   audience?: Post["audience"];
@@ -111,6 +113,8 @@ async function media(create = false) {
   return storage.from(mediaBucket);
 }
 const paths = (id: string, count: number) => Array.from({ length: count }, (_, i) => id + "/" + i);
+const photoKeys = (id: string, doc: Document) => doc.photoKeys ?? paths(id, doc.photoCount ?? 0);
+const ballot = (doc: Document) => (doc.pollKey ? "vote_" + doc.pollKey + "_" : "ballot_");
 export async function images(ctx: Context, id: string) {
   if (!(await available(false)) || !(await members(ctx, [owner(id)])).has(owner(id)))
     throw Error("Unavailable");
@@ -118,7 +122,7 @@ export async function images(ctx: Context, id: string) {
   if (!doc.photoCount) return [];
   const store = await media();
   return Promise.all(
-    paths(id, doc.photoCount).map(async (key) => {
+    photoKeys(id, doc).map(async (key) => {
       const { data, error } = await store.download(key);
       if (error) throw Error("Photo unavailable");
       return JSON.parse(await data.text()) as string;
@@ -245,24 +249,64 @@ export async function write(ctx: Context, action: TextAction) {
   const doc = await get("posts/" + id);
   const folder = "actions/" + id + "/";
   if (action.action === "edit") {
-    if (!action.body && !doc.photoCount) throw Error("Empty post");
-    await put(
-      "posts/" + id,
-      {
-        ...doc,
-        body: action.body,
-        spoiler: action.spoiler,
-        audience: action.audience ?? doc.audience,
-        edited: true,
-      },
-      true,
-    );
+    const old = photoKeys(id, doc);
+    const photos = action.photos ?? old.map((_, i) => i);
+    if (!action.body && !photos.length) throw Error("Empty post");
+    const poll = action.poll === undefined ? doc.poll : (action.poll ?? undefined);
+    const changed = JSON.stringify(poll) !== JSON.stringify(doc.poll);
+    if (poll && new Set(poll).size !== poll.length) throw Error("Duplicate options");
+    if (changed && doc.poll && (await actions(id)).some((a) => a.name.startsWith(ballot(doc))))
+      throw Error("Poll already has votes");
+    const keys = photos.map((value) => {
+      if (typeof value === "string") return id + "/" + crypto.randomUUID();
+      if (!old[value]) throw Error("Unknown photo");
+      return old[value];
+    });
+    if (new Set(keys).size !== keys.length) throw Error("Duplicate photo");
+    const removed = old.filter((k) => !keys.includes(k));
+    const store = action.photos && (keys.length || old.length) ? await media(true) : null;
+    const uploaded: string[] = [];
+    try {
+      for (const [i, value] of photos.entries()) {
+        if (typeof value !== "string" || !store) continue;
+        const key = keys[i]!;
+        const { error } = await store.upload(key, JSON.stringify(value), {
+          contentType: "application/json",
+          cacheControl: "0",
+        });
+        if (error) throw Error("Upload failed");
+        uploaded.push(key);
+      }
+      await put(
+        "posts/" + id,
+        {
+          ...doc,
+          body: action.body,
+          spoiler: action.spoiler,
+          audience: action.audience ?? doc.audience,
+          edited: true,
+          photoCount: keys.length,
+          photoKeys: keys,
+          poll,
+          pollKey: changed ? crypto.randomUUID() : doc.pollKey,
+        },
+        true,
+      );
+    } catch (error) {
+      if (store && uploaded.length) await store.remove(uploaded);
+      throw error;
+    }
+    if (store && removed.length) await store.remove(removed);
   } else if (action.action === "vote") {
-    if (!doc.poll?.[action.choice]) throw Error("Invalid option");
+    if (
+      !doc.poll?.[action.choice] ||
+      (action.options && JSON.stringify(action.options) !== JSON.stringify(doc.poll))
+    )
+      throw Error("Invalid option");
     const list = await actions(id);
-    const prefix = "ballot_" + me;
+    const prefix = ballot(doc) + me;
     if (list.some((a) => a.name.startsWith(prefix))) throw Error("Already voted");
-    await put(folder + "ballot_" + me, { choice: action.choice });
+    await put(folder + prefix, { choice: action.choice });
   } else if ("comment" in action) {
     const list = await actions(id);
     const target = list.find((a) => valid.test(a.name) && a.name.endsWith("_" + action.comment));
@@ -301,7 +345,7 @@ export async function write(ctx: Context, action: TextAction) {
       const { error } = await files().remove(pathsToDelete.slice(i, i + 500));
       if (error) throw Error("Delete failed");
     }
-    if (doc.photoCount) await (await media()).remove(paths(id, doc.photoCount));
+    if (doc.photoCount) await (await media()).remove(photoKeys(id, doc));
   } else if (action.action === "like") {
     const key = folder + "like_" + me;
     if (action.liked) await put(key, {}, true);
@@ -406,9 +450,9 @@ export async function read(
     const votes = doc.poll
       ? await Promise.all(
           list
-            .filter((a) => a.name.startsWith("ballot_"))
+            .filter((a) => a.name.startsWith(ballot(doc)))
             .map(async (a) => ({
-              mine: a.name === "ballot_" + ctx.userId,
+              mine: a.name === ballot(doc) + ctx.userId,
               choice: (await get("actions/" + r.name + "/" + a.name)).choice,
             })),
         )
@@ -1026,7 +1070,12 @@ export async function removeReportedPost(id: string, author: string, reply?: str
   if (bucketState.error && !/not found/i.test(bucketState.error.message))
     throw Error("Storage unavailable");
   if (bucketState.data?.public === false) {
-    const result = await supabaseAdmin.storage.from(mediaBucket).remove(paths(id, 4));
+    const bucket = supabaseAdmin.storage.from(mediaBucket);
+    const entries = await bucket.list(id);
+    if (entries.error) throw Error("Media unavailable");
+    const result = entries.data.length
+      ? await bucket.remove(entries.data.map((e) => id + "/" + e.name))
+      : { error: null };
     if (result.error) throw Error("Media unavailable");
   }
   if ((await files().remove(["posts/" + id])).error) throw Error("Delete failed");

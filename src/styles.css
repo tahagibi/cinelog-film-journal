@@ -391,3 +391,23 @@
     visibility: visible;
   }
 }
+
+/* Scale with the poster, including narrow desktop sidebars. */
+.group:has(> .poster-actions) {
+  container-type: inline-size;
+}
+@container (max-width: 128px) {
+  .poster-actions {
+    gap: 2px;
+    inset-block-start: 2px;
+    inset-inline-end: 2px;
+  }
+  .poster-actions > button {
+    width: clamp(24px, 24cqi, 28px);
+    height: clamp(24px, 24cqi, 28px);
+  }
+  .poster-actions > button svg {
+    width: 14px;
+    height: 14px;
+  }
+}
