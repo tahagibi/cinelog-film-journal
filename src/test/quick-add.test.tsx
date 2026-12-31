@@ -28,9 +28,10 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 const film = { ref: "tmdb-12", title: "Example", posterUrl: null, year: 2025 };
-function mount() {
+function mount(watched = false) {
   m.ensure.mockResolvedValue({ id: "film" });
   m.history.mockResolvedValue([]);
+  if (watched) m.history.mockResolvedValueOnce([{ film: { ref: "film", tmdbRef: film.ref } }]);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   render(
     <QueryClientProvider client={qc}>
@@ -101,4 +102,56 @@ it("saves an optional half-star rating alongside the watched date", async () => 
       expect.objectContaining({ rating: 0.5, watched: true }),
     ),
   );
+});
+
+it("removes a watched title from the poster without touching watchlist or reviews and allows undo", async () => {
+  m.read
+    .mockResolvedValueOnce({
+      watched: true,
+      watched_on: "2026-04-01",
+      rating: 4.5,
+      on_watchlist: true,
+    })
+    .mockResolvedValueOnce({ watched: false, watched_on: null, rating: null, on_watchlist: true });
+  mount(true);
+  fireEvent.click(await screen.findByRole("button", { name: /İzledim işaretini kaldır/ }));
+  await waitFor(() =>
+    expect(m.save).toHaveBeenCalledWith("me", "film", {
+      watched: false,
+      watched_on: null,
+      rating: null,
+    }),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await screen.findByRole("button", { name: "İzledim · Example", pressed: false });
+  m.success.mock.calls[0]![1].action.onClick();
+  await waitFor(() =>
+    expect(m.save).toHaveBeenLastCalledWith("me", "film", {
+      watched: true,
+      watched_on: "2026-04-01",
+      rating: 4.5,
+    }),
+  );
+});
+it("refreshes an outdated checkmark without adding the film again", async () => {
+  m.read.mockResolvedValueOnce({ watched: false });
+  mount(true);
+  fireEvent.click(await screen.findByRole("button", { pressed: true }));
+  await screen.findByRole("button", { name: "İzledim · Example", pressed: false });
+  expect(m.save).not.toHaveBeenCalled();
+});
+it("toggles off using the same button after rating", async () => {
+  mount();
+  m.history.mockResolvedValueOnce([{ film }]);
+  m.read
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ watched: true, rating: 4, watched_on: "2026-10-01" });
+  fireEvent.click(screen.getByRole("button", { name: "İzledim · Example" }));
+  fireEvent.click(document.querySelector('[data-star="4"]')!);
+  fireEvent.click(screen.getByRole("button", { name: "Puanla ve arşive ekle" }));
+  const checked = await screen.findByRole("button", { pressed: true });
+  await waitFor(() => expect(checked).toBeEnabled());
+  fireEvent.click(checked);
+  await waitFor(() => expect(m.save).toHaveBeenCalledTimes(2));
+  expect(m.save.mock.calls[1]![2]).toEqual({ watched: false, watched_on: null, rating: null });
 });

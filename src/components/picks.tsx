@@ -44,7 +44,8 @@ export function QuickAdd({ film }: { film: FilmLite }) {
     tr = useLang().lang === "tr";
   const [rate, setRate] = useState(false);
   const [stars, setStars] = useState<number | null>(null);
-  const [busy, setBusy] = useState<"list" | "watched" | null>(null);
+  type Action = "list" | "watched" | "unwatch";
+  const [busy, setBusy] = useState<Action | null>(null);
   const ensure = useServerFn(ensureFilm);
   const qc = useQueryClient();
   // All posters share the same history request as the vault and the feed.
@@ -60,15 +61,16 @@ export function QuickAdd({ film }: { film: FilmLite }) {
   const label = tr ? "İzleme listesine ekle" : "Add to watchlist";
   const seenLabel = watched
     ? tr
-      ? "Zaten arşivinde"
-      : "Already in your vault"
+      ? "İzledim işaretini kaldır"
+      : "Mark as unwatched"
     : tr
       ? "İzledim"
       : "Mark as watched";
-  async function add(action: "list" | "watched", rating: number | null = null) {
+  async function updateFilm(action: Action, rating: number | null = null) {
     if (!userId || busy) return;
     setBusy(action);
-    const archive = action === "watched";
+    const archive = action !== "list";
+    const removing = action === "unwatch";
     try {
       const id = (await ensure({ data: { ref: film.ref } })).id;
       const previous = await getUserFilm(userId, id);
@@ -79,7 +81,11 @@ export function QuickAdd({ film }: { film: FilmLite }) {
             : ["watchlist", "user-film"]
           ).map((k) => qc.invalidateQueries({ queryKey: [k] })),
         );
-      if (archive ? previous?.watched : previous?.on_watchlist) {
+      if (removing && !previous?.watched) {
+        await refresh();
+        return;
+      }
+      if (!removing && (archive ? previous?.watched : previous?.on_watchlist)) {
         toast(
           archive
             ? tr
@@ -97,26 +103,30 @@ export function QuickAdd({ film }: { film: FilmLite }) {
       await saveUserFilm(
         userId,
         id,
-        archive
-          ? {
-              watched: true,
-              watched_on: today,
-              on_watchlist: false,
-              ...(rating !== null ? { rating } : {}),
-            }
-          : { on_watchlist: true },
+        removing
+          ? { watched: false, watched_on: null, rating: null }
+          : archive
+            ? {
+                watched: true,
+                watched_on: today,
+                on_watchlist: false,
+                ...(rating !== null ? { rating } : {}),
+              }
+            : { on_watchlist: true },
       );
       setRate(false);
-      void refresh();
+      const refreshing = refresh();
       async function undo() {
         if (!userId) return;
         if (archive) {
           const latest = await getUserFilm(userId, id);
           if (
-            !latest?.watched ||
-            latest.watched_on !== today ||
-            latest.on_watchlist ||
-            (latest.rating ?? null) !== (rating ?? previous?.rating ?? null)
+            removing
+              ? !latest || latest.watched || latest.watched_on != null || latest.rating != null
+              : !latest?.watched ||
+                latest.watched_on !== today ||
+                latest.on_watchlist ||
+                (latest.rating ?? null) !== (rating ?? previous?.rating ?? null)
           ) {
             toast(
               tr
@@ -129,26 +139,38 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         await saveUserFilm(
           userId,
           id,
-          archive
+          removing
             ? {
-                watched: false,
-                ...(rating !== null ? { rating: previous?.rating ?? null } : {}),
+                watched: true,
                 watched_on: previous?.watched_on ?? null,
-                on_watchlist: previous?.on_watchlist ?? false,
+                rating: previous?.rating ?? null,
               }
-            : { on_watchlist: false },
+            : archive
+              ? {
+                  watched: false,
+                  ...(rating !== null ? { rating: previous?.rating ?? null } : {}),
+                  watched_on: previous?.watched_on ?? null,
+                  on_watchlist: previous?.on_watchlist ?? false,
+                }
+              : { on_watchlist: false },
         );
         await refresh();
       }
       toast.success(
-        archive
+        removing
           ? tr
-            ? "Arşivine eklendi"
-            : "Added to your vault"
-          : tr
-            ? "İzleme listene eklendi"
-            : "Added to watchlist",
+            ? "Arşivden kaldırıldı"
+            : "Removed from vault"
+          : archive
+            ? tr
+              ? "Arşivine eklendi"
+              : "Added to your vault"
+            : tr
+              ? "İzleme listene eklendi"
+              : "Added to watchlist",
         {
+          id: `poster-${archive ? "watch" : "list"}-${userId}-${id}`,
+          duration: 8000,
           description: film.title,
           action: {
             label: tr ? "Geri al" : "Undo",
@@ -157,8 +179,9 @@ export function QuickAdd({ film }: { film: FilmLite }) {
           },
         },
       );
+      await refreshing;
     } catch {
-      toast.error(tr ? "Film eklenemedi" : "Could not add film");
+      toast.error(tr ? "Değişiklik kaydedilemedi" : "Could not save changes");
     } finally {
       setBusy(null);
     }
@@ -174,7 +197,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         className={quickStyle}
         aria-label={label + " · " + film.title}
         title={label}
-        onClick={() => void add("list")}
+        onClick={() => void updateFilm("list")}
       >
         {busy === "list" ? <LoaderCircle className="size-4 animate-spin" /> : <Plus size={17} />}
       </button>
@@ -188,13 +211,9 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         }
         aria-label={seenLabel + " · " + film.title}
         title={seenLabel}
-        onClick={() =>
-          watched
-            ? toast(tr ? "Zaten arşivinde" : "Already in your vault")
-            : (setStars(null), setRate(true))
-        }
+        onClick={() => (watched ? void updateFilm("unwatch") : (setStars(null), setRate(true)))}
       >
-        {busy === "watched" ? (
+        {busy === "watched" || busy === "unwatch" ? (
           <LoaderCircle className="size-4 animate-spin" />
         ) : watched ? (
           <Check size={17} />
@@ -237,7 +256,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
                     : "Rating optional"}
               </span>
             </div>
-            <Button disabled={!!busy} onClick={() => void add("watched", stars)}>
+            <Button disabled={!!busy} onClick={() => void updateFilm("watched", stars)}>
               {busy
                 ? tr
                   ? "Kaydediliyor…"
