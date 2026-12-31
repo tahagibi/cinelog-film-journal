@@ -688,3 +688,55 @@ it("bootstraps empty devices without replacing nonempty or deleted libraries", a
   expect(syncPlan("other", null, saved, empty)).toBe("conflict");
   expect(syncPlan(empty, null, { version: "x", data: null }, empty)).toBe("conflict");
 });
+
+it("keeps history pages stable as messages arrive and searches earlier visible entries", async () => {
+  const room = await start(true);
+  await send(a, room, "older title");
+  await send(b, room, "yesterday");
+  await send(a, room, "today");
+  const latest = await thread(ctx(b), room, 1);
+  expect(latest.messages[0]?.body).toBe("today");
+  await send(a, room, "new");
+  const earlier = await thread(ctx(b), room, 2, { before: latest.before });
+  expect(earlier.messages.map((m) => m.body)).toEqual(["older title", "yesterday"]);
+  expect(earlier.before).toBeUndefined();
+  expect((await thread(ctx(b), room, 1, { term: "older" })).messages[0]?.body).toBe("older title");
+  await mutateChat(ctx(b), { room, action: "clearRoom", through: latest.messages[0]!.id });
+  expect((await thread(ctx(b), room, 1, { term: "older" })).messages).toHaveLength(0);
+  expect((await thread(ctx(a), room, 1, { term: "older" })).messages).toHaveLength(1);
+});
+it("keeps the poll tally on owner departure and limits group actions to eligible members", async () => {
+  const room = await mutateChat(ctx(a), {
+    action: "createRoom",
+    group: true,
+    name: "Group",
+    members: [b, c],
+  });
+  await accept(b, room);
+  const transfer = { action: "transferAdmin", room, user: c } as const;
+  await expect(mutateChat(ctx(a), transfer)).rejects.toThrow();
+  const index = (await inbox(ctx(a), 0)).rooms[0]!;
+  expect(index.members.map((m) => m.username)).toContain("moviebuff");
+  expect(index.members.map((m) => m.id)).not.toContain(c);
+  await accept(c, room);
+  await expect(mutateChat(ctx(b), transfer)).rejects.toThrow();
+  await mutateChat(ctx(a), transfer);
+  expect((await thread(ctx(a), room, 30)).admin).toBe(c);
+  await mutateChat(ctx(b), { action: "groupFilm", room, ref: "film" });
+  const remove = { action: "removeGroupFilm", room, ref: "film" } as const;
+  await expect(mutateChat(ctx(a), remove)).rejects.toThrow();
+  await mutateChat(ctx(c), remove);
+  expect((await thread(ctx(b), room, 30)).films).toHaveLength(0);
+  expect(
+    (await thread(ctx(b), room, 30, { term: "Başlangıç", aliases: ["film"] })).messages,
+  ).toHaveLength(1);
+  await mutateChat(ctx(b), { action: "poll", room, mode: "closed" });
+  const poll = (await thread(ctx(b), room, 30)).poll!.id;
+  await mutateChat(ctx(b), { action: "addPollFilms", room, poll, refs: ["one", "two"] });
+  await mutateChat(ctx(b), { action: "startVote", room, poll, duration: 10 });
+  await mutateChat(ctx(a), { action: "vote", room, poll, ref: "two" });
+  await mutateChat(ctx(b), { action: "leave", room });
+  const view = await thread(ctx(a), room, 30);
+  expect(view.poll).toBeNull();
+  expect(view.messages.at(-1)?.pollStart?.films?.map((f) => f.votes)).toEqual([0, 1]);
+});

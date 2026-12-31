@@ -1,5 +1,6 @@
+import { useTitleMatches } from "@/hooks/use-chat-history";
 import { Link } from "@tanstack/react-router";
-import { Check, ListPlus, Undo2, Bookmark, CircleCheck } from "lucide-react";
+import { Check, ListPlus, Undo2, Bookmark, CircleCheck, Trash2 } from "lucide-react";
 import type { GroupFilm, Room, Message } from "@/lib/social";
 import type { FilmLite } from "@/lib/types";
 import { closeMatch } from "@/lib/journal";
@@ -78,17 +79,27 @@ export function SharedWatchlist({
   filter,
   busy,
   toggle,
+  canRemove,
+  remove,
 }: Pick<Room, "films" | "members"> & {
   tr: boolean;
   filter: string;
   busy: boolean;
   toggle: (film: GroupFilm) => void;
+  canRemove?: (film: GroupFilm) => boolean;
+  remove?: (film: GroupFilm) => void;
 }) {
+  const aliases = useTitleMatches(
+    films.map((f) => f.ref),
+    filter,
+  );
   return (
     <>
       {[false, true].map((watched) => {
         const rows = films.filter(
-          (f) => f.watched === watched && (!filter.trim() || closeMatch(f.title, filter)),
+          (f) =>
+            f.watched === watched &&
+            (!filter.trim() || closeMatch(f.title, filter) || aliases.includes(f.ref)),
         );
         const Icon = watched ? CircleCheck : Bookmark;
         return (
@@ -141,6 +152,18 @@ export function SharedWatchlist({
                       </>
                     )}
                   </Button>
+                  {canRemove?.(f) && remove && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive"
+                      disabled={busy}
+                      aria-label={(tr ? "Listeden kaldır · " : "Remove from list · ") + f.title}
+                      onClick={() => remove(f)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

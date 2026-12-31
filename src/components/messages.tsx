@@ -1,5 +1,14 @@
 import { CineLoading } from "@/components/cine-loading";
 import { Textarea } from "./ui/textarea";
+import {
+  useHistoryPages,
+  joinPages,
+  useVisibleReceipt,
+  useTitleMatches,
+  type HistoryKind,
+} from "@/hooks/use-chat-history";
+import { useSearchTerm } from "@/hooks/use-search-term";
+import { useResumePages } from "@/hooks/use-entry-state";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { Countdown, FilmVote, DeletePoll, EditPoll, PollPosters } from "./poll-tools";
 import { useTapMenu } from "@/hooks/use-tap-menu";
@@ -54,7 +63,7 @@ import { closeMatch } from "@/lib/journal";
 import { EmojiPicker } from "./emoji-picker";
 import { useRef, useLayoutEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { readChat, chatPhoto } from "@/lib/chat.functions";
+import { chatPhoto } from "@/lib/chat.functions";
 import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -254,7 +263,8 @@ export function Messages({
       setSelected("");
     }
   }, [state.data, state.isFetching, selected, setSelected]);
-  if (state.isError) return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
+  if (state.isError && !state.data)
+    return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
   if (!state.data) return <CineLoading inline />;
   const rooms = state.data.rooms;
   const visible = rooms.filter(
@@ -265,7 +275,9 @@ export function Messages({
       (!filter.trim() ||
         closeMatch(r.name, filter) ||
         closeMatch(r.preview?.body ?? "", filter) ||
-        r.members.some((m) => closeMatch(m.username, filter))),
+        r.members.some(
+          (m) => closeMatch(m.username, filter.replace(/^@/, "")) || closeMatch(m.name, filter),
+        )),
   );
   const room = rooms.find((r) => r.id === selected);
   return (
@@ -277,6 +289,7 @@ export function Messages({
         }
       >
         <h1 className="font-display text-[28px] font-semibold">{tr ? "Mesajlar" : "Messages"}</h1>
+        {state.isError && <ErrorNote message={reason} onRetry={() => void state.refetch()} />}
         {!room && (
           <div className="flex items-center gap-2">
             <NewChat
@@ -445,7 +458,11 @@ function Invites({ r }: { r: Room }) {
             <button
               key={person.user_id}
               type="button"
-              disabled={busy || r.members.length >= 10}
+              disabled={
+                busy ||
+                r.members.length - (r.invited?.length ?? 0) >= 10 ||
+                (r.invited?.length ?? 0) >= 9
+              }
               onClick={() =>
                 send("invite", { room: r.id, username: person.username }, () => set(""))
               }
@@ -665,34 +682,18 @@ function NewChat({
 }
 
 function LiveRoom({ id, back }: { id: string; back: () => void }) {
-  const { userId, tr, send } = useChat();
-  const load = useServerFn(readChat);
-  const [limit, setLimit] = useEntryState("chat.limit." + id, 30);
-  const q = useQuery({
-    queryKey: ["chat", userId, "room", id, limit],
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === userId && query.queryKey[3] === id ? previous : undefined,
-    queryFn: () => load({ data: { room: id, limit } }),
-    refetchInterval: 5000,
-    refetchIntervalInBackground: false,
-    retry: false,
-    gcTime: 0,
-  });
-  const last = q.data?.messages.at(-1)?.id;
-  const mark = useRef("");
-  useEffect(() => {
-    if (
-      q.data?.state === "active" &&
-      q.data.unread &&
-      last &&
-      mark.current !== last &&
-      document.visibilityState === "visible"
-    ) {
-      mark.current = last;
-      send("readRoom", { room: id, through: last });
-    }
-  }, [q.data, last, id, send]);
-  if (q.isError)
+  const { userId, tr } = useChat();
+  const q = useHistoryPages(id, userId, true);
+  useResumePages("chat.history." + id, q);
+  if (
+    q.isError &&
+    (!q.data ||
+      !(
+        q.error instanceof TypeError ||
+        !navigator.onLine ||
+        /network|failed to fetch|timeout|load failed/i.test(q.error.message)
+      ))
+  )
     return (
       <>
         {" "}
@@ -708,9 +709,15 @@ function LiveRoom({ id, back }: { id: string; back: () => void }) {
     );
   if (!q.data) return <CineLoading inline />;
   return (
-    <Conversation room={q.data} back={back}>
-      {(q.data.total ?? 0) > limit && limit < 10000 && (
-        <Button variant="outline" onClick={() => setLimit(Math.min(10000, limit + 30))}>
+    <Conversation room={joinPages(q.data.pages)} back={back}>
+      {q.isError && (
+        <ErrorNote
+          message={tr ? "Mesajlar güncellenemedi." : "Messages could not be refreshed."}
+          onRetry={() => void q.refetch()}
+        />
+      )}
+      {q.hasNextPage && (
+        <Button variant="outline" disabled={q.isFetching} onClick={() => void q.fetchNextPage()}>
           {tr ? "Önceki mesajlar" : "Older messages"}
         </Button>
       )}
@@ -799,22 +806,42 @@ function Conversation({
   const voting = r.poll && votingOpen(r.poll, Date.now());
 
   const [search, setSearch] = useEntryState("chat.search." + r.id, ""),
-    [kind, setKind] = useEntryState("chat.kind." + r.id, "all"),
+    [kind, setKind] = useEntryState<HistoryKind>("chat.kind." + r.id, "all"),
     [processing, setProcessing] = useState(false);
   const followBottom = useRef(true);
   const [jump, setJump] = useState(false);
-  const visible = r.messages.filter(
-    (m) =>
-      (kind === "all" ||
-        (kind === "media" && (m.photo || m.film)) ||
-        (kind === "films" && m.film) ||
-        (kind === "photos" && m.photo)) &&
-      (!search.trim() ||
-        closeMatch([m.body, m.author.username, m.film?.title].join(" "), search.trim())),
+  const term = useSearchTerm(search);
+  const searching = local && r.state === "active" && (!!search.trim() || kind !== "all");
+  const [refs, setRefs] = useState<string[]>([]);
+  const aliases = useTitleMatches(refs, term);
+  const results = useHistoryPages(
+    r.id,
+    userId,
+    searching && term === search.trim(),
+    term,
+    kind,
+    aliases,
   );
+  const listRefs = results.data?.pages[0]?.filmRefs;
+  useEffect(() => {
+    if (listRefs) setRefs(listRefs);
+  }, [listRefs]);
+  const found =
+    searching && results.data && term === search.trim() ? joinPages(results.data.pages) : null;
+  const visible = searching
+    ? (found?.messages ?? [])
+    : r.messages.filter(
+        (m) =>
+          (kind === "all" ||
+            (kind === "media" && (m.photo || m.film)) ||
+            (kind === "films" && m.film) ||
+            (kind === "photos" && m.photo)) &&
+          (!search.trim() ||
+            closeMatch([m.body, m.author.username, m.film?.title].join(" "), search.trim())),
+      );
 
   function summary(id: string) {
-    const entry = r.messages.find((m) => m.id === id);
+    const entry = r.messages.find((m) => m.id === id) ?? found?.messages.find((m) => m.id === id);
     return (
       entry?.body ||
       (entry?.shared ? (tr ? "Paylaşılan gönderi" : "Shared post") : null) ||
@@ -850,6 +877,12 @@ function Conversation({
   const [panel, setPanel] = useEntryState<"members" | "watchlist" | "poll" | null>(
     "chat.panel." + r.id,
     null,
+  );
+  useVisibleReceipt(
+    log,
+    r,
+    !local || finding || searching || !!panel || !!confirming || report,
+    userId,
   );
   const option = (key: "hideSeen" | "pinned" | "restricted") =>
     send("roomOption", { room, key, enabled: !r[key] });
@@ -1209,7 +1242,10 @@ function Conversation({
             >
               <DialogTitle className="pr-6 font-display text-xl">
                 {panel === "members"
-                  ? (tr ? "Grup üyeleri" : "Group members") + " · " + r.members.length
+                  ? (tr ? "Grup üyeleri" : "Group members") +
+                    " · " +
+                    (r.members.length - (r.invited?.length ?? 0)) +
+                    "/10"
                   : panel === "watchlist"
                     ? tr
                       ? "Ortak izleme listesi"
@@ -1244,8 +1280,40 @@ function Conversation({
                   </div>
                   {r.admin === userId && <Invites r={r} />}
                   {r.members.map((m) => (
-                    <div key={m.id} className="flex justify-between py-1">
-                      @{m.username} <OfficialMark id={m.id} />
+                    <div key={m.id} className="flex flex-wrap items-center gap-2 py-1">
+                      <span className="mr-auto break-all">
+                        @{m.username} <OfficialMark id={m.id} />
+                      </span>
+                      {r.invited?.includes(m.id) && (
+                        <small>{tr ? "Davet bekliyor" : "Invited"}</small>
+                      )}
+                      {m.id === r.admin && <small>{tr ? "Yönetici" : "Admin"}</small>}
+                      {local &&
+                        r.admin === userId &&
+                        m.id !== userId &&
+                        !r.invited?.includes(m.id) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  tr
+                                    ? "Yönetimi @" +
+                                        m.username +
+                                        " adlı üyeye devretmek istiyor musun? Yönetici yetkilerin sona erecek."
+                                    : "Transfer ownership to @" +
+                                        m.username +
+                                        "? You will lose admin rights.",
+                                )
+                              )
+                                send("transferAdmin", { room, user: m.id });
+                            }}
+                          >
+                            {tr ? "Yönetimi devret" : "Transfer ownership"}
+                          </Button>
+                        )}
                       {r.admin === userId && m.id !== userId && (
                         <Button
                           variant="ghost"
@@ -1286,7 +1354,8 @@ function Conversation({
           <Input
             type="search"
             className="min-w-0"
-            placeholder={tr ? "Yüklenen mesajlarda ara" : "Find loaded messages"}
+            maxLength={160}
+            placeholder={tr ? "Tüm mesajlarda ara" : "Search all messages"}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -1294,7 +1363,7 @@ function Conversation({
             aria-label={tr ? "İçerik türü" : "Type"}
 
             value={kind}
-            onValueChange={(choice) => setKind(choice)}
+            onValueChange={(choice) => setKind(choice as HistoryKind)}
           >
             <option value="all">{tr ? "Tümü" : "All"}</option>
             <option value="media">{tr ? "Medya" : "Media"}</option>
@@ -1303,7 +1372,14 @@ function Conversation({
           </ChoiceMenu>
         </div>
       )}
-      {!visible.length && !!r.messages.length && (
+      {searching && results.isError && (
+        <ErrorNote
+          message={tr ? "Arama tamamlanamadı." : "Search failed."}
+          onRetry={() => void results.refetch()}
+        />
+      )}
+      {searching && !found && !results.isError && <CineLoading compact />}
+      {(!searching || found) && !visible.length && !!r.messages.length && (
         <p className="text-xs text-muted-foreground">
           {tr ? "Eşleşen mesaj yok." : "No matching messages."}
         </p>
@@ -1321,7 +1397,17 @@ function Conversation({
         }}
         className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-1 py-3 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent]"
       >
-        {children}
+        {searching
+          ? results.hasNextPage && (
+              <Button
+                variant="outline"
+                disabled={results.isFetching}
+                onClick={() => void results.fetchNextPage()}
+              >
+                {tr ? "Önceki sonuçlar" : "Earlier results"}
+              </Button>
+            )
+          : children}
         {visible.map((m) =>
           m.watchlistAdded && m.film ? (
             <WatchlistCard
@@ -1341,7 +1427,13 @@ function Conversation({
                 <Vote className="size-5 shrink-0 text-destructive" />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">
-                    {tr ? "Film oylaması başladı" : "Film poll started"}
+                    {voting && r.poll?.id === m.pollStart.id
+                      ? tr
+                        ? "Film oylaması başladı"
+                        : "Film poll started"
+                      : tr
+                        ? "Film oylaması sona erdi"
+                        : "Film poll ended"}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
                     @{m.author.username} · {m.pollStart.count} {tr ? "film" : "films"} ·{" "}
@@ -1385,7 +1477,12 @@ function Conversation({
             >
               <MemberAvatar
                 name={m.author.name || m.author.username}
-                src={r.portraits?.[m.author.id] ?? m.author.photo ?? null}
+                src={
+                  found?.portraits?.[m.author.id] ??
+                  r.portraits?.[m.author.id] ??
+                  m.author.photo ??
+                  null
+                }
                 className="size-7 text-xs ring-1 ring-border"
               />
               <div
@@ -1647,7 +1744,7 @@ function Group({
       {panel === "watchlist" ? (
         <div className="space-y-3">
           <FilmPicker pick={(f) => send("groupFilm", { room, ref: f.ref })} />
-          {r.films.length > 3 && (
+          {(r.films.length > 0 || filter) && (
             <Input
               type="search"
               value={filter}
@@ -1661,6 +1758,17 @@ function Group({
             tr={tr}
             filter={filter}
             busy={busy}
+            canRemove={(f) => userId === r.admin || f.by === userId}
+            remove={(f) => {
+              if (
+                confirm(
+                  tr
+                    ? f.title + " ortak listeden kaldırılsın mı?"
+                    : "Remove " + f.title + " from the shared list?",
+                )
+              )
+                send("removeGroupFilm", { room, ref: f.ref });
+            }}
             toggle={(f) => send("watched", { room, ref: f.ref, watched: !f.watched })}
           />
         </div>

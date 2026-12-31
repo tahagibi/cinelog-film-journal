@@ -36,7 +36,7 @@ it("votes for the visible slide, updates its share and withdraws only the select
   );
   const view = render(card());
   expect(screen.getByText("%67")).toBeVisible();
-  const track = screen.getByText("B").parentElement!.parentElement!;
+  const track = screen.getByText("B").closest(".snap-x")!;
   Object.defineProperty(track, "clientWidth", { value: 140 });
   fireEvent.scroll(track, { target: { scrollLeft: 140 } });
   expect(screen.getByText("1 oy")).toBeVisible();

@@ -10,7 +10,7 @@ import { useChat } from "@/hooks/use-chat";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useLang } from "@/lib/i18n";
 import { useSearchTerm } from "@/hooks/use-search-term";
-import { connections } from "@/lib/api";
+import { connections, followingRecipients } from "@/lib/api";
 import { changeChat, checkShare } from "@/lib/chat.functions";
 import { closeMatch } from "@/lib/journal";
 import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "./ui/dialog";
@@ -55,6 +55,7 @@ export function SendPost({ target }: { target: string }) {
 }
 
 type Recipient = {
+  needsChat?: boolean;
   accountId?: string | undefined;
   id: string;
   room: boolean;
@@ -94,6 +95,21 @@ function Recipients({
     gcTime: 0,
     retry: 1,
   });
+  const following = useInfiniteQuery({
+    queryKey: ["follows", "send-following", userId, term],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => followingRecipients(userId!, pageParam, term),
+    getNextPageParam: (page, pages) => (page.length > 30 ? pages.length : undefined),
+    enabled: !!userId && local,
+    gcTime: 0,
+    retry: 1,
+  });
+  const incoming = followers.data?.pages.flatMap((page) => page.slice(0, 30)) ?? [];
+  const outgoing = following.data?.pages.flatMap((page) => page.slice(0, 30)) ?? [];
+  const allowed = new Set([...incoming, ...outgoing.filter((p) => p.mutual)].map((p) => p.user_id));
+  const people = Array.from(
+    new Map([...outgoing, ...incoming].map((p) => [p.user_id, p])).values(),
+  );
   const rooms = state.data?.rooms ?? [];
   const peers = new Set(rooms.flatMap((r) => (r.peer ? [r.peer.id] : [])));
   const choices: Recipient[] = [
@@ -112,9 +128,10 @@ function Recipients({
         groupFaces: r.groupFaces,
         groupPhoto: r.groupPhoto,
       })),
-    ...(followers.data?.pages.flatMap((page) => page.slice(0, 30)) ?? [])
+    ...people
       .filter((p) => !blocked.includes(p.user_id) && !peers.has(p.user_id))
       .map((p) => ({
+        needsChat: !allowed.has(p.user_id),
         id: p.user_id,
         accountId: p.user_id,
         room: false,
@@ -196,7 +213,7 @@ function Recipients({
               <button
                 key={r.id}
                 type="button"
-                disabled={busy || !local || (!active && selected.length >= 20)}
+                disabled={r.needsChat || busy || !local || (!active && selected.length >= 20)}
                 aria-pressed={active}
                 title={r.name}
                 onClick={() =>
@@ -228,10 +245,18 @@ function Recipients({
                 <span className="max-w-full truncate font-medium">
                   {r.username} <OfficialMark id={r.accountId} />
                 </span>
+                {r.needsChat && <small>{tr ? "Önce sohbet başlat" : "Start a chat first"}</small>}
               </button>
             );
           })}
         </div>
+        {following.hasNextPage && (
+          <More
+            load={() => void following.fetchNextPage()}
+            busy={following.isFetching}
+            failed={following.isFetchNextPageError}
+          />
+        )}
         {followers.hasNextPage && (
           <More
             load={() => void followers.fetchNextPage()}
@@ -241,7 +266,7 @@ function Recipients({
         )}
         {!choices.length && (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-            {state.isPending || followers.isFetching
+            {state.isPending || followers.isFetching || following.isFetching
               ? tr
                 ? "Yükleniyor…"
                 : "Loading…"
@@ -254,12 +279,13 @@ function Recipients({
                   : "Send posts to active chats and followers."}
           </p>
         )}
-        {(state.isError || followers.isError) && (
+        {(state.isError || followers.isError || following.isError) && (
           <Button
             variant="ghost"
             onClick={() => {
               void state.refetch();
               void followers.refetch();
+              void following.refetch();
             }}
           >
             {tr ? "Alıcıları tekrar yükle" : "Retry recipients"}

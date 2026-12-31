@@ -288,3 +288,58 @@ it("enlarges a photo in a closable viewer and supports zooming", async () => {
     cleanup();
   }
 });
+
+it("only marks visible messages and retries a failed receipt", async () => {
+  const { useVisibleReceipt } = await import("@/hooks/use-chat-history");
+  const { useRef } = await import("react");
+  const { render, act: step } = await import("@testing-library/react/pure");
+  const qc = new QueryClient();
+  const receipt = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue("chat");
+  chat.write.mockImplementation(receipt);
+  const room = {
+    ...chat.room,
+    state: "active",
+    unread: 1,
+    messages: [{ id: "seen" }],
+  } as unknown as import("@/lib/social").Room;
+  function View() {
+    const log = useRef<HTMLDivElement>(null);
+    useVisibleReceipt(log, room, false, "me");
+    return (
+      <div ref={log}>
+        <div id="message-seen" />
+      </div>
+    );
+  }
+  vi.useFakeTimers();
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <View />
+    </QueryClientProvider>,
+  );
+  try {
+    const log = view.container.firstElementChild!;
+    const node = log.firstElementChild!;
+    let y = 600;
+    log.getBoundingClientRect = () => new DOMRect(0, 0, 320, 400);
+    node.getBoundingClientRect = () => new DOMRect(0, y, 140, 50);
+    log.dispatchEvent(new Event("scroll"));
+    await step(async () => {
+      await vi.advanceTimersByTimeAsync(900);
+    });
+    expect(receipt).not.toHaveBeenCalled();
+    y = 200;
+    log.dispatchEvent(new Event("scroll"));
+    await step(async () => {
+      await vi.advanceTimersByTimeAsync(2300);
+    });
+    expect(receipt).toHaveBeenCalledTimes(2);
+    expect(receipt).toHaveBeenCalledWith({
+      data: { room: "chat", action: "readRoom", through: "seen" },
+    });
+  } finally {
+    view.unmount();
+    qc.clear();
+    vi.useRealTimers();
+  }
+});

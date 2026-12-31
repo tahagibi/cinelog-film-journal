@@ -597,3 +597,21 @@ export async function mutedNames(ids: string[]) {
   if (error) throw new Error("Could not load profiles.");
   return Object.fromEntries(data.map((p) => [p.user_id, p.username]));
 }
+
+// A followed account may receive a post directly only if it follows the sender back.
+export async function followingRecipients(me: string, page: number, term: string) {
+  const users = await connections(me, "following", page, term);
+  if (!users.length) return [];
+  const { data, error } = await supabase
+    .from("follows")
+    .select("follower_id")
+    .eq("following_id", me)
+    .eq("status", "accepted")
+    .in(
+      "follower_id",
+      users.map((p) => p.user_id),
+    );
+  fail(error, "Could not check recipients.");
+  const mutual = new Set(data?.map((p) => p.follower_id));
+  return users.map((p) => ({ ...p, mutual: mutual.has(p.user_id) }));
+}

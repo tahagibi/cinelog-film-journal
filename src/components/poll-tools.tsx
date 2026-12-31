@@ -1,3 +1,4 @@
+import { FilmName } from "./film-name";
 import { useState, useRef, useEffect } from "react";
 import { Timer, ChevronLeft, ChevronRight, Trash2, Pencil, X } from "lucide-react";
 import { Button } from "./ui/button";
@@ -133,7 +134,7 @@ export function PollPosters({
                   glow={false}
                 />
                 <p className="mt-2 truncate font-medium" title={f.title}>
-                  {f.title}
+                  <FilmName filmRef={f.ref} title={f.title} />
                 </p>
               </div>
             ))}
@@ -281,7 +282,9 @@ export function EditPoll({ room, p }: { room: string; p: Poll }) {
                     filmRef={f.ref}
                     className="w-8 shrink-0"
                   />
-                  <span className="flex-1 truncate text-sm">{f.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    <FilmName filmRef={f.ref} title={f.title} />
+                  </span>
                   <Button
                     size="icon"
                     variant="ghost"

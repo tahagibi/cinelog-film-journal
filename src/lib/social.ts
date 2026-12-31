@@ -100,6 +100,9 @@ export type Room = {
     created: string;
   };
   total?: number;
+  before?: number;
+  filmRefs?: string[];
+  invited?: string[];
   changed?: string;
   id: string;
   name: string;

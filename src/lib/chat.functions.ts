@@ -48,6 +48,8 @@ const operation = z.discriminatedUnion("action", [
       .toLowerCase()
       .regex(/^[a-z0-9_]{3,24}$/),
   }),
+  z.object({ action: z.literal("transferAdmin"), room, user: uuid }),
+  z.object({ action: z.literal("removeGroupFilm"), room, ref }),
   z.object({ action: z.literal("removeMember"), room, user: uuid }),
   z.object({ action: z.literal("leave"), room }),
   z.object({
@@ -117,10 +119,21 @@ export const inboxChat = createServerFn({ method: "POST" })
   });
 export const readChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d) => z.object({ room, limit: z.number().int().min(1).max(10000) }).parse(d))
+  .validator((d) =>
+    z
+      .object({
+        room,
+        limit: z.number().int().min(1).max(10000),
+        before: z.number().int().positive().optional(),
+        term: z.string().max(160).optional(),
+        kind: z.enum(["all", "media", "films", "photos"]).optional(),
+        aliases: z.array(ref).max(5000).optional(),
+      })
+      .parse(d),
+  )
   .handler(async ({ context, data }) => {
     const { thread } = await import("./chat.server");
-    return thread(context, data.room, data.limit);
+    return thread(context, data.room, data.limit, data);
   });
 export const chatPhoto = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

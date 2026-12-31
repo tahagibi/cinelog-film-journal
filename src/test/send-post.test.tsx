@@ -8,7 +8,13 @@ const { write, check } = vi.hoisted(() => ({
   check: vi.fn(async () => true),
 }));
 vi.mock("@/lib/chat.functions", () => ({ changeChat: write, checkShare: check }));
-vi.mock("@/lib/api", () => ({ connections: async () => [] }));
+vi.mock("@/lib/api", () => ({
+  connections: async () => [],
+  followingRecipients: async () => [
+    { user_id: "two", username: "friend", display_name: "Friend", mutual: false },
+    { user_id: "three", username: "mutual", display_name: "Mutual", mutual: true },
+  ],
+}));
 vi.mock("@/components/journal", () => ({ More: () => null }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/hooks/use-exclusions", () => ({ useExclusions: () => [] }));
@@ -64,6 +70,9 @@ it("opens a three-column picker, checks access and sends a note with just the or
     expect(dialog.querySelector("img")?.src).toContain("/one.jpg");
     expect(dialog.textContent).toContain("noor");
     expect(dialog.textContent).not.toContain("Denied");
+    await wait();
+    expect(dialog.querySelector<HTMLButtonElement>('[title="Friend"]')?.disabled).toBe(true);
+    expect(dialog.querySelector<HTMLButtonElement>('[title="Mutual"]')?.disabled).toBe(false);
     expect(dialog.querySelector('[aria-label="Mesaj yaz"]')).toBeNull();
     act(() => dialog.querySelector<HTMLButtonElement>('[title="Noor"]')!.click());
     await wait();
