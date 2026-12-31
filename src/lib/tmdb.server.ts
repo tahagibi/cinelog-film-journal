@@ -30,10 +30,55 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
     console.error(`TMDB request failed [${res.status}] ${path}: ${await res.text()}`);
     throw new Error(`TMDB request failed (${res.status})`);
   }
-  return (await res.json()) as T;
+  const data = await res.json();
+  if (path.includes("/tv/") || path.endsWith("/tv")) {
+    if (path.endsWith("/videos")) return data as T;
+    if (Array.isArray(data.results)) data.results = data.results.map(normalizeSeries);
+    else if (path.startsWith("/tv/") && !path.endsWith("/videos"))
+      return normalizeSeries(data) as T;
+  }
+  return data as T;
 }
 
+// Keep TV identifiers separate from movies throughout the shared catalogue.
+const tvGenres: Record<number, number[]> = {
+  10759: [28, 12],
+  10765: [878, 14],
+  10768: [10752],
+  10762: [10751],
+};
+function normalizeSeries(item: {
+  name?: string;
+  original_name?: string;
+  first_air_date?: string;
+  episode_run_time?: number[];
+  genre_ids?: number[];
+  created_by?: Person[];
+  genres?: { id: number; name: string }[];
+}) {
+  return {
+    ...item,
+    series: true,
+    title: item.name,
+    original_title: item.original_name,
+    release_date: item.first_air_date,
+    runtime: item.episode_run_time?.[0] ?? null,
+    genre_ids: item.genre_ids?.flatMap((id) => tvGenres[id] ?? [id]),
+    genres: item.genres?.flatMap(
+      (g) => tvGenres[g.id]?.map((id) => ({ id, name: TMDB_GENRES[id]! })) ?? [g],
+    ),
+  };
+}
+function mediaKey(raw: number | string) {
+  const tv = String(raw).startsWith("tv-"),
+    id = Number(tv ? String(raw).slice(3) : raw);
+  if (!Number.isSafeInteger(id) || id < 1) throw Error("Invalid catalogue key");
+  return { tv, id, base: (tv ? "/tv/" : "/movie/") + id };
+}
 type TmdbListItem = {
+  series?: boolean;
+  number_of_seasons?: number;
+  number_of_episodes?: number;
   popularity?: number;
   vote_average?: number;
   vote_count?: number;
@@ -56,7 +101,7 @@ function listItemToFilm(m: TmdbListItem): TmdbCandidate {
   return {
     tmdbId: m.id,
     id: null,
-    ref: `tmdb-${m.id}`,
+    ref: `tmdb-${m.series ? "tv-" : ""}${m.id}`,
     title: m.title,
     year: yearOf(m.release_date),
     posterUrl: poster(m.poster_path),
@@ -81,6 +126,7 @@ export async function searchMovies(
   page: number,
   language = "en-US",
   genre = "",
+  series = false,
 ) {
   const params: Record<string, string> = { page: String(page), language };
   const genreId = genre ? genreIdByName(genre) : null;
@@ -99,6 +145,15 @@ export async function searchMovies(
     params["sort_by"] = category === "Top rated" ? "vote_average.desc" : "popularity.desc";
     if (category === "Top rated") params["vote_count.gte"] = "200";
   } else if (category === "Now playing" || category === "Coming soon") params["region"] = "TR";
+  if (series) {
+    path = path.replace("/movie", "/tv");
+    if (genreId && params["with_genres"]) {
+      const mapped = Object.entries(tvGenres)
+        .filter(([, ids]) => ids.includes(genreId))
+        .map(([key]) => key);
+      if (mapped.length) params["with_genres"] = mapped.join("|");
+    }
+  }
   const data = await tmdb<TmdbList>(path, params);
   const results = data.results
     .filter((m) => !m.adult && (!genreId || m.genre_ids?.includes(genreId)))
@@ -132,6 +187,8 @@ export async function discoverMovies(params: Record<string, string>): Promise<Tm
 }
 
 type TmdbDetails = {
+  adult?: boolean;
+  created_by?: Person[];
   id: number;
   title: string;
   release_date?: string;
@@ -146,13 +203,17 @@ type TmdbDetails = {
 };
 
 /** The catalogue row for one TMDB film, ready to store. */
-export async function movieDetails(tmdbId: number) {
-  const m = await tmdb<TmdbDetails>(`/movie/${tmdbId}`, { append_to_response: "credits" });
-  const directors = (m.credits?.crew ?? []).filter((c) => c.job === "Director").slice(0, 3);
+export async function movieDetails(tmdbId: number | string) {
+  const { id, tv, base } = mediaKey(tmdbId);
+  const m = await tmdb<TmdbDetails>(base, { append_to_response: "credits" });
+  if (m.id !== id || m.adult || !m.title) throw Error("Unavailable title");
+  const directors = tv
+    ? (m.created_by ?? []).slice(0, 3)
+    : (m.credits?.crew ?? []).filter((c) => c.job === "Director").slice(0, 3);
   const cast = (m.credits?.cast ?? []).slice(0, 6);
   return {
     source: "tmdb" as const,
-    source_id: String(m.id),
+    source_id: (tv ? "tv-" : "") + m.id,
     title: m.title,
     year: yearOf(m.release_date),
     poster_url: poster(m.poster_path),
@@ -218,9 +279,10 @@ function trailer(videos: Video[]) {
 }
 // TMDB can return different neighbours per locale. Use one ranking and
 // match translations by movie ID, never by position or translated title.
-export async function similarFilms(id: number) {
+export async function similarFilms(raw: number | string) {
+  const { base, id } = mediaKey(raw);
   const fetchList = (language: string) =>
-    tmdb<TmdbList>("/movie/" + id + "/similar", { language, page: "1" })
+    tmdb<TmdbList>(base + "/similar", { language, page: "1" })
       .then((data) => data.results.filter((f) => !f.adult && f.id !== id))
       .catch(() => []);
   const [english, turkish] = await Promise.all([fetchList("en-US"), fetchList("tr-TR")]);
@@ -234,10 +296,13 @@ export async function similarFilms(id: number) {
     };
   });
 }
-export async function extraDetails(id: number, language: string) {
-  const m = await tmdb<Extended>("/movie/" + id, {
+export async function extraDetails(raw: number | string, language: string) {
+  const { base, id, tv } = mediaKey(raw);
+  const m = await tmdb<Extended>(base, {
     language,
-    append_to_response: "videos,credits,watch/providers,release_dates",
+    append_to_response: tv
+      ? "videos,credits,watch/providers"
+      : "videos,credits,watch/providers,release_dates",
   });
   const group = m.belongs_to_collection?.id;
   const [parts, clip] = await Promise.all([
@@ -248,7 +313,7 @@ export async function extraDetails(id: number, language: string) {
       : [],
     trailer(m.videos?.results ?? []) ??
       (language === "tr-TR"
-        ? tmdb<{ results: Video[] }>("/movie/" + id + "/videos", { language: "en-US" })
+        ? tmdb<{ results: Video[] }>(base + "/videos", { language: "en-US" })
             .then((r) => trailer(r.results))
             .catch(() => null)
         : null),
@@ -260,6 +325,8 @@ export async function extraDetails(id: number, language: string) {
   return {
     title: m.title,
     overview: m.overview ?? "",
+    seasons: m.number_of_seasons ?? null,
+    episodes: m.number_of_episodes ?? null,
     originalTitle: m.original_title ?? null,
     countries: (m.production_countries ?? [])
       .map((c) => c.iso_3166_1)
@@ -273,7 +340,7 @@ export async function extraDetails(id: number, language: string) {
     providers,
     link: offers?.link?.startsWith("https://www.themoviedb.org/")
       ? offers.link
-      : "https://www.themoviedb.org/movie/" + id + "/watch?locale=TR",
+      : "https://www.themoviedb.org" + base + "/watch?locale=TR",
     backdrop: m.backdrop_path ? "https://image.tmdb.org/t/p/w1280" + m.backdrop_path : null,
     score: m.vote_count && m.vote_average ? m.vote_average : null,
     votes: m.vote_count ?? 0,
@@ -334,14 +401,19 @@ export async function artistDetails(id: number, language: string) {
   };
 }
 
-type TitleTranslation = { iso_639_1: string; iso_3166_1: string; data: { title?: string } };
-const nameCache = new Map<number, { until: number; value: import("./film-names").FilmNames }>();
-export async function movieNames(id: number) {
-  const cached = nameCache.get(id);
+type TitleTranslation = {
+  iso_639_1: string;
+  iso_3166_1: string;
+  data: { title?: string; name?: string };
+};
+const nameCache = new Map<string, { until: number; value: import("./film-names").FilmNames }>();
+export async function movieNames(raw: number | string) {
+  const { id, base, tv } = mediaKey(raw);
+  const cached = nameCache.get(base);
   if (cached && cached.until > Date.now()) return cached.value;
   const { pairTitles } = await import("./film-names");
   const movie = await tmdb<Extended & { translations?: { translations: TitleTranslation[] } }>(
-    "/movie/" + id,
+    base,
     { language: "en-US", append_to_response: "translations" },
   );
   if (movie.adult || movie.id !== id) return null;
@@ -350,12 +422,12 @@ export async function movieNames(id: number) {
   );
   const value = pairTitles(
     movie.title,
-    tr?.data.title,
+    tv ? tr?.data.name : tr?.data.title,
     movie.original_title,
     poster(movie.poster_path),
   );
   if (!value.primary) return null;
-  nameCache.set(id, { until: Date.now() + 6 * 60 * 60 * 1000, value });
+  nameCache.set(base, { until: Date.now() + 6 * 60 * 60 * 1000, value });
   if (nameCache.size > 1000) nameCache.delete(nameCache.keys().next().value!);
   return value;
 }

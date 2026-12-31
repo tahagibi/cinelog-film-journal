@@ -1,3 +1,4 @@
+import { guardTouchPans } from "@/lib/touch-pan";
 import { afterLogin } from "@/lib/account-path";
 import { useLang } from "@/lib/i18n";
 import { CineLoading } from "@/components/cine-loading";
@@ -163,6 +164,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 // The hosted font stylesheet must not block first paint.
 function RootComponent() {
+  useEffect(guardTouchPans, []);
   const landing = useRouterState({
     select: (s) => ["/", "/login", "/register"].includes(s.location.pathname),
   });

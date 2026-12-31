@@ -67,3 +67,8 @@ export const TMDB_GENRES: Record<number, string> = {
   10752: "War",
   37: "Western",
 };
+
+// Genre choices supported by both the TV API and our bilingual genre dictionary.
+export const seriesGenres = [28, 12, 16, 35, 80, 99, 18, 10751, 14, 9648, 878, 10752, 37].map(
+  (id) => TMDB_GENRES[id]!,
+);

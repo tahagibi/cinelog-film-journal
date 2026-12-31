@@ -45,6 +45,7 @@ it("logs today directly and restores the previous list on undo", async () => {
     .mockResolvedValueOnce({ watched: true, watched_on: today, on_watchlist: false });
   mount();
   fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Puansız arşive ekle" }));
   await waitFor(() => expect(m.success).toHaveBeenCalledTimes(1));
   expect(m.save).toHaveBeenCalledWith("me", "film", {
     watched: true,
@@ -64,6 +65,7 @@ it("never overwrites an existing watch date or rating", async () => {
   m.read.mockResolvedValue({ watched: true, watched_on: "2020-02-02", rating: 5 });
   mount();
   fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Puansız arşive ekle" }));
   await waitFor(() => expect(m.toast).toHaveBeenCalledWith("Zaten arşivinde"));
   expect(m.save).not.toHaveBeenCalled();
 });
@@ -83,4 +85,20 @@ it("indexes the shared vault once per snapshot, including TMDB aliases", async (
   expect(index.has("tmdb-12")).toBe(true);
   expect(index.has("catalogue")).toBe(true);
   expect(watchedIndex([]).has("catalogue")).toBe(false);
+});
+
+it("saves an optional half-star rating alongside the watched date", async () => {
+  m.read.mockResolvedValue(null);
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  expect(m.save).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole("slider"), { key: "ArrowRight" });
+  fireEvent.click(screen.getByRole("button", { name: "Puanla ve arşive ekle" }));
+  await waitFor(() =>
+    expect(m.save).toHaveBeenCalledWith(
+      "me",
+      "film",
+      expect.objectContaining({ rating: 0.5, watched: true }),
+    ),
+  );
 });

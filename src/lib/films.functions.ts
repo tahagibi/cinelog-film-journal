@@ -23,7 +23,7 @@ import {
 import { rowToFilm, type Film, type FilmLite, type Recommendation } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TMDB_REF = /^tmdb-(\d{1,10})$/;
+const TMDB_REF = /^tmdb-((?:tv-)?\d{1,10})$/;
 const refSchema = z.object({ ref: z.string().min(1).max(60) });
 
 const lite = (f: Film): FilmLite => ({
@@ -41,6 +41,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       .object({
         q: z.string().trim().max(100),
         category: z.enum(categories),
+        series: z.boolean().optional(),
         genre: z
           .string()
           .refine((g) => !g || Object.values(TMDB_GENRES).includes(g))
@@ -56,7 +57,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       try {
         return {
           mode: "tmdb",
-          ...(await searchMovies(q, category, page, "en-US", data.genre)),
+          ...(await searchMovies(q, category, page, "en-US", data.genre, data.series)),
         };
       } catch {
         if (page > 1) throw new Error("Search failed.");
@@ -72,6 +73,7 @@ export const searchFilms = createServerFn({ method: "GET" })
       .order("created_at", { ascending: false })
       .order("id")
       .range(start, start + 30);
+    films = data.series ? films.like("source_id", "tv-%") : films.not("source_id", "like", "tv-%");
     if (data.genre) films = films.contains("genres", [data.genre]);
     if (q) films = films.ilike("title", "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%");
     const [rows, reviews] = await Promise.all([
@@ -90,6 +92,7 @@ export const searchFilms = createServerFn({ method: "GET" })
         .from("films")
         .select("id,title,year,poster_url,genres")
         .eq("source", "tmdb")
+        .filter("source_id", data.series ? "like" : "not.like", "tv-%")
         .limit(400);
       matches = (near ?? [])
         .filter((f) => (!data.genre || f.genres.includes(data.genre)) && closeMatch(f.title, q))
@@ -133,7 +136,7 @@ export const getFilm = createServerFn({ method: "GET" })
       .maybeSingle();
     if (row) return rowToFilm(row);
     if (!tmdbConfigured()) return null;
-    const d = await movieDetails(Number(m[1]));
+    const d = await movieDetails(m[1]!);
     return {
       id: null,
       ref: data.ref,
@@ -173,7 +176,7 @@ export const ensureFilm = createServerFn({ method: "POST" })
       .maybeSingle();
     if (existing) return { id: existing.id };
     // The film data comes from TMDB on the server, never from the browser.
-    const details = await movieDetails(Number(m[1]));
+    const details = await movieDetails(m[1]!);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await supabaseAdmin
       .from("films")
@@ -363,8 +366,8 @@ export const getExtras = createServerFn({ method: "GET" })
       if (film) id = film.source_id;
     }
     const details =
-      id && /^\d+$/.test(id) && tmdbConfigured()
-        ? await extraDetails(Number(id), data.language)
+      id && /^(?:tv-)?\d+$/.test(id) && tmdbConfigured()
+        ? await extraDetails(id, data.language)
         : null;
     return { details };
   });
@@ -385,8 +388,8 @@ export const getSimilarFilms = createServerFn({ method: "GET" })
         .maybeSingle();
     const stored = direct ? null : await lookup();
     const id = direct ?? stored?.data?.source_id;
-    if (id && /^\d+$/.test(id) && tmdbConfigured()) {
-      const matches = await similarFilms(Number(id));
+    if (id && /^(?:tv-)?\d+$/.test(id) && tmdbConfigured()) {
+      const matches = await similarFilms(id);
       if (matches.length) return matches;
     }
     const { data: film, error: lookupError } = stored ?? (await lookup());
@@ -396,6 +399,7 @@ export const getSimilarFilms = createServerFn({ method: "GET" })
       .from("films")
       .select("*")
       .eq("source", "tmdb")
+      .filter("source_id", film.source_id.startsWith("tv-") ? "like" : "not.like", "tv-%")
       .neq("id", film.id)
       .overlaps("genres", film.genres)
       .order("id")
@@ -477,8 +481,8 @@ export const getFilmNames = createServerFn({ method: "GET" })
     await Promise.all(
       refs.map(async (ref) => {
         const raw = TMDB_REF.exec(ref)?.[1] ?? ids.get(ref);
-        if (!raw || !/^\d{1,10}$/.test(raw)) return;
-        const item = await movieNames(Number(raw)).catch(() => null);
+        if (!raw || !/^(?:tv-)?\d{1,10}$/.test(raw)) return;
+        const item = await movieNames(raw).catch(() => null);
         if (item) result[ref] = item;
       }),
     );

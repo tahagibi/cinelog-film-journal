@@ -7,7 +7,7 @@ import { useLibrary } from "@/hooks/use-library";
 import { Shelf } from "@/components/journal";
 import { rotatePicks } from "@/lib/journal";
 
-import { SearchBox } from "@/components/search";
+import { SearchBox, SearchButton } from "@/components/search";
 import { More } from "@/components/journal";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
 import {
   categories,
+  seriesGenres,
   filterFilms,
   TMDB_GENRES,
   type Category,
@@ -34,7 +35,10 @@ import type { FilmLite } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/discover")({
   head: () => pageHead("Discover", "CineLog"),
-  validateSearch: (s: Record<string, unknown>): { genre?: string; q?: string } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { genre?: string; q?: string; series?: boolean } => ({
+    ...(s["series"] === true ? { series: true } : {}),
     ...(typeof s["genre"] === "string" && s["genre"].length < 60 ? { genre: s["genre"] } : {}),
     ...(typeof s["q"] === "string" ? { q: s["q"].slice(0, 100) } : {}),
   }),
@@ -55,6 +59,7 @@ function Discover() {
   const [sort, setSort] = useEntryState("discover.sort", "default");
   const [surprise, setSurprise] = useEntryState("discover.surprise", "");
   const tr = lang === "tr";
+  const [series, setSeries] = useEntryState("discover.series", Route.useSearch().series ?? false);
   const [category, setCategory] = useEntryState<Category>("discover.category", "Trending");
   const [genre, setGenre] = useEntryState("discover.genre", seed ?? "");
 
@@ -64,13 +69,14 @@ function Discover() {
   const recsFn = useServerFn(getRecommendations);
   const selectedGenre = Object.values(TMDB_GENRES).includes(genre) ? genre : "";
   const films = useInfiniteQuery({
-    queryKey: ["discovery", userId, q, category, lang, selectedGenre],
+    queryKey: ["discovery", userId, q, category, lang, selectedGenre, ...(series ? ["tv"] : [])],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       searchFn({
         data: {
           q,
           category,
+          series,
           genre: selectedGenre,
           page: pageParam,
           language: lang === "tr" ? "tr-TR" : "en-US",
@@ -112,19 +118,64 @@ function Discover() {
         </a>
       }
     >
-      <div className="mb-8">
-        <SearchBox key={term} initial={term ?? ""} />
-        {!term && (
-          <Shelf
-            items={prefs.recent}
-            title={lang === "tr" ? "Son görüntülenenler" : "Recently viewed"}
-          />
-        )}
+      <div className="mb-4">
+        {term ? <SearchBox key={term} initial={term} /> : <SearchButton />}
       </div>
       <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-5">
+          <div className="inline-flex gap-1 rounded-full border bg-card p-1">
+            {[false, true].map((tv) => (
+              <Button
+                key={String(tv)}
+                size="sm"
+                className="rounded-full"
+                aria-pressed={series === tv}
+                variant={tv === series ? "default" : "ghost"}
+                onClick={() => {
+                  setSeries(tv);
+                  if (tv && !seriesGenres.includes(genre)) setGenre("");
+                  if (tv && theatrical) setCategory("Trending");
+                }}
+              >
+                {tv ? (tr ? "Diziler" : "Series") : tr ? "Filmler" : "Films"}
+              </Button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <ChoiceMenu
+              icon="genre"
+              className={genre ? "border-primary/60 bg-primary/10" : ""}
+
+              value={genre}
+              onValueChange={(choice) => setGenre(choice)}
+              aria-label={t("Genre")}
+            >
+              <option value="">{t("All genres")}</option>
+              {(series ? [...seriesGenres] : Object.values(TMDB_GENRES)).sort().map((g) => (
+                <option key={g} value={g}>
+                  {t(g)}
+                </option>
+              ))}
+            </ChoiceMenu>
+            <ChoiceMenu
+              icon="rating"
+              className={minimum ? "border-primary/60 bg-primary/10" : ""}
+
+              value={minimum}
+              onValueChange={(choice) => setMinimum(Number(choice))}
+              aria-label={t("Minimum rating")}
+            >
+              <option value={0}>{t("All ratings")}</option>
+              {[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((n) => (
+                <option value={n} key={n}>
+                  ★ {n.toLocaleString(tr ? "tr" : "en")}
+                  {n === 5 ? "" : "+"}
+                </option>
+              ))}
+            </ChoiceMenu>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {categories.map((c) => (
+            {(series ? categories.slice(0, 3) : categories).map((c) => (
               <Button
                 key={c}
                 size="sm"
@@ -138,37 +189,8 @@ function Discover() {
               </Button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-3 items-center justify-between">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 items-center">
             <HideWatched />
-            <ChoiceMenu
-              aria-label={tr ? "Yüklenen filmleri sırala" : "Sort loaded films"}
-
-              value={sort}
-              onValueChange={(choice) => setSort(choice)}
-            >
-              <option value="default">{tr ? "Varsayılan sıra" : "Default order"}</option>
-              <option value="rating">{tr ? "En yüksek puan" : "Highest rated"}</option>
-              <option value="year">{tr ? "En yeni filmler" : "Newest films"}</option>
-              <option value="title">A–Z</option>
-            </ChoiceMenu>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <ChoiceMenu
-              icon="genre"
-
-              value={genre}
-              onValueChange={(choice) => setGenre(choice)}
-              aria-label={t("Genre")}
-            >
-              <option value="">{t("All genres")}</option>
-              {Object.values(TMDB_GENRES)
-                .sort()
-                .map((g) => (
-                  <option key={g} value={g}>
-                    {t(g)}
-                  </option>
-                ))}
-            </ChoiceMenu>
             <ChoiceMenu
               value={year}
               onValueChange={(choice) => setYear(choice)}
@@ -179,19 +201,17 @@ function Discover() {
                 <option key={y}>{y}</option>
               ))}
             </ChoiceMenu>
-            <ChoiceMenu
-              icon="rating"
 
-              value={minimum}
-              onValueChange={(choice) => setMinimum(Number(choice))}
-              aria-label={t("Minimum rating")}
+            <ChoiceMenu
+              aria-label={tr ? "Sonuçları sırala" : "Sort results"}
+
+              value={sort}
+              onValueChange={(choice) => setSort(choice)}
             >
-              <option value={0}>{t("All ratings")}</option>
-              {[1, 2, 3, 3.5, 4, 4.5, 5].map((n) => (
-                <option value={n} key={n}>
-                  ★ {n}+
-                </option>
-              ))}
+              <option value="default">{tr ? "Varsayılan sıra" : "Default order"}</option>
+              <option value="rating">{tr ? "En yüksek puan" : "Highest rated"}</option>
+              <option value="year">{tr ? "En yeniler" : "Newest"}</option>
+              <option value="title">A–Z</option>
             </ChoiceMenu>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -216,7 +236,14 @@ function Discover() {
           {visible.length > 0 && !(catalogue && theatrical) && (
             <div className="flex flex-wrap gap-2 items-center text-sm">
               <span className="text-muted-foreground">
-                {visible.length} {tr ? "film gösteriliyor" : "films shown"}
+                {visible.length}{" "}
+                {series
+                  ? tr
+                    ? "dizi gösteriliyor"
+                    : "series shown"
+                  : tr
+                    ? "film gösteriliyor"
+                    : "films shown"}
               </span>
               <Button
                 variant="outline"
@@ -227,7 +254,13 @@ function Discover() {
                   setSurprise(pool[Math.floor(Math.random() * pool.length)]!.ref);
                 }}
               >
-                {tr ? "Bana bir film seç" : "Pick a film for me"}
+                {series
+                  ? tr
+                    ? "Bana bir dizi seç"
+                    : "Pick a series for me"
+                  : tr
+                    ? "Bana bir film seç"
+                    : "Pick a film for me"}
               </Button>
               {selected && (
                 <Link
@@ -248,7 +281,9 @@ function Discover() {
           )}
           {filtered && films.hasNextPage && (
             <p className="text-xs text-muted-foreground">
-              {t("Filters apply to loaded films. Load more for additional matches.")}
+              {tr
+                ? "Filtreler yüklenen sonuçlara uygulanır. Daha fazla sonuç için aşağı kaydır."
+                : "Filters apply to loaded results. Scroll down for more."}
             </p>
           )}
           {films.isError && !films.data ? (
@@ -260,7 +295,9 @@ function Discover() {
               {t("Live TMDB data is needed for cinema listings.")}
             </EmptyState>
           ) : !visible.length ? (
-            <EmptyState title={t("No films found")} />
+            <EmptyState
+              title={series ? (tr ? "Dizi bulunamadı" : "No series found") : t("No films found")}
+            />
           ) : (
             <FilmGrid items={visible} />
           )}
@@ -279,6 +316,9 @@ function Discover() {
           <People searchable />
         </aside>
       </div>
+      {!term && !filtered && (
+        <Shelf items={prefs.recent} title={tr ? "Son görüntülenenler" : "Recently viewed"} />
+      )}
       <section className="mt-10 space-y-4 border-t border-border pt-6">
         <h2 className="font-display text-2xl font-semibold">{t("For you")}</h2>
         <RefreshPicks

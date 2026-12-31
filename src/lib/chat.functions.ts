@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "./member-middleware";
 
 const uuid = z.string().uuid();
 const room = z.union([uuid, z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i)]);
-const ref = z.union([uuid, z.string().regex(/^tmdb-\d{1,10}$/)]);
+const ref = z.union([uuid, z.string().regex(/^tmdb-(?:tv-)?\d{1,10}$/)]);
 const target = z.union([uuid, z.string().regex(/^[a-f0-9-]{36}_[a-f0-9-]{36}$/i)]);
 const operation = z.discriminatedUnion("action", [
   z.object({

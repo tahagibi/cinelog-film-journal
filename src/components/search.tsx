@@ -18,7 +18,7 @@ import { reviewPage, sharedCatalogue } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { closeMatch } from "@/lib/journal";
 import { filterFilms } from "@/lib/discovery";
-import { TMDB_GENRES } from "@/lib/discovery";
+import { TMDB_GENRES, seriesGenres } from "@/lib/discovery";
 import { People } from "./people";
 import { Artist } from "./cinema";
 import { ReviewCard } from "./review-card";
@@ -99,8 +99,9 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         "Listeler",
         "Oyuncular",
         "Yönetmenler",
+        "Diziler",
       ]
-    : ["All", "Films", "People", "Posts", "Tags", "Lists", "Actors", "Directors"];
+    : ["All", "Films", "People", "Posts", "Tags", "Lists", "Actors", "Directors", "Series"];
   const active = !value.trim() && !tab ? 1 : tab;
   const [genre, setGenre] = useEntryState("search.genre", "");
   const [expanded, setExpanded] = useEntryState("search.expanded", false);
@@ -149,8 +150,8 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
           }}
           placeholder={
             tr
-              ? "Film, kullanıcı, oyuncu veya #etiket ara"
-              : "Search films, people, actors or #tags"
+              ? "Film, dizi, kullanıcı, oyuncu veya #etiket ara"
+              : "Search films, series, people, actors or #tags"
           }
           aria-label={tr ? "CineLog’da ara" : "Search CineLog"}
         />
@@ -163,7 +164,7 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
         role="group"
         aria-label={tr ? "Kategoriler" : "Categories"}
       >
-        {(value.trim() ? [0, 1, 6, 7, 2, 3, 4, 5] : [1, 6, 7, 2, 3, 4, 5]).map((i) => (
+        {(value.trim() ? [0, 1, 8, 6, 7, 2, 3, 4, 5] : [1, 8, 6, 7, 2, 3, 4, 5]).map((i) => (
           <Button
             type="button"
             size="sm"
@@ -179,13 +180,17 @@ export function SearchBox({ close, initial = "" }: { close?: () => void; initial
       </div>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display text-lg font-semibold">
-          {active === 1 && genre
+          {(active === 8 || active === 1) && genre
             ? t(genre)
-            : !value.trim() && active === 1
+            : !value.trim() && active === 8
               ? tr
-                ? "Trend filmler"
-                : "Trending films"
-              : labels[active]}
+                ? "Trend diziler"
+                : "Trending series"
+              : !value.trim() && active === 1
+                ? tr
+                  ? "Trend filmler"
+                  : "Trending films"
+                : labels[active]}
         </h3>
         {active !== 0 && (
           <button
@@ -288,18 +293,19 @@ function Results({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const previewCount = columns * (tab === 1 ? 3 : 1);
+  const previewCount = columns * (tab === 1 || tab === 8 ? 3 : 1);
   const tr = lang === "tr";
   const { userId } = useMe();
   const movies = useServerFn(searchFilms),
     artists = useServerFn(searchArtists);
   const films = useInfiniteQuery({
-    queryKey: ["discovery", userId, term, "Trending", lang, genre],
+    queryKey: ["discovery", userId, term, "Trending", lang, genre, ...(tab === 8 ? ["tv"] : [])],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       movies({
         data: {
           q: term,
+          series: tab === 8,
           genre,
           page: pageParam,
           category: "Trending",
@@ -307,15 +313,32 @@ function Results({
         },
       }),
     getNextPageParam: (p, all) => (p.more && all.length < 500 ? all.length + 1 : undefined),
-    enabled: tab < 2,
+    enabled: tab < 2 || tab === 8,
   });
+  const seen = useSeen();
+  const seriesPreview = useQuery({
+    queryKey: ["series-preview", userId, term, lang],
+    enabled: tab === 0 && !!term,
+    queryFn: () =>
+      movies({
+        data: {
+          q: term,
+          category: "Trending",
+          page: 1,
+          series: true,
+          language: tr ? "tr-TR" : "en-US",
+        },
+      }),
+    staleTime: 60000,
+  });
+  const shows = seriesPreview.data?.results.filter((f) => !seen.has(f.ref)) ?? [];
   const persons = useInfiniteQuery({
     queryKey: ["artists", term, lang],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       artists({ data: { query: term, language: tr ? "tr-TR" : "en-US", page: pageParam } }),
     getNextPageParam: (p, all) => (p?.more ? all.length + 1 : undefined),
-    enabled: !tab || tab >= 6,
+    enabled: !tab || tab === 6 || tab === 7,
   });
   const posts = useInfiniteQuery({
     queryKey: ["reviews", "search", userId, term, tab],
@@ -327,7 +350,6 @@ function Results({
   });
   const [year, setYear] = useEntryState("search.year." + tab + term, ""),
     [score, setScore] = useEntryState("search.score." + tab + term, 0);
-  const seen = useSeen();
   const hits = filterFilms(
     [...new Map(films.data?.pages.flatMap((p) => p.results).map((f) => [f.ref, f])).values()],
     genre,
@@ -337,7 +359,9 @@ function Results({
   const catalogue = useQuery({
     queryKey: ["search", "catalogue", userId],
     queryFn: sharedCatalogue,
-    enabled: (!tab || tab >= 6) && (!term || persons.isError || persons.data?.pages[0] === null),
+    enabled:
+      (!tab || tab === 6 || tab === 7) &&
+      (!term || persons.isError || persons.data?.pages[0] === null),
     staleTime: 300000,
   });
   const localPeople = new Map<string, NonNullable<typeof catalogue.data>>();
@@ -379,7 +403,7 @@ function Results({
   );
   return (
     <div className="min-w-0 space-y-5">
-      {tab === 1 && expanded && (
+      {(tab === 1 || tab === 8) && expanded && (
         <div className="flex flex-wrap gap-2 text-sm">
           <HideWatched />
           <ChoiceMenu
@@ -390,7 +414,7 @@ function Results({
             onValueChange={(choice) => setGenre(choice)}
           >
             <option value="">{t("All genres")}</option>
-            {Object.values(TMDB_GENRES).map((g) => (
+            {(tab === 8 ? seriesGenres : Object.values(TMDB_GENRES)).map((g) => (
               <option value={g} key={g}>
                 {t(g)}
               </option>
@@ -420,7 +444,7 @@ function Results({
           </ChoiceMenu>
         </div>
       )}
-      {tab < 2 && (
+      {(tab < 2 || tab === 8) && (
         <>
           <div
             ref={grid}
@@ -449,8 +473,33 @@ function Results({
           )}
         </>
       )}
+      {tab === 0 && shows.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-lg">{tr ? "Diziler" : "Series"}</h3>
+            <Button size="sm" variant="ghost" onClick={() => choose(8)}>
+              {tr ? "Tüm dizileri göster" : "Show all series"}
+            </Button>
+          </div>
+          <div
+            className="grid gap-3"
+            style={{ gridTemplateColumns: "repeat(" + columns + ",minmax(0,1fr))" }}
+          >
+            {shows.slice(0, columns).map((f) => (
+              <div key={f.ref} className="group relative min-w-0">
+                <QuickAdd film={f} />
+                <Link to="/film/$ref" params={{ ref: f.ref }} className="block text-sm">
+                  <Poster filmRef={f.ref} title={f.title} src={f.posterUrl} />
+                  <FilmName filmRef={f.ref} title={f.title} />
+                  <small>{f.year}</small>
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {(!tab || tab === 2) && <People expanded={expanded} query={term.replace(/^@/, "")} />}
-      {(!tab || tab >= 6) && (
+      {(!tab || tab === 6 || tab === 7) && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             {people.slice(0, expanded ? undefined : tab ? 8 : 4).map((p) => (

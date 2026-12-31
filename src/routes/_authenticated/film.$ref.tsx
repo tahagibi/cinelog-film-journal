@@ -237,6 +237,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     );
   }
   const mine = own.data?.items[0];
+  const series = (f.tmdbRef ?? filmRef).startsWith("tmdb-tv-");
   const title = info?.title || f.title;
   const similar = related.data?.map((item) => (tr ? { ...item, title: item.trTitle } : item)) ?? [];
 
@@ -250,7 +251,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       )}
       {extra.isError && (
         <ErrorNote
-          message={tr ? "Ek film bilgileri yüklenemedi." : "Extra film details unavailable."}
+          message={tr ? "Ek bilgiler yüklenemedi." : "Extra details unavailable."}
           onRetry={() => void extra.refetch()}
         />
       )}
@@ -265,7 +266,12 @@ function FilmPage({ filmRef }: { filmRef: string }) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {[
+              series ? (tr ? "Dizi" : "Series") : null,
               f.year,
+              info?.seasons
+                ? info.seasons + (tr ? " sezon" : info.seasons === 1 ? " season" : " seasons")
+                : null,
+              info?.episodes ? info.episodes + (tr ? " bölüm" : " episodes") : null,
               f.runtime ? f.runtime + (tr ? " dk" : " min") : null,
               ...(info?.countries ?? []).map((c) =>
                 new Intl.DisplayNames([lang], { type: "region" }).of(c),
@@ -278,7 +284,7 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               <Link
                 key={g}
                 to="/discover"
-                search={{ genre: g }}
+                search={{ genre: g, ...(series ? { series: true } : {}) }}
                 className="rounded-full border px-3 py-1 hover:bg-accent"
               >
                 {t(g)}
@@ -288,7 +294,8 @@ function FilmPage({ filmRef }: { filmRef: string }) {
           <p className="max-w-prose text-soft">{info?.overview || f.overview}</p>
           {!info?.people.length && f.directors.length > 0 ? (
             <p className="text-sm">
-              {t("Directed by")}: {f.directors.join(", ")}
+              {series ? (tr ? "Yaratıcı" : "Created by") : t("Directed by")}:{" "}
+              {f.directors.join(", ")}
             </p>
           ) : null}
           {!info?.people.length && f.cast.length > 0 ? (
@@ -465,11 +472,30 @@ function FilmPage({ filmRef }: { filmRef: string }) {
       {info && <Credits info={info} />}
       {related.isError && (
         <ErrorNote
-          message={tr ? "Benzer filmler yüklenemedi." : "Could not load similar films."}
+          message={
+            series
+              ? tr
+                ? "Benzer diziler yüklenemedi."
+                : "Could not load similar series."
+              : tr
+                ? "Benzer filmler yüklenemedi."
+                : "Could not load similar films."
+          }
           onRetry={() => void related.refetch()}
         />
       )}
-      <Shelf title={tr ? "Benzer filmler" : "Similar films"} items={similar} />
+      <Shelf
+        title={
+          series
+            ? tr
+              ? "Benzer diziler"
+              : "Similar series"
+            : tr
+              ? "Benzer filmler"
+              : "Similar films"
+        }
+        items={similar}
+      />
       <div className="mt-8 mb-4 flex flex-wrap items-center gap-3">
         <h2 className="mr-auto font-display text-xl font-semibold">{t("Reviews")}</h2>
         <Button

@@ -20,7 +20,7 @@ export function useTitleMatches(refs: string[], term: string) {
         const batch = await Promise.all(
           ids
             .slice(i, i + 6)
-            .filter((id) => /^(tmdb-\d{1,10}|[a-f\d-]{36})$/i.test(id))
+            .filter((id) => /^(tmdb-(?:tv-)?\d{1,10}|[a-f\d-]{36})$/i.test(id))
             .map(async (id) => {
               const names = await loader!(id);
               return [id, [names?.primary, names?.secondary].join(" ")];

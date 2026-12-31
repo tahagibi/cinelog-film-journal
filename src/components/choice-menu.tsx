@@ -1,3 +1,4 @@
+import { useTapMenu } from "@/hooks/use-tap-menu";
 import { Children, isValidElement, type ReactNode, type ComponentProps } from "react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronDown, Drama, Star } from "lucide-react";
@@ -22,6 +23,7 @@ export function ChoiceMenu({
   icon,
   "aria-label": label,
 }: ChoiceProps) {
+  const tap = useTapMenu();
   const options = Children.toArray(children).flatMap((child) => {
     if (!isValidElement<ComponentProps<"option">>(child) || child.type !== "option") return [];
     const text = Children.toArray(child.props.children).join("").trim();
@@ -31,8 +33,9 @@ export function ChoiceMenu({
   const selected = options.find((o) => o.value === current);
   const Icon = icon === "genre" ? Drama : icon === "rating" ? Star : null;
   return (
-    <Menu.Root>
+    <Menu.Root {...tap.root}>
       <Menu.Trigger
+        {...tap.trigger}
         type="button"
         aria-label={label}
         disabled={disabled || !options.length}

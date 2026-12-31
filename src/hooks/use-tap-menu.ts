@@ -9,7 +9,7 @@ export function useTapMenu() {
     root: { open, onOpenChange },
     trigger: {
       onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
-        touch.current = e.pointerType === "touch";
+        touch.current = e.pointerType === "touch" || e.pointerType === "pen";
         if (touch.current) e.preventDefault();
       },
       onPointerCancel: () => {

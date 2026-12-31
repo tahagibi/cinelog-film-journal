@@ -6,9 +6,26 @@ import { Check, ChevronRight, Circle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+import { useTapMenu } from "@/hooks/use-tap-menu";
+const TouchTrigger = React.createContext<ReturnType<typeof useTapMenu>["trigger"] | null>(null);
+function DropdownMenu(props: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const tap = useTapMenu();
+  const controlled = props.open !== undefined;
+  return (
+    <TouchTrigger.Provider value={controlled ? null : tap.trigger}>
+      <DropdownMenuPrimitive.Root {...(controlled ? {} : tap.root)} {...props} />
+    </TouchTrigger.Provider>
+  );
+}
 
-const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
+const DropdownMenuTrigger = React.forwardRef<
+  React.ElementRef<typeof DropdownMenuPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger>
+>((props, ref) => {
+  const touch = React.useContext(TouchTrigger);
+  return <DropdownMenuPrimitive.Trigger {...touch} {...props} ref={ref} />;
+});
+DropdownMenuTrigger.displayName = "DropdownMenuTrigger";
 
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 

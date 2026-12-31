@@ -1,3 +1,5 @@
+import { StarInput } from "./stars";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { watchedIndex } from "@/lib/watched-index";
 import { Eye, EyeOff, Check, Plus, LoaderCircle } from "lucide-react";
 import { recommendationWhy } from "@/lib/recommend";
@@ -40,6 +42,8 @@ const quickStyle =
 export function QuickAdd({ film }: { film: FilmLite }) {
   const { userId } = useMe(),
     tr = useLang().lang === "tr";
+  const [rate, setRate] = useState(false);
+  const [stars, setStars] = useState<number | null>(null);
   const [busy, setBusy] = useState<"list" | "watched" | null>(null);
   const ensure = useServerFn(ensureFilm);
   const qc = useQueryClient();
@@ -61,7 +65,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
     : tr
       ? "İzledim"
       : "Mark as watched";
-  async function add(action: "list" | "watched") {
+  async function add(action: "list" | "watched", rating: number | null = null) {
     if (!userId || busy) return;
     setBusy(action);
     const archive = action === "watched";
@@ -85,6 +89,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
               ? "Zaten izleme listende"
               : "Already on your watchlist",
         );
+        setRate(false);
         void refresh();
         return;
       }
@@ -93,9 +98,15 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         userId,
         id,
         archive
-          ? { watched: true, watched_on: today, on_watchlist: false }
+          ? {
+              watched: true,
+              watched_on: today,
+              on_watchlist: false,
+              ...(rating !== null ? { rating } : {}),
+            }
           : { on_watchlist: true },
       );
+      setRate(false);
       void refresh();
       async function undo() {
         if (!userId) return;
@@ -105,7 +116,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
             !latest?.watched ||
             latest.watched_on !== today ||
             latest.on_watchlist ||
-            (latest.rating ?? null) !== (previous?.rating ?? null)
+            (latest.rating ?? null) !== (rating ?? previous?.rating ?? null)
           ) {
             toast(
               tr
@@ -121,6 +132,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
           archive
             ? {
                 watched: false,
+                ...(rating !== null ? { rating: previous?.rating ?? null } : {}),
                 watched_on: previous?.watched_on ?? null,
                 on_watchlist: previous?.on_watchlist ?? false,
               }
@@ -177,7 +189,9 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         aria-label={seenLabel + " · " + film.title}
         title={seenLabel}
         onClick={() =>
-          watched ? toast(tr ? "Zaten arşivinde" : "Already in your vault") : void add("watched")
+          watched
+            ? toast(tr ? "Zaten arşivinde" : "Already in your vault")
+            : (setStars(null), setRate(true))
         }
       >
         {busy === "watched" ? (
@@ -188,6 +202,57 @@ export function QuickAdd({ film }: { film: FilmLite }) {
           <Eye size={17} />
         )}
       </button>
+      {rate && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!busy) setRate(open);
+          }}
+        >
+          <DialogContent
+            overlayClassName="z-[180]"
+            className="z-[181] w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-card text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DialogTitle className="px-3 font-display text-2xl [overflow-wrap:anywhere]">
+              {film.title}
+            </DialogTitle>
+            <DialogDescription>
+              {tr ? "Kaç yıldız verirsin?" : "How would you rate it?"}
+            </DialogDescription>
+            <div className="flex flex-col items-center gap-2">
+              <StarInput
+                label={tr ? "Puanın" : "Your rating"}
+                value={stars}
+                onChange={setStars}
+                disabled={!!busy}
+                half
+                className="text-4xl"
+              />
+              <span className="text-sm text-muted-foreground" aria-live="polite">
+                {stars
+                  ? stars.toLocaleString(tr ? "tr" : "en") + " / 5"
+                  : tr
+                    ? "Puan isteğe bağlı"
+                    : "Rating optional"}
+              </span>
+            </div>
+            <Button disabled={!!busy} onClick={() => void add("watched", stars)}>
+              {busy
+                ? tr
+                  ? "Kaydediliyor…"
+                  : "Saving…"
+                : stars
+                  ? tr
+                    ? "Puanla ve arşive ekle"
+                    : "Rate and archive"
+                  : tr
+                    ? "Puansız arşive ekle"
+                    : "Archive without rating"}
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@ const film = z.object({
   ref: z.string().regex(/^[\w-]+$/),
   tmdbRef: z
     .string()
-    .regex(/^tmdb-\d+$/)
+    .regex(/^tmdb-(?:tv-)?\d+$/)
     .optional(),
   title: z.string(),
   year: z.number().nullable(),

@@ -10,7 +10,7 @@ export function useFilmNames(id: string | undefined, ref: RefObject<HTMLElement 
       !node ||
       !load ||
       !id ||
-      !/^(?:tmdb-\d{1,10}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i.test(id)
+      !/^(?:tmdb-(?:tv-)?\d{1,10}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i.test(id)
     )
       return;
     let active = true;

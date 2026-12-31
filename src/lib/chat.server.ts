@@ -84,7 +84,7 @@ async function pair(me: string, other: string) {
 async function film(ctx: Context, ref: string): Promise<FilmLite> {
   if (ref.startsWith("tmdb-")) {
     const { movieDetails } = await import("./tmdb.server");
-    const d = await movieDetails(Number(ref.slice(5)));
+    const d = await movieDetails(ref.slice(5));
     return { ref, title: d.title, year: d.year, posterUrl: d.poster_url };
   }
   const { data } = await ctx.supabase
