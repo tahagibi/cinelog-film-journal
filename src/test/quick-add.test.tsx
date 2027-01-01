@@ -155,3 +155,60 @@ it("toggles off using the same button after rating", async () => {
   await waitFor(() => expect(m.save).toHaveBeenCalledTimes(2));
   expect(m.save.mock.calls[1]![2]).toEqual({ watched: false, watched_on: null, rating: null });
 });
+
+it("shows a watchlist tick for both Insomnia identifiers with a single list query", async () => {
+  const insomnia = { ...film, ref: "tmdb-320", title: "Insomnia" };
+  const saved = { ...insomnia, ref: "local-film", tmdbRef: insomnia.ref };
+  m.history.mockImplementation(async (_id, list) => (list ? [{ film: saved }] : []));
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 30000 } },
+  });
+  render(
+    <QueryClientProvider client={qc}>
+      <QuickAdd film={insomnia} />
+      <QuickAdd film={saved} />
+    </QueryClientProvider>,
+  );
+  const checked = await screen.findAllByRole("button", {
+    name: "İzleme listende · Insomnia",
+    pressed: true,
+  });
+  expect(checked).toHaveLength(2);
+  expect(checked[0]!.querySelector(".lucide-check")).not.toBeNull();
+  expect(
+    screen.getAllByRole("button", { name: "İzledim · Insomnia", pressed: false }),
+  ).toHaveLength(2);
+  expect(m.history.mock.calls.filter((c) => c[1] === true)).toHaveLength(1);
+  fireEvent.click(checked[0]!);
+  expect(m.save).not.toHaveBeenCalled();
+});
+it("updates both icons when moving from the watchlist to watched and undoing", async () => {
+  let listed = true;
+  m.ensure.mockResolvedValue({ id: "film" });
+  m.history.mockImplementation(async (_id, list = false) => (list === listed ? [{ film }] : []));
+  m.read.mockImplementation(async () => ({
+    watched: !listed,
+    on_watchlist: listed,
+    watched_on: new Date().toLocaleDateString("sv"),
+    rating: null,
+  }));
+  m.save.mockImplementation(async (_u, _id, patch) => {
+    listed = patch.on_watchlist;
+  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <QuickAdd film={film} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("button", { name: /İzleme listende/, pressed: true });
+  fireEvent.click(screen.getByRole("button", { name: /İzledim/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Puansız arşive ekle" }));
+  await screen.findByRole("button", { name: /İzledim işaretini kaldır/, pressed: true });
+  expect(
+    screen.getByRole("button", { name: /İzleme listesine ekle/, pressed: false }),
+  ).toBeInTheDocument();
+  m.success.mock.calls[0]![1].action.onClick();
+  await screen.findByRole("button", { name: /İzleme listende/, pressed: true });
+  expect(screen.getByRole("button", { name: /İzledim ·/, pressed: false })).toBeInTheDocument();
+});

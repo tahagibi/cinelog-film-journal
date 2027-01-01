@@ -49,7 +49,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
   const ensure = useServerFn(ensureFilm);
   const qc = useQueryClient();
   // All posters share the same history request as the vault and the feed.
-  const { data: watched } = useQuery({
+  const { data: watched, isPending: checkingVault } = useQuery({
     queryKey: ["vault", "history", userId, userId],
     queryFn: () => watchedHistory(userId!),
     enabled: !!userId,
@@ -58,7 +58,22 @@ export function QuickAdd({ film }: { film: FilmLite }) {
       return index.has(film.ref) || (!!film.tmdbRef && index.has(film.tmdbRef));
     },
   });
-  const label = tr ? "İzleme listesine ekle" : "Add to watchlist";
+  const { data: listed, isPending: checkingList } = useQuery({
+    queryKey: ["watchlist", "history", userId, userId],
+    queryFn: () => watchedHistory(userId!, true),
+    enabled: !!userId,
+    select: (rows) => {
+      const index = watchedIndex(rows);
+      return index.has(film.ref) || (!!film.tmdbRef && index.has(film.tmdbRef));
+    },
+  });
+  const label = listed
+    ? tr
+      ? "İzleme listende"
+      : "On your watchlist"
+    : tr
+      ? "İzleme listesine ekle"
+      : "Add to watchlist";
   const seenLabel = watched
     ? tr
       ? "İzledim işaretini kaldır"
@@ -194,12 +209,27 @@ export function QuickAdd({ film }: { film: FilmLite }) {
       <button
         type="button"
         disabled={!!busy || !userId}
-        className={quickStyle}
+        aria-pressed={!!listed}
+        aria-busy={checkingList || busy === "list"}
+        className={
+          quickStyle +
+          " aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        }
         aria-label={label + " · " + film.title}
         title={label}
-        onClick={() => void updateFilm("list")}
+        onClick={() =>
+          listed
+            ? toast(tr ? "Zaten izleme listende" : "Already on your watchlist")
+            : void updateFilm("list")
+        }
       >
-        {busy === "list" ? <LoaderCircle className="size-4 animate-spin" /> : <Plus size={17} />}
+        {busy === "list" || checkingList ? (
+          <LoaderCircle className="size-4 animate-spin" />
+        ) : listed ? (
+          <Check size={17} />
+        ) : (
+          <Plus size={17} />
+        )}
       </button>
       <button
         type="button"
@@ -213,7 +243,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
         title={seenLabel}
         onClick={() => (watched ? void updateFilm("unwatch") : (setStars(null), setRate(true)))}
       >
-        {busy === "watched" || busy === "unwatch" ? (
+        {checkingVault || busy === "watched" || busy === "unwatch" ? (
           <LoaderCircle className="size-4 animate-spin" />
         ) : watched ? (
           <Check size={17} />
