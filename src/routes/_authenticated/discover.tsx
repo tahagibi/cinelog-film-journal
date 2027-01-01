@@ -262,16 +262,10 @@ function Discover() {
                     ? "Bana bir film seç"
                     : "Pick a film for me"}
               </Button>
-              {selected && (
-                <Link
-                  className="underline"
-                  aria-live="polite"
-                  to="/film/$ref"
-                  params={{ ref: selected.ref }}
-                >
-                  <FilmName filmRef={selected.ref} title={selected.title} inline /> {selected.year}
-                </Link>
-              )}
+              <span className="sr-only" role="status" aria-atomic="true">
+                {selected &&
+                  `${tr ? "Rastgele seçim" : "Random pick"} · ${selected.title} ${selected.year ?? ""}`}
+              </span>
             </div>
           )}
           {catalogue && !theatrical && (
@@ -299,7 +293,14 @@ function Discover() {
               title={series ? (tr ? "Dizi bulunamadı" : "No series found") : t("No films found")}
             />
           ) : (
-            <FilmGrid items={visible} />
+            <FilmGrid
+              items={
+                selected
+                  ? [selected, ...visible.filter((item) => item.ref !== selected.ref)]
+                  : visible
+              }
+              selectedRef={selected?.ref}
+            />
           )}
           {films.hasNextPage && (
             <More
@@ -352,8 +353,10 @@ function Discover() {
 function FilmGrid({
   items,
   picks = false,
+  selectedRef,
 }: {
   picks?: boolean;
+  selectedRef?: string | undefined;
   items: (FilmLite & { reason?: string | null; score?: number | null; match?: number | null })[];
 }) {
   const { t, lang } = useLang();
@@ -363,8 +366,17 @@ function FilmGrid({
         <li key={f.ref} className="group relative min-w-0">
           <QuickAdd film={f} />
           <Link to="/film/$ref" params={{ ref: f.ref }} className="group block">
-            <div className="relative">
+            <div
+              className={
+                f.ref === selectedRef ? "relative rounded-xl ring-2 ring-primary" : "relative"
+              }
+            >
               <Poster filmRef={f.ref} src={f.posterUrl} title={f.title} />
+              {f.ref === selectedRef && (
+                <span className="absolute inset-x-1 bottom-1 rounded-lg bg-primary px-1 py-1 text-center text-xs font-semibold text-primary-foreground">
+                  {lang === "tr" ? "Rastgele seçim" : "Random pick"}
+                </span>
+              )}
               {f.match != null && (
                 <span className="absolute left-1 top-1 rounded-full bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground">
                   {f.match}% <span className="sr-only">{t("match")}</span>
