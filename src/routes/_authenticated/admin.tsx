@@ -1,3 +1,4 @@
+import { ManagementReport, DeleteMember } from "@/components/management-report";
 import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
@@ -271,6 +272,7 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
             </span>
           </div>
         </section>
+        <ManagementReport id={id} />
         <Office />
         <AnnouncementControl id={id} />
         <nav
@@ -438,7 +440,12 @@ function Dashboard({ tr, id }: { tr: boolean; id: string }) {
                       />
                     </div>
                   )}
-                  {row.id !== id && <AccountControl row={row} />}
+                  {row.id !== id && (
+                    <>
+                      <AccountControl row={row} />
+                      <DeleteMember row={row} />
+                    </>
+                  )}
                 </div>
               </ResumeDetails>
             ) : (

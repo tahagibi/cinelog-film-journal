@@ -318,8 +318,8 @@ function Catalog({ mode }: { mode: CatalogMode }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">
             {tr
-              ? "Kaldırılan içerikler 30 gün içinde geri yüklenebilir."
-              : "Removed items can be restored for 30 days."}
+              ? "Kaldırılan içerikler 30 gün içinde geri yüklenebilir. Kalıcı silme sonrası kalan yanıtları Sistem sağlığı bölümünden kontrol edebilirsin."
+              : "Removed items can be restored for 30 days. Check System health for remaining replies after permanent deletion."}
           </p>
           <EmptyTrash userId={userId} />
         </div>
