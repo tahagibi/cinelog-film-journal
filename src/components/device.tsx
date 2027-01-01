@@ -1,11 +1,18 @@
 import { refreshAccess } from "@/lib/access-cache";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { signalStatus } from "@/lib/chat.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { clearCopies, getExclusions, getTopic, syncLibrary } from "@/lib/device.functions";
-import { cloudJSON, libraryData, syncPlan, type CloudCopy } from "@/lib/device-sync";
+import {
+  cloudJSON,
+  libraryData,
+  syncPlan,
+  normalizedBase,
+  pendingFields,
+  type CloudCopy,
+} from "@/lib/device-sync";
 import { useMe } from "@/hooks/use-me";
 import { initial, useLibrary } from "@/hooks/use-library";
 import { useLang } from "@/lib/i18n";
@@ -147,8 +154,86 @@ function PublishChanges({ me, revision }: { me: string; revision: string }) {
     </Button>
   ) : null;
 }
-const blankLibrary = JSON.stringify(libraryData(initial));
-function AutoSync({ me }: { me: string }) {
+const blankLibrary = cloudJSON(libraryData(initial));
+function subscribeBase(notify: () => void) {
+  window.addEventListener("storage", notify);
+  window.addEventListener("cinelog-sync", notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener("cinelog-sync", notify);
+  };
+}
+function useBase(key: string) {
+  const raw = useSyncExternalStore(
+    subscribeBase,
+    () => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  return normalizedBase(raw);
+}
+function pendingLabel(local: string, base: string | null, tr: boolean) {
+  const fields = pendingFields(local, base, blankLibrary);
+  const names = {
+    lists: ["Listeler", "Lists"],
+    favorites: ["Favoriler", "Favourites"],
+    pins: ["Sabitler", "Pins"],
+    saved: ["Kaydedilenler", "Bookmarks"],
+    rewatches: ["Tekrar izlemeler", "Rewatches"],
+    goals: ["Hedefler", "Goals"],
+    disabledEvents: ["Bildirimler", "Notifications"],
+    dismissed: ["Öneriler", "Recommendations"],
+    hiddenReviews: ["Gizlenenler", "Hidden content"],
+    large: ["Yazı boyutu", "Text size"],
+    motion: ["Hareket", "Motion"],
+    hideWatched: ["İzlenenler filtresi", "Watched filter"],
+    muted: ["Sessize alınanlar", "Muted accounts"],
+    cover: ["Kapak", "Cover"],
+    showcase: ["Liste görünürlüğü", "List visibility"],
+  };
+  return fields.map((k) => names[k][tr ? 0 : 1]).join(", ");
+}
+export function SyncStatus({ me }: { me: string }) {
+  const { prefs } = useLibrary(),
+    tr = useLang().lang === "tr";
+  const base = useBase("cinelog-base:" + me);
+  const local = cloudJSON(libraryData(prefs));
+  const changes = pendingLabel(local, base, tr);
+  return (
+    <div role="status" className="rounded-xl border bg-background p-3 text-sm">
+      <strong>
+        {!prefs.autoSync
+          ? tr
+            ? "Otomatik eşitleme kapalı"
+            : "Automatic sync off"
+          : changes
+            ? tr
+              ? "Eşitleme bekliyor"
+              : "Sync pending"
+            : tr
+              ? "Yerel değişiklik beklemiyor"
+              : "No pending local changes"}
+      </strong>
+      {changes && <p className="mt-1 text-muted-foreground">{changes}</p>}
+      {prefs.pendingShowcase && (
+        <p>{tr ? "Profil güncellemesi bekliyor" : "Profile update pending"}</p>
+      )}
+      {(changes || prefs.pendingShowcase || !prefs.autoSync) && (
+        <p className="mt-2 text-xs text-gold">
+          {tr
+            ? "Tarayıcı verilerini temizlemeden önce eşitlemeyi tamamla veya dosya yedeği al."
+            : "Finish syncing or export a backup before clearing browser data."}
+        </p>
+      )}
+    </div>
+  );
+}
+export function AutoSync({ me }: { me: string }) {
   const { prefs, update } = useLibrary(),
     qc = useQueryClient(),
     sync = useServerFn(syncLibrary);
@@ -162,14 +247,9 @@ function AutoSync({ me }: { me: string }) {
     retry: 1,
     gcTime: 0,
   });
-  const local = JSON.stringify(libraryData(prefs));
-  const [base, setBase] = useState(() => {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  });
+  const local = cloudJSON(libraryData(prefs));
+  const base = useBase(key);
+  const writing = useRef(false);
   const [error, setError] = useState(false),
     [busy, setBusy] = useState(false);
   const active = useRef(true);
@@ -179,14 +259,20 @@ function AutoSync({ me }: { me: string }) {
       active.current = false;
     };
   }, []);
-  const remote = cloud.data;
+  const remote = useMemo(() => {
+    const copy = cloud.data;
+    return copy?.data && copy.data.cover === undefined
+      ? { ...copy, data: { ...copy.data, cover: prefs.cover } }
+      : copy;
+  }, [cloud.data, prefs.cover]);
   const plan = remote === undefined ? null : syncPlan(local, base, remote, blankLibrary);
   function remember(value: string) {
     localStorage.setItem(key, value);
-    setBase(value);
+    window.dispatchEvent(new Event("cinelog-sync"));
   }
   async function apply(action: "upload" | "download" | "same", copy: CloudCopy | null) {
-    if (busy || !active.current) return;
+    if (busy || writing.current || !active.current) return;
+    writing.current = true;
     setBusy(true);
     try {
       if (action === "upload") {
@@ -198,7 +284,7 @@ function AutoSync({ me }: { me: string }) {
       } else if (action === "download" && copy?.data) {
         if (
           !update((current) => {
-            if (!current.autoSync || JSON.stringify(libraryData(current)) !== local) throw Error();
+            if (!current.autoSync || cloudJSON(libraryData(current)) !== local) throw Error();
             return {
               ...copy.data,
               cover: copy.data!.cover ?? current.cover,
@@ -207,7 +293,8 @@ function AutoSync({ me }: { me: string }) {
           })
         )
           throw Error();
-        remember(cloudJSON(copy.data));
+        remember(cloudJSON({ ...copy.data, cover: copy.data.cover ?? prefs.cover }));
+        toast.success(tr ? "Arşivin bu cihaza aktarıldı" : "Library restored on this device");
       } else remember(local);
     } catch {
       if (active.current) {
@@ -215,6 +302,7 @@ function AutoSync({ me }: { me: string }) {
         void cloud.refetch();
       }
     } finally {
+      writing.current = false;
       if (active.current) setBusy(false);
     }
   }
@@ -235,15 +323,71 @@ function AutoSync({ me }: { me: string }) {
       (plan === "same" && base === local)
     )
       return;
-    const handle = setTimeout(() => void run.current(plan, remote), 900);
-    return () => clearTimeout(handle);
+    const flush = () => void run.current(plan, remote);
+    const hide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    const handle = setTimeout(flush, plan === "upload" ? 400 : 0);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearTimeout(handle);
+      document.removeEventListener("visibilitychange", hide);
+    };
   }, [plan, remote, base, local, error, busy, cloud.isFetching, cloud.isError]);
-  if (!error && !cloud.isError && plan !== "conflict") return null;
+  const pending = plan !== "same" && plan !== "download" && !!pendingLabel(local, base, tr);
+  useEffect(() => {
+    if (!pending && !prefs.pendingShowcase) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending, prefs.pendingShowcase]);
+  useEffect(() => {
+    const reconnect = () => {
+      setError(false);
+      void qc.invalidateQueries({ queryKey: ["device-copy", me] });
+    };
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, [qc, me]);
+  if (!error && !cloud.isError && plan !== "conflict") {
+    if (!pending && plan !== "download") return null;
+    return (
+      <div
+        role="status"
+        className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-2 text-xs text-muted-foreground"
+      >
+        <span className="size-2 rounded-full bg-gold" />
+        {plan === "download"
+          ? tr
+            ? "Arşiv geri yükleniyor…"
+            : "Restoring library…"
+          : cloud.isPaused
+            ? tr
+              ? "Çevrimdışı · Eşitleme bekliyor"
+              : "Offline · Sync pending"
+            : tr
+              ? "Eşitleniyor…"
+              : "Syncing…"}
+        {pending && <span>{pendingLabel(local, base, tr)}</span>}
+      </div>
+    );
+  }
   return (
     <div
       role="alert"
       className="p-3 border rounded-xl bg-card text-sm flex flex-wrap items-center gap-2"
     >
+      {pending && (
+        <p className="w-full text-xs text-gold">
+          {tr ? "Bekleyen değişiklikler" : "Pending changes"} · {pendingLabel(local, base, tr)}.{" "}
+          {tr
+            ? "Eşitlemeden tarayıcı verilerini temizleme."
+            : "Do not clear site data before syncing."}
+        </p>
+      )}
       {plan === "conflict" && remote ? (
         <>
           {!remote.data
@@ -328,6 +472,7 @@ export function SyncSetting() {
             : "Sync cover photo, list visibility, lists, favourites, bookmarks, pins, goals, rewatches, mutes, hidden items, display and notification preferences. On by default on new devices. Enable it here on devices where it was off. Turning it off keeps the cloud copy."}
         </small>
       </label>
+      {userId && <SyncStatus me={userId} />}
       <Button
         variant="outline"
         size="sm"

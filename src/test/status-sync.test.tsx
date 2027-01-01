@@ -117,7 +117,7 @@ it("publishes profile edits without manual setup, excludes private lists and han
     expect(publish).toHaveBeenLastCalledWith({ data: expect.objectContaining({ cover: "" }) });
     expect(publish).toHaveBeenCalledTimes(2);
     expect(el.textContent).toContain("Gizli");
-    act(() => el.querySelector("button")!.click());
+    act(() => el.querySelector<HTMLButtonElement>('button[aria-label^="secret ·"]')!.click());
     expect(el.textContent).toContain("Herkese açık");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
@@ -125,7 +125,7 @@ it("publishes profile edits without manual setup, excludes private lists and han
     expect(publish).toHaveBeenLastCalledWith({
       data: { lists: [{ name: "secret", films: [] }], remove: [] },
     });
-    act(() => el.querySelector("button")!.click());
+    act(() => el.querySelector<HTMLButtonElement>('button[aria-label^="secret ·"]')!.click());
     expect(el.textContent).toContain("Gizli");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);

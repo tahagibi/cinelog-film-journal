@@ -607,6 +607,24 @@ export async function personalReplies(me: string, page: number) {
   return data.map((r) => ({ id: r.id, review: r.review_id, text: parseReply(r.body).text }));
 }
 
+export async function profileConnections(
+  ownerId: string,
+  kind: "followers" | "following",
+  page: number,
+  search: string,
+) {
+  type Person = Pick<Profile, "user_id" | "display_name" | "username" | "avatar_url">;
+  const db = supabase as unknown as import("@supabase/supabase-js").SupabaseClient;
+  const { data, error } = await db.rpc("profile_connections", {
+    owner_id: ownerId,
+    incoming: kind === "followers",
+    page_number: page,
+    search_term: search.trim().replace(/^@/, "").slice(0, 60),
+  });
+  fail(error, "Could not load who you follow.");
+  return Array.isArray(data) ? (data as Person[]) : [];
+}
+
 export async function connections(
   me: string,
   kind: "followers" | "following",

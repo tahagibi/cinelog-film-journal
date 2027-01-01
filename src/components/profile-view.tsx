@@ -222,7 +222,7 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
               message={t("Could not load follower counts.")}
               onRetry={() => void counts.refetch()}
             />
-          ) : mine ? (
+          ) : allowed && !blocked ? (
             <>
               <Connections me={id} kind="followers" total={counts.data?.followers} />
               <Connections me={id} kind="following" total={counts.data?.following} />

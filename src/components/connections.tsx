@@ -6,7 +6,7 @@ import { OfficialMark } from "./official";
 
 import { Link } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { connections } from "@/lib/api";
+import { connections, profileConnections } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { MemberAvatar } from "./member-avatar";
 import { FollowButton } from "./follow-button";
@@ -31,14 +31,18 @@ export function Connections({
   const tr = lang === "tr";
   const list = useInfiniteQuery({
     queryKey: ["follows", "connections", userId, me, kind, q],
-    enabled: open,
+    enabled: open && !!userId,
+    gcTime: 0,
+    staleTime: 0,
+    refetchInterval: open ? 30000 : false,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => connections(me, kind, pageParam, q),
+    queryFn: ({ pageParam }) =>
+      (me === userId ? connections : profileConnections)(me, kind, pageParam, q),
     getNextPageParam: (p, pages) => (p.length > 30 ? pages.length : undefined),
   });
   return (
     <Dialog
-      open={open}
+      open={open && !!userId}
       onOpenChange={(v) => {
         setOpen(v);
         setQ("");
@@ -69,7 +73,7 @@ export function Connections({
             <CineLoading compact />
           ) : list.isError ? (
             <ErrorNote
-              message={t("Could not load who you follow.")}
+              message={tr ? "Takip listesi yüklenemedi." : "Could not load this list."}
               onRetry={() => void list.refetch()}
             />
           ) : !list.data.pages[0]?.length ? (
