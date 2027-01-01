@@ -72,3 +72,17 @@ export const TMDB_GENRES: Record<number, string> = {
 export const seriesGenres = [28, 12, 16, 35, 80, 99, 18, 10751, 14, 9648, 878, 10752, 37].map(
   (id) => TMDB_GENRES[id]!,
 );
+
+// Exhaust unseen matches across pages before beginning another round.
+export function randomPick(items: PickFilm[], history: string[], previous: string, more: boolean) {
+  const used = new Set(history);
+  const fresh = items.filter((film) => !used.has(film.ref) && film.ref !== previous);
+  if (!fresh.length && (more || !items.length)) return null;
+  const pool = fresh.length
+    ? fresh
+    : items.length > 1
+      ? items.filter((f) => f.ref !== previous)
+      : items;
+  const ref = pool[Math.floor(Math.random() * pool.length)]!.ref;
+  return { ref, history: fresh.length ? [...history, ref] : [ref], remaining: pool.length - 1 };
+}

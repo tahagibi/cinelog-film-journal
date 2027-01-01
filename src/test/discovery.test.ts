@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { TMDB_GENRES, cataloguePicks, filterFilms } from "@/lib/discovery";
+import { TMDB_GENRES, cataloguePicks, filterFilms, randomPick } from "@/lib/discovery";
 import { searchMovies } from "@/lib/tmdb.server";
 
 const films = ["a", "b", "c"].map((ref, i) => ({
@@ -99,5 +99,27 @@ describe("Discovery", () => {
       return { ok: true, json: async () => ({ total_pages: 2, results: [] }) };
     });
     expect(await searchMovies("Kış Uykusu", "Popular", 2)).toEqual({ more: false, results: [] });
+  });
+});
+
+describe("Discover random picks", () => {
+  const items = cataloguePicks(films, reviews, "Trending", now);
+  it("waits for the next page before repeating, then starts a new round without a consecutive repeat", () => {
+    const history = items.map((f) => f.ref);
+    expect(randomPick(items, history, "a", true)).toBeNull();
+    const more = [...items, { ...items[0]!, ref: "d" }];
+    const last = randomPick(more, history, "a", false)!;
+    expect(last.ref).toBe("d");
+    expect(last.history).toEqual([...history, "d"]);
+    const next = randomPick(more, last.history, "d", false)!;
+    expect(next.ref).not.toBe("d");
+    expect(next.history).toEqual([next.ref]);
+  });
+  it("handles empty and single-result filters", () => {
+    expect(randomPick([], [], "", false)).toBeNull();
+    const single = items.slice(0, 1);
+    const ref = single[0]!.ref;
+    expect(randomPick(single, [ref], ref, true)).toBeNull();
+    expect(randomPick(single, [ref], ref, false)?.ref).toBe(ref);
   });
 });
