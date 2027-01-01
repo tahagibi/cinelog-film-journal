@@ -1820,7 +1820,10 @@ function Group({
                     )}
                   {o.approved ? (
                     <span className="text-xs">
-                      {o.votes} · {sum ? Math.round((o.votes / sum) * 100) : 0}%
+                      {o.votes} ·{" "}
+                      {(sum ? o.votes / sum : 0).toLocaleString(tr ? "tr" : "en", {
+                        style: "percent",
+                      })}
                     </span>
                   ) : (
                     <small>{tr ? "Onay bekliyor" : "Pending"}</small>

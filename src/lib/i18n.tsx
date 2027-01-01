@@ -4,6 +4,34 @@ export type Lang = "en" | "tr";
 
 // Keys are the English text, so a missing entry still reads correctly.
 const TR: Record<string, string> = {
+  "Could not save changes": "Değişiklikler kaydedilemedi.",
+  "Could not set up your profile.": "Profilin oluşturulamadı.",
+  "Could not load trending reviews.": "Trend incelemeler yüklenemedi.",
+  "Could not load your watchlist.": "İzleme listen yüklenemedi.",
+  "Could not load profiles.": "Profiller yüklenemedi.",
+  "Could not save that.": "Kaydedilemedi. Lütfen tekrar dene.",
+  "Could not load your feed.": "Akışın yüklenemedi.",
+  "Could not load your notes.": "Notların yüklenemedi.",
+  "Could not load community reviews.": "Topluluk incelemeleri yüklenemedi.",
+  "Could not check recipients.": "Alıcılar kontrol edilemedi.",
+  "Could not load ratings.": "Puanlar yüklenemedi.",
+  "Could not save your notes.": "Notların kaydedilemedi.",
+  "Could not load suggestions.": "Öneriler yüklenemedi.",
+  "Could not load your log for this film.": "Bu filmin izleme bilgileri yüklenemedi.",
+  "Failed to fetch": "Bağlantını kontrol edip tekrar dene.",
+  "Load failed": "Yüklenemedi. Lütfen tekrar dene.",
+  "Network request failed": "Bağlantını kontrol edip tekrar dene.",
+  "Forgot password": "Şifremi unuttum",
+  "Set password": "Şifre belirle",
+  "Change email": "E-postayı değiştir",
+  "Admin panel": "Yönetim paneli",
+  Messages: "Mesajlar",
+  Notifications: "Bildirimler",
+  Bookmarks: "Kaydedilenler",
+  Film: "Film",
+  Post: "Gönderi",
+  Close: "Kapat",
+  Reload: "Yenile",
   "You already reviewed this film. Edit it on the film page.":
     "Bu filme zaten bir inceleme yazdın. Film sayfasından düzenleyebilirsin.",
   Review: "İnceleme",
@@ -216,8 +244,45 @@ export const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void }>({
   setLang: () => {},
 });
 
+export function translate(lang: Lang, key: string) {
+  return lang === "tr" && Object.hasOwn(TR, key) ? TR[key]! : key;
+}
+export function pageTitle(lang: Lang, pathname: string, tab?: string) {
+  const sections: Record<string, string> = {
+    login: "Sign in",
+    register: "Create account",
+    "forgot-password": "Forgot password",
+    password: "Set password",
+    "account-email": "Change email",
+    feed: "Feed",
+    discover: "Discover",
+    film: "Film",
+    profile: "Profile",
+    review: "Review",
+    settings: "Settings",
+    u: "Member",
+    vault: "My Vault",
+    watchlist: "Watchlist",
+    admin: "Admin panel",
+  };
+  const tabs: Record<string, string> = {
+    messages: "Messages",
+    notifications: "Notifications",
+    saved: "Bookmarks",
+    post: "Post",
+    explore: "Explore",
+  };
+  const section = pathname.split("/")[1] ?? "";
+  const key =
+    section === "feed" && tab && Object.hasOwn(tabs, tab)
+      ? tabs[tab]
+      : Object.hasOwn(sections, section)
+        ? sections[section]
+        : undefined;
+  return key ? translate(lang, key) + " · CineLog" : "CineLog";
+}
 export function useLang() {
   const { lang, setLang } = useContext(Ctx);
-  const t = (s: string) => (lang === "tr" ? (TR[s] ?? s) : s);
+  const t = (s: string) => translate(lang, s);
   return { lang, setLang, t };
 }

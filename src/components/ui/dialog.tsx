@@ -6,6 +6,11 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+import { useLang } from "@/lib/i18n";
+function CloseLabel() {
+  const { lang } = useLang();
+  return <span className="sr-only">{lang === "tr" ? "Kapat" : "Close"}</span>;
+}
 const Dialog = DialogPrimitive.Root;
 
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -46,7 +51,7 @@ const DialogContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background cursor-pointer transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
+        <CloseLabel />
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>

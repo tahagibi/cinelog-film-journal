@@ -204,7 +204,11 @@ export function ReviewCard({ review, full = false }: { review: ReviewItem; full?
                         : plural(review.helpfulCount, "rating")
                     }
                   >
-                    {t("Helpful")} {review.helpfulAvg.toFixed(1)}
+                    {t("Helpful")}{" "}
+                    {review.helpfulAvg.toLocaleString(lang, {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}
                     <span className="sr-only">
                       {" "}
                       {lang === "tr" ? "/ 5 · " : "out of 5 from "}

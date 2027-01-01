@@ -472,7 +472,7 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
   const visiblePins = mine && prefs.pins.length ? prefs.pins : pins;
   const tabs: Record<string, string> = {
     posts: tr ? "Gönderiler" : "Posts",
-    reposts: tr ? "Repostlar" : "Reposts",
+    reposts: tr ? "Yeniden paylaşımlar" : "Reposts",
     reviews: t("Reviews"),
     films: t("Films watched"),
     ...(mine
@@ -531,7 +531,9 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
           <p>
             {tr ? "Film zevki uyumu" : "Taste match"} ·{" "}
             <strong className="text-gold">
-              {compare.data.score === null ? "—" : compare.data.score + "%"}
+              {compare.data.score === null
+                ? "—"
+                : (compare.data.score / 100).toLocaleString(lang, { style: "percent" })}
             </strong>{" "}
             · {compare.data.shared} {tr ? "ortak film" : "films in common"}
           </p>
@@ -569,7 +571,10 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
                 {year - 1} · {previous.count} {tr ? "izleme" : "viewings"} ·{" "}
                 {tr ? "Değişim" : "Change"} {summary.count > previous.count ? "+" : ""}
                 {summary.count - previous.count} (
-                {Math.round((100 * (summary.count - previous.count)) / previous.count)}%)
+                {((summary.count - previous.count) / previous.count).toLocaleString(lang, {
+                  style: "percent",
+                })}
+                )
               </p>
             )}
             <div className="grid gap-4 sm:grid-cols-2">

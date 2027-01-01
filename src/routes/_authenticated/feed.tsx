@@ -369,7 +369,12 @@ function Stream() {
         <div className="mt-3 grid grid-cols-2 gap-3">
           <div className="rounded-[14px] border border-border bg-card p-4">
             <div className="font-display text-[22px] font-semibold text-gold">
-              {stats.data?.avg_rating != null ? Number(stats.data.avg_rating).toFixed(1) : "–"}
+              {stats.data?.avg_rating != null
+                ? Number(stats.data.avg_rating).toLocaleString(lang, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })
+                : "–"}
             </div>
             <div className="mt-1 text-[11px] text-muted-foreground">{t("avg rating")}</div>
           </div>

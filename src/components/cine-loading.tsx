@@ -1,3 +1,4 @@
+import { useLang } from "@/lib/i18n";
 import { Brand } from "./brand";
 
 // Reuse the landing artwork without waiting on a film query or a signed-in session.
@@ -14,6 +15,7 @@ export function CineLoading({
   compact?: boolean;
   inline?: boolean;
 }) {
+  const { lang } = useLang();
   return (
     <div
       className={"cine-wait " + (compact ? "cine-small" : inline ? "cine-panel" : "cine-screen")}
@@ -34,13 +36,11 @@ export function CineLoading({
       <Brand />
       {!compact && !inline && (
         <button className="cine-retry" type="button" onClick={() => window.location.reload()}>
-          Yenile · Reload
+          {lang === "tr" ? "Yenile" : "Reload"}
         </button>
       )}
       <div className="cine-progress" aria-hidden="true" />
-      <span className="sr-only">
-        <span lang="tr">Yükleniyor</span> · Loading
-      </span>
+      <span className="sr-only">{lang === "tr" ? "Yükleniyor" : "Loading"}</span>
     </div>
   );
 }

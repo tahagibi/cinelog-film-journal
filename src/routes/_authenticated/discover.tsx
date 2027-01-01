@@ -376,7 +376,15 @@ function FilmGrid({
             </span>
             <span className="flex flex-wrap justify-between text-xs text-muted-foreground">
               {f.year}
-              {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
+              {f.score != null && (
+                <span className="text-gold">
+                  ★{" "}
+                  {f.score.toLocaleString(lang, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}
+                </span>
+              )}
             </span>
           </Link>
           {picks && <PickOptions film={f} />}

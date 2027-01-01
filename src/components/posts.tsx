@@ -660,7 +660,7 @@ export function Repost({ target }: { target: { original?: string; review?: strin
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm">
-          <Repeat2 /> Repost
+          <Repeat2 /> {tr ? "Yeniden paylaş" : "Repost"}
         </Button>
       </DialogTrigger>
       <DialogContent aria-describedby={undefined}>
@@ -675,7 +675,7 @@ export function Repost({ target }: { target: { original?: string; review?: strin
             )
           }
         >
-          Repost
+          {tr ? "Yeniden paylaş" : "Repost"}
         </Button>
         <p>{tr ? "Alıntıla" : "Quote"}</p>
         <Compose target={target} done={() => setOpen(false)} />

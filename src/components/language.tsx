@@ -31,11 +31,17 @@ export function LangProvider({ children }: { children: ReactNode }) {
 export function LangSwitch() {
   const { lang, setLang } = useLang();
   return (
-    <div className="flex gap-1 text-xs" role="group" aria-label="Language / Dil">
+    <div
+      className="flex gap-1 text-xs"
+      role="group"
+      aria-label={lang === "tr" ? "Dil" : "Language"}
+    >
       {(["en", "tr"] as const).map((l) => (
         <button
           key={l}
           type="button"
+          lang={l}
+          title={l === "tr" ? "Türkçe" : "English"}
           aria-pressed={lang === l}
           onClick={() => setLang(l)}
           className={

@@ -127,7 +127,7 @@ export function Reposts({
   if (!rows.length && !q.hasNextPage && !q.isError) {
     if (!standalone) return null;
     if (q.isPending) return <ReviewSkeleton />;
-    return <EmptyState title={tr ? "Gösterilecek repost yok" : "No reposts to show"} />;
+    return <EmptyState title={tr ? "Henüz yeniden paylaşım yok" : "No reposts to show"} />;
   }
   return (
     <div className="space-y-4">

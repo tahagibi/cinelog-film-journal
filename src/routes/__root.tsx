@@ -1,6 +1,6 @@
 import { guardTouchPans } from "@/lib/touch-pan";
 import { afterLogin } from "@/lib/account-path";
-import { useLang } from "@/lib/i18n";
+import { useLang, pageTitle } from "@/lib/i18n";
 import { CineLoading } from "@/components/cine-loading";
 import { supabase } from "@/integrations/supabase/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -163,6 +163,15 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 // The hosted font stylesheet must not block first paint.
+function LocalizedTitle() {
+  const { lang } = useLang();
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const search = useRouterState({ select: (s) => s.location.searchStr });
+  useEffect(() => {
+    document.title = pageTitle(lang, path, new URLSearchParams(search).get("tab") ?? undefined);
+  }, [path, search, lang]);
+  return null;
+}
 function RootComponent() {
   useEffect(guardTouchPans, []);
   const landing = useRouterState({
@@ -219,6 +228,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <LangProvider>
+        <LocalizedTitle />
         {waiting ? (
           <>
             <CineLoading />

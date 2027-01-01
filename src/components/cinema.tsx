@@ -98,7 +98,11 @@ export function Artist({
               <strong>
                 {tr ? "Filmografi" : "Filmography"} · {person.watched.length}/{items.length}{" "}
                 {items.length > 0 &&
-                  "(" + Math.round((100 * person.watched.length) / items.length) + "%)"}
+                  "(" +
+                    (person.watched.length / items.length).toLocaleString(lang, {
+                      style: "percent",
+                    }) +
+                    ")"}
               </strong>
               <ChoiceMenu
                 aria-label={tr ? "Sırala" : "Sort"}
@@ -125,7 +129,15 @@ export function Artist({
                       <FilmName filmRef={f.ref} title={f.title} />
                     </span>
                     {f.year}{" "}
-                    {f.score != null && <span className="text-gold">★ {f.score.toFixed(1)}</span>}
+                    {f.score != null && (
+                      <span className="text-gold">
+                        ★{" "}
+                        {f.score.toLocaleString(lang, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}
+                      </span>
+                    )}
                     {f.director && <p>{tr ? "Yönetmen" : "Director"}</p>}
                     {person.watched.includes(f.ref) && <p>✓ {t("Watched")}</p>}
                   </Link>
@@ -256,7 +268,13 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
             CineLog · {count} {tr ? "oy" : count === 1 ? "rating" : "ratings"}
           </div>
           <strong className="font-display text-2xl text-gold">
-            {id && q.isPending ? "…" : (average?.toFixed(1) ?? "—")} / 5
+            {id && q.isPending
+              ? "…"
+              : (average?.toLocaleString(lang, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                }) ?? "—")}{" "}
+            / 5
           </strong>
         </div>
         {info?.score != null && info.score > 0 && (
@@ -264,7 +282,13 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
             <div className="text-xs text-muted-foreground">
               TMDB {info?.votes ? "· " + info.votes.toLocaleString(lang) : ""}
             </div>
-            <strong className="font-display text-2xl">{info?.score?.toFixed(1) ?? "—"} / 10</strong>
+            <strong className="font-display text-2xl">
+              {info?.score?.toLocaleString(lang, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              }) ?? "—"}{" "}
+              / 10
+            </strong>
           </div>
         )}
         {friendMean !== null && (
@@ -272,7 +296,13 @@ export function Audience({ id, info }: { id: string | null; info: Info | null })
             <p className="text-xs text-muted-foreground">
               {tr ? "Takip ettiklerin" : "Your circle"}
             </p>
-            <strong className="font-display text-2xl">{friendMean.toFixed(1)} / 5</strong>
+            <strong className="font-display text-2xl">
+              {friendMean.toLocaleString(lang, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })}{" "}
+              / 5
+            </strong>
           </div>
         )}{" "}
         {info?.clip && (
