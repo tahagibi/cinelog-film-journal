@@ -1,3 +1,4 @@
+import { clearViews } from "@/lib/view-memory";
 import { guardTouchPans } from "@/lib/touch-pan";
 import { afterLogin } from "@/lib/account-path";
 import { useLang, pageTitle } from "@/lib/i18n";
@@ -212,6 +213,7 @@ function RootComponent() {
         event === "SIGNED_OUT" ||
         (event === "SIGNED_IN" && session?.user.id && active && session.user.id !== active)
       ) {
+        clearViews();
         queryClient.clear();
         window.location.replace("/");
       }

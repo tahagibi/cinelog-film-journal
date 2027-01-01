@@ -1,3 +1,4 @@
+import { readView, writeView, viewLimit, canSaveView } from "@/lib/view-memory";
 import { CineLoading } from "@/components/cine-loading";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
@@ -25,25 +26,39 @@ export const getRouter = () => {
     type Offset = { x: number; y: number };
     const positions = new Map<string, { y: number; panels: Map<string, Offset> }>();
     let cancel = () => {};
-    router.subscribe("onBeforeNavigate", ({ fromLocation }) => {
-      cancel();
-      const key = fromLocation?.state.__TSR_key;
-      if (!key) return;
+    function capture(key?: string) {
+      if (!key || !canSaveView()) return;
       const panels = new Map<string, Offset>();
       document.querySelectorAll<HTMLElement>("[data-resume]").forEach((el) => {
         const name = el.dataset["resume"]!;
         if (el.scrollTop || el.scrollLeft || name === "messages")
           panels.set(name, { x: el.scrollLeft, y: el.scrollTop });
       });
-      if (positions.size >= 80) positions.delete(positions.keys().next().value!);
+      positions.delete(key);
+      if (positions.size >= viewLimit) positions.delete(positions.keys().next().value!);
       positions.set(key, { y: window.scrollY, panels });
+      writeView(key, { position: { y: window.scrollY, panels: [...panels] } });
+    }
+    const saveCurrent = () => capture(window.history.state?.__TSR_key);
+    window.addEventListener("pagehide", saveCurrent);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") saveCurrent();
+    });
+    router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+      cancel();
+      if (fromLocation?.state.__TSR_key !== toLocation.state.__TSR_key)
+        capture(fromLocation?.state.__TSR_key);
     });
     router.subscribe("onRendered", ({ toLocation }) => {
       cancel();
-      const saved = positions.get(toLocation.state.__TSR_key ?? "");
-      if (!saved || (!saved.y && !saved.panels.size)) return;
-      let frame = 0,
-        timeout = 0;
+      const key = toLocation.state.__TSR_key ?? "";
+      const saved = positions.get(key) ?? readView(key).position;
+      if (
+        !saved ||
+        (!saved.y && !(Array.isArray(saved.panels) ? saved.panels.length : saved.panels.size))
+      )
+        return;
+      let frame = 0;
       let y = saved.y;
       const pending = new Map(saved.panels);
       const restore = () => {
@@ -63,15 +78,18 @@ export const getRouter = () => {
         if (!y && !pending.size) cancel();
       };
       const schedule = () => {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(restore);
+        if (!frame)
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            restore();
+          });
       };
       const resize = new ResizeObserver(schedule);
       const mutation = new MutationObserver(schedule);
       const events = ["touchstart", "wheel", "pointerdown", "keydown"];
       cancel = () => {
         cancelAnimationFrame(frame);
-        clearTimeout(timeout);
+
         resize.disconnect();
         document.removeEventListener("load", schedule, true);
         mutation.disconnect();
@@ -83,7 +101,7 @@ export const getRouter = () => {
       document.addEventListener("load", schedule, true);
       resize.observe(document.body);
       mutation.observe(document.body, { childList: true, subtree: true });
-      timeout = window.setTimeout(cancel, 6000);
+      // Stay armed for slow pages until the target is reached, user input or navigation.
       schedule();
     });
   }

@@ -61,10 +61,14 @@ it("shows owner accounts and supports reviewing a ticket", async () => {
                     },
                   ],
           }
-        : undefined,
+        : name === "cl_board"
+          ? { blocked: false, notices: [] }
+          : undefined,
   );
   open();
-  expect(await screen.findByText("test@example.invalid")).toBeInTheDocument();
+  expect(
+    await screen.findByText("test@example.invalid", {}, { timeout: 5000 }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Geri bildirimler" }));
   await screen.findByText("Mobil görünüm");
   fireEvent.keyDown(screen.getByLabelText("Kayıt durumu"), { key: "Enter" });

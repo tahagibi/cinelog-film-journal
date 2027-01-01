@@ -40,3 +40,67 @@ it("merges remote receipts into old and incoming notifications without restoring
   expect(next.items.map((i) => [i.id, i.read])).toEqual([["1", true]]);
   expect(next.removed).toEqual(["2"]);
 });
+
+import { vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readHistory, writeHistory } from "@/lib/history-sync";
+it("transfers references between devices and rehydrates names without exporting photos or requests", async () => {
+  const rpc = vi.fn().mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ error: null });
+  const db = {
+    rpc,
+    from: () => ({
+      select: () => ({
+        in: () => ({ data: [{ user_id: "x", username: "current", display_name: "New" }] }),
+      }),
+    }),
+  } as unknown as SupabaseClient;
+  const blank = await readHistory(db, emptyArchive);
+  await writeHistory(
+    db,
+    {
+      items: [
+        { ...event, read: true },
+        { ...event, id: "request", kind: "request", read: false },
+      ],
+      removed: ["gone"],
+    },
+    blank,
+  );
+  const batch = rpc.mock.calls[1]![1].batch;
+  expect(batch).toEqual([
+    { id: "gone", removed: true },
+    { ...event, actor: "x", seen: true },
+  ]);
+  rpc.mockResolvedValueOnce({ data: batch });
+  const copy = await readHistory(db, emptyArchive);
+  const recovered = mergeArchive(emptyArchive, {
+    incoming: copy.incoming,
+    legacy: [],
+    remote: copy,
+  });
+  expect(recovered.removed).toEqual(["gone"]);
+  expect(recovered.items[0]).toMatchObject({
+    actor: { username: "current", photo: null },
+    read: true,
+  });
+  await writeHistory(db, recovered, copy);
+  expect(rpc).toHaveBeenCalledTimes(3);
+});
+it("paginates beyond 500 and does not re-upload tombstones", async () => {
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({
+      data: Array.from({ length: 500 }, (_, i) => ({
+        cursor_id: i + 1,
+        id: String(i),
+        removed: true,
+      })),
+    })
+    .mockResolvedValueOnce({ data: [{ cursor_id: 501, id: "last", removed: true }] });
+  const db = { rpc } as unknown as SupabaseClient;
+  const history = await readHistory(db, emptyArchive);
+  expect(history.removed).toHaveLength(501);
+  expect(rpc).toHaveBeenLastCalledWith("cl_history_page", { after_seq: 500 });
+  await writeHistory(db, { items: [{ ...event, read: false }], removed: [] }, history);
+  expect(rpc).toHaveBeenCalledTimes(2);
+});

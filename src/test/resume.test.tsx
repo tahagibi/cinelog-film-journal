@@ -70,3 +70,32 @@ it("refetches lost pages only until the saved depth and stops on errors", () => 
     history.replaceState(initial, "");
   }
 });
+
+import { saveField, readView, writeView, viewLimit } from "@/lib/view-memory";
+it("retains more than 80 visits, evicts least recently used entries, and skips search text", () => {
+  sessionStorage.clear();
+  for (let i = 0; i < viewLimit; i++) saveField("v" + i, "settings.section", "data");
+  writeView("v0", { position: { y: 460, panels: [["messages", { x: 0, y: 10 }]] } });
+  saveField("more", "tab", "likes");
+  saveField("v0", "chat.search.xyz", "secret");
+  expect(readView("v0")).toEqual({
+    fields: { "settings.section": "data" },
+    position: { y: 460, panels: [["messages", { x: 0, y: 10 }]] },
+  });
+  expect(readView("v1")).toEqual({});
+  expect(readView("v2").fields?.["settings.section"]).toBe("data");
+  sessionStorage.clear();
+});
+it("rehydrates selections in a fresh instance without persisting message bodies", () => {
+  const state = history.state;
+  try {
+    history.replaceState({ __TSR_key: "fresh" }, "");
+    saveField("fresh", "profile-view.tab.123", "watched");
+    const view = renderHook(() => useEntryState("profile-view.tab.123", "posts"));
+    expect(view.result.current[0]).toBe("watched");
+    view.unmount();
+  } finally {
+    history.replaceState(state, "");
+    sessionStorage.clear();
+  }
+});

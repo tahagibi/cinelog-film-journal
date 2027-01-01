@@ -156,8 +156,8 @@ export function Notifications() {
               ? "Arşiv bu cihazda kaydedilemedi."
               : "Could not save this archive."
             : tr
-              ? "Cihazlar arası eşitleme başarısız."
-              : "Device sync failed."}
+              ? "Bildirim geçmişi tam eşitlenemedi. Bağlantı kurulduğunda tekrar denenecek."
+              : "Notification history sync incomplete. Retrying when connected."}
         </p>
       )}
       {local && result.isError && (

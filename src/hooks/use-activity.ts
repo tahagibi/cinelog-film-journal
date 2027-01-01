@@ -1,3 +1,6 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { readHistory, writeHistory } from "@/lib/history-sync";
 import { useExclusions } from "@/hooks/use-exclusions";
 import { useServerFn } from "@tanstack/react-start";
 import { getTextActivity, notificationState } from "@/lib/text-posts.functions";
@@ -28,15 +31,32 @@ export function useActivity(enabled: boolean, poll = false) {
   const result = useQuery({
     queryKey: ["activity", userId, profile?.username, prefs.requested],
     queryFn: async () => {
-      const [events, posts, remote] = await Promise.all([
-        activity(userId!, profile!.username, prefs.requested),
+      const db = supabase as unknown as SupabaseClient;
+      const [events, posts, remote, history] = await Promise.all([
+        activity(userId!, profile!.username, prefs.requested).catch(() => null),
         fetchEvents().catch(() => null),
         sync({ data: undefined }).catch(() => null),
+        readHistory(db, qc.getQueryData(["archive", userId]) ?? emptyArchive).catch(() => null),
       ]);
-      setOffline(!remote || !posts);
-      const incoming = [...events, ...(posts ?? [])];
-      await save({ incoming, legacy: prefs.readEvents, ...(remote ? { remote } : {}) });
-      return incoming;
+      if ((await db.auth.getSession()).data.session?.user.id !== userId)
+        throw Error("Account changed");
+      let paused = !events || !remote || !posts || !history;
+      const incoming = [...(history?.incoming ?? []), ...(events ?? []), ...(posts ?? [])];
+      const next = await save({
+        incoming,
+        legacy: prefs.readEvents,
+        remote: {
+          read: [...(remote?.read ?? []), ...(history?.read ?? [])],
+          removed: [...(remote?.removed ?? []), ...(history?.removed ?? [])],
+        },
+      });
+      if (next && history && (await db.auth.getSession()).data.session?.user.id === userId)
+        await writeHistory(db, next, history).catch(() => {
+          paused = true;
+        });
+      setOffline(false);
+      if (!events) throw Error("Activity unavailable");
+      return { paused };
     },
     enabled: enabled && !!userId && !!profile,
     refetchInterval: poll ? 90000 : false,
@@ -73,12 +93,12 @@ export function useActivity(enabled: boolean, poll = false) {
         channel.postMessage("refresh");
         channel.close();
       }
+      return next;
     } catch {
       setFailed(true);
-      qc.setQueryData(
-        key,
-        mergeArchive(qc.getQueryData<typeof emptyArchive>(key) ?? emptyArchive, change),
-      );
+      const next = mergeArchive(qc.getQueryData<typeof emptyArchive>(key) ?? emptyArchive, change);
+      qc.setQueryData(key, next);
+      return next;
     }
   }
   const pending = requests.data?.map(({ createdAt, profile: p }) => ({
@@ -110,10 +130,10 @@ export function useActivity(enabled: boolean, poll = false) {
   return {
     items,
     result,
-    offline,
+    offline: offline || !!result.data?.paused,
     failed: failed || archive.isError,
     loading: archive.isPending,
-    mark: (id?: string) => save({ read: id ? [id] : items.map((n) => n.id) }),
-    remove: (id: string) => save({ remove: id }),
+    mark: (id?: string) => save({ read: id ? [id] : items.map((n) => n.id) }).then(() => undefined),
+    remove: (id: string) => save({ remove: id }).then(() => undefined),
   };
 }
