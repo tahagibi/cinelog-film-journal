@@ -80,7 +80,7 @@ import { SharedWatchlist, WatchlistCard } from "./shared-watchlist";
 import { Poster } from "./poster";
 
 export function SendFilm({ film }: { film: FilmLite }) {
-  const { state, tr, send, busy } = useChat();
+  const { state, tr, send, busy, moreRooms, loadingRooms, loadRooms } = useChat();
   const [open, setOpen] = useState(false);
   if (!state.data) return null;
   const rooms = state.data.rooms.filter((r) => r.state === "active");
@@ -89,7 +89,7 @@ export function SendFilm({ film }: { film: FilmLite }) {
       <DialogTrigger asChild>
         <Button variant="outline">{tr ? "Sohbete gönder" : "Send to chat"}</Button>
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto" aria-describedby={undefined}>
         <DialogTitle>
           <FilmName filmRef={film.ref} title={film.title} />
         </DialogTitle>
@@ -104,7 +104,12 @@ export function SendFilm({ film }: { film: FilmLite }) {
             {r.name}
           </Button>
         ))}
-        {!rooms.length && (
+        {moreRooms && (
+          <Button variant="outline" disabled={loadingRooms} onClick={loadRooms}>
+            {tr ? "Daha fazla sohbet" : "More chats"}
+          </Button>
+        )}
+        {!rooms.length && !moreRooms && (
           <Link onClick={() => setOpen(false)} to="/feed" search={{ tab: "messages" }}>
             {tr ? "Yeni sohbet başlat" : "Start a chat"}
           </Link>
@@ -258,11 +263,11 @@ export function Messages({
       return;
     }
     if (state.data?.rooms.some((r) => r.id === selected)) opened.current = selected;
-    else if (opened.current === selected && state.data && !state.isFetching) {
+    else if (!local && opened.current === selected && state.data && !state.isFetching) {
       opened.current = "";
       setSelected("");
     }
-  }, [state.data, state.isFetching, selected, setSelected]);
+  }, [local, state.data, state.isFetching, selected, setSelected]);
   if (state.isError && !state.data)
     return <ErrorNote message={reason} onRetry={() => void state.refetch()} />;
   if (!state.data) return <CineLoading inline />;
@@ -280,17 +285,18 @@ export function Messages({
         )),
   );
   const room = rooms.find((r) => r.id === selected);
+  const inThread = local ? !!selected : !!room;
   return (
     <div className="mx-auto grid h-full max-w-[1140px] grid-cols-1 grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
       <div
         className={
-          (room ? "hidden md:flex " : "flex ") +
+          (inThread ? "hidden md:flex " : "flex ") +
           "min-h-0 min-w-0 flex-col gap-3 rounded-3xl border bg-card/50 p-3"
         }
       >
         <h1 className="font-display text-[28px] font-semibold">{tr ? "Mesajlar" : "Messages"}</h1>
         {state.isError && <ErrorNote message={reason} onRetry={() => void state.refetch()} />}
-        {!room && (
+        {!inThread && (
           <div className="flex items-center gap-2">
             <NewChat
               chat={chat}
@@ -342,7 +348,7 @@ export function Messages({
               </div>
             </>
           )}
-          {!visible.length && (
+          {!visible.length && !chat.moreRooms && (
             <p className="py-6 text-center text-sm text-muted-foreground" role="status">
               {!rooms.length
                 ? tr
@@ -403,14 +409,30 @@ export function Messages({
               </section>
             );
           })}
+          {chat.moreRooms && (
+            <Button
+              className="my-2 w-full"
+              variant="outline"
+              disabled={chat.loadingRooms}
+              onClick={chat.loadRooms}
+            >
+              {chat.loadingRooms
+                ? tr
+                  ? "Yükleniyor…"
+                  : "Loading…"
+                : tr
+                  ? "Daha fazla sohbet"
+                  : "More chats"}
+            </Button>
+          )}
         </div>
       </div>
-      {room ? (
+      {inThread ? (
         <div className="min-h-0 min-w-0">
           {local ? (
-            <LiveRoom key={room.id} id={room.id} back={() => setSelected("")} />
+            <LiveRoom key={selected} id={selected} back={() => setSelected("")} />
           ) : (
-            <Conversation key={room.id} room={room} back={() => setSelected("")} />
+            <Conversation key={room!.id} room={room!} back={() => setSelected("")} />
           )}
         </div>
       ) : (
@@ -709,7 +731,15 @@ function LiveRoom({ id, back }: { id: string; back: () => void }) {
     );
   if (!q.data) return <CineLoading inline />;
   return (
-    <Conversation room={joinPages(q.data.pages)} back={back}>
+    <Conversation
+      room={joinPages(q.data.pages)}
+      back={back}
+      older={
+        q.hasNextPage && !q.isFetching && !q.isFetchNextPageError
+          ? () => void q.fetchNextPage({ cancelRefetch: false })
+          : undefined
+      }
+    >
       {q.isError && (
         <ErrorNote
           message={tr ? "Mesajlar güncellenemedi." : "Messages could not be refreshed."}
@@ -717,8 +747,19 @@ function LiveRoom({ id, back }: { id: string; back: () => void }) {
         />
       )}
       {q.hasNextPage && (
-        <Button variant="outline" disabled={q.isFetching} onClick={() => void q.fetchNextPage()}>
-          {tr ? "Önceki mesajlar" : "Older messages"}
+        <Button
+          className="mx-auto flex"
+          variant="ghost"
+          disabled={q.isFetching}
+          onClick={() => void q.fetchNextPage({ cancelRefetch: false })}
+        >
+          {q.isFetchingNextPage
+            ? tr
+              ? "Yükleniyor…"
+              : "Loading…"
+            : tr
+              ? "Önceki mesajlar"
+              : "Older messages"}
         </Button>
       )}
     </Conversation>
@@ -782,7 +823,9 @@ function Conversation({
   room: r,
   back,
   children,
+  older,
 }: {
+  older?: (() => void) | undefined;
   room: Room;
   back: () => void;
   children?: React.ReactNode;
@@ -791,6 +834,9 @@ function Conversation({
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const newest = r.messages.at(-1)?.id;
+  const first = r.messages[0]?.id;
+  const anchor = useRef<{ node: HTMLElement; top: number } | null>(null);
+  const lastY = useRef(0);
   const end = r.poll?.phase === "voting" && r.poll.end ? Date.parse(r.poll.end) : 0;
   const [, refreshClock] = useState(0);
   useEffect(() => {
@@ -840,6 +886,21 @@ function Conversation({
             closeMatch([m.body, m.author.username, m.film?.title].join(" "), search.trim())),
       );
 
+  // Preserve the first existing bubble across prepends, including browsers without scroll anchoring.
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el || searching) {
+      anchor.current = null;
+      return;
+    }
+    const prev = anchor.current;
+    if (prev && el.contains(prev.node)) {
+      el.scrollTop += prev.node.getBoundingClientRect().top - prev.top;
+    }
+    const node = el.querySelector<HTMLElement>('[id^="message-"]');
+    anchor.current = node ? { node, top: node.getBoundingClientRect().top } : null;
+    lastY.current = el.scrollTop;
+  }, [first, searching]);
   function summary(id: string) {
     const entry = r.messages.find((m) => m.id === id) ?? found?.messages.find((m) => m.id === id);
     return (
@@ -922,7 +983,7 @@ function Conversation({
     if (confirming === "block" && peer) send("block", { user: peer.id, enabled: true }, back);
     if (confirming === "restrict")
       send("roomOption", { room, key: "restricted", enabled: true }, back);
-    if (confirming === "deleteGroup") send("deleteGroup", { room });
+    if (confirming === "deleteGroup") send("deleteGroup", { room }, back);
     if (confirming === "leave") send("leave", { room }, back);
     if (confirming === "clear" && clearThrough.current)
       send("clearRoom", { room, through: clearThrough.current }, () => {
@@ -1221,7 +1282,7 @@ function Conversation({
           <Button
             variant="outline"
             disabled={busy}
-            onClick={() => send("answerRoom", { room, accept: false })}
+            onClick={() => send("answerRoom", { room, accept: false }, back)}
           >
             {tr ? "Reddet" : "Decline"}
           </Button>
@@ -1392,6 +1453,9 @@ function Conversation({
         tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
+          if (anchor.current) anchor.current.top = anchor.current.node.getBoundingClientRect().top;
+          if (!searching && el.scrollTop < lastY.current && el.scrollTop < 180) older?.();
+          lastY.current = el.scrollTop;
           followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
           if (followBottom.current) setJump(false);
         }}

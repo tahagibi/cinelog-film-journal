@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/chat.functions", () => ({
   signalStatus: signal,
   changeChat: write,
-  inboxChat: async () => ({ rooms: [{ id: "chat", deliveryThrough: "msg" }], next: null }),
+  inboxChat: vi.fn(async () => ({ rooms: [{ id: "chat", deliveryThrough: "msg" }], next: 10 })),
 }));
 vi.mock("@/lib/text-posts.functions", () => ({ refreshShowcase: publish }));
 vi.mock("@/lib/device.functions", () => ({
@@ -156,6 +156,9 @@ it("acknowledges a received inbox preview without opening the conversation", asy
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
+    });
+    expect((await import("@/lib/chat.functions")).inboxChat).toHaveBeenCalledExactlyOnceWith({
+      data: { offset: 0 },
     });
     expect(write).toHaveBeenCalledExactlyOnceWith({
       data: { action: "delivered", room: "chat", through: "msg" },

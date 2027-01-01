@@ -123,7 +123,7 @@ export const readChat = createServerFn({ method: "POST" })
     z
       .object({
         room,
-        limit: z.number().int().min(1).max(10000),
+        limit: z.number().int().min(1).max(100),
         before: z.number().int().positive().optional(),
         term: z.string().max(160).optional(),
         kind: z.enum(["all", "media", "films", "photos"]).optional(),

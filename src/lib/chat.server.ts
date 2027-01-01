@@ -38,6 +38,7 @@ type Chat = {
   people: Record<string, Access>;
   seq: number;
   messages: Entry[];
+  archive?: Segment[];
   sent: boolean;
   declined: boolean;
   changed: string;
@@ -50,7 +51,144 @@ type Prefs = { requests: boolean; invites: boolean };
 const defaults: Prefs = { requests: true, invites: true };
 const access = (joined: number | null): Access => ({ joined, read: joined ?? 0, muted: false });
 const settings = (id: string) => snapshot<Prefs>("preferences/" + id);
-const roomState = (id: string) => snapshot<Chat>("rooms/" + id);
+type Segment = {
+  key: string;
+  start: number;
+  end: number;
+  authors: Record<string, { count: number; last: number; id: string }>;
+};
+const batchSize = 50;
+function displayable(m: Entry) {
+  return !!(m.body || m.photo || m.reference || (m.film && !retiredFilm(m.film.ref)));
+}
+function describeSegment(key: string, rows: Entry[]): Segment {
+  const authors: Segment["authors"] = Object.create(null);
+  for (const m of rows)
+    if (displayable(m))
+      authors[m.by] = { count: (authors[m.by]?.count ?? 0) + 1, last: m.seq, id: m.id };
+  return { key, start: rows[0]!.seq, end: rows.at(-1)!.seq, authors };
+}
+
+// Point updates keep the other pages immutable. Receipts and replies only need a lookup.
+const openedPage = new WeakMap<Chat, { page: Segment; source: string }>();
+async function locate(c: Chat, matches: (m: Entry) => boolean) {
+  if (c.messages.some(matches)) return;
+  for (const page of [...(c.archive ?? [])].reverse()) {
+    const rows = await get<Entry[]>(page.key);
+    if (!rows.some(matches)) continue;
+    openedPage.set(c, { page, source: JSON.stringify(rows) });
+    c.messages.unshift(...rows);
+    return;
+  }
+}
+
+// The revision is the only publish point. Older rooms without an archive upgrade on write.
+// A stale writer can never overwrite another writer's immutable message pages.
+async function roomState(id: string) {
+  const doc = await snapshot<Chat>("rooms/" + id);
+  const original = doc.value?.archive ?? [];
+  return {
+    value: doc.value,
+    async commit(next: Chat) {
+      const pages = [...(next.archive ?? [])];
+      const rows = next.messages.slice();
+      const created: string[] = [];
+      let publishing = false;
+      try {
+        const opened = openedPage.get(next);
+        if (opened) {
+          const { page, source } = opened;
+          const length = rows.findIndex((m) => m.seq > page.end);
+          const part = rows.splice(0, length === -1 ? rows.length : length);
+          if (JSON.stringify(part) !== source) {
+            pages.splice(pages.indexOf(page), 1);
+            if (part.length) {
+              const key = "history/" + id + "/" + crypto.randomUUID();
+              await put(key, part);
+              created.push(key);
+              pages.push(describeSegment(key, part));
+            }
+          }
+        }
+        while (rows.length >= batchSize * 2) {
+          const part = rows.splice(0, batchSize);
+          const key = "history/" + id + "/" + crypto.randomUUID();
+          await put(key, part);
+          created.push(key);
+          pages.push(describeSegment(key, part));
+        }
+        pages.sort((a, b) => a.start - b.start);
+        publishing = true;
+        await doc.commit({ ...next, archive: pages, messages: rows });
+      } catch (err) {
+        // A transport error during publish may have occurred after the write succeeded.
+        if (!publishing || err instanceof RevisionConflict)
+          await Promise.allSettled(created.map(remove));
+        throw err;
+      }
+      const live = new Set(pages.map((p) => p.key));
+      await Promise.allSettled(original.filter((p) => !live.has(p.key)).map((p) => remove(p.key)));
+    },
+  };
+}
+
+async function expand(c: Chat, pages: Segment[]) {
+  if (!pages.length) return;
+  const selected = new Set(pages);
+  for (let i = 0; i < pages.length; i += 6) {
+    const data = await Promise.all(pages.slice(i, i + 6).map((p) => get<Entry[]>(p.key)));
+    for (const part of data) c.messages.push(...part);
+  }
+  c.messages.sort((a, b) => a.seq - b.seq);
+  c.archive = c.archive?.filter((p) => !selected.has(p)) ?? [];
+}
+
+// Only read pages intersecting a visibility/read boundary or the requested cursor.
+// Full-text and media filters may need to inspect older bodies.
+async function windowFor(c: Chat, me: string, limit: number, filter: WindowFilter = {}) {
+  if (!c.archive?.length) return;
+  const p = c.people[me]!;
+  const floor = Math.max(p.cleared ?? 0, p.joined ?? 0);
+  if (c.group && p.joined === null) return;
+  const pages = c.archive.filter((s) => s.end > floor);
+  const need = new Set(pages.filter((s) => [floor, p.read].some((n) => n >= s.start && n < s.end)));
+  const before = filter.before ?? Infinity;
+  const scan = !!filter.term || (!!filter.kind && filter.kind !== "all");
+  let count = c.messages.filter(
+    (m) => m.seq < before && visible(c, me, m) && displayable(m),
+  ).length;
+  for (const page of pages.reverse()) {
+    if (page.start >= before) continue;
+    if (!scan && count > limit) break;
+    need.add(page);
+    if (page.end < before && page.start > floor)
+      for (const author of Object.values(page.authors)) count += author.count;
+  }
+  await expand(c, [...need]);
+}
+function archivedStats(c: Chat, me: string) {
+  const p = c.people[me]!;
+  let total = 0,
+    unread = 0,
+    last = 0,
+    id = "";
+  if (p.joined !== null)
+    for (const page of c.archive ?? []) {
+      if (page.end <= Math.max(p.joined, p.cleared ?? 0)) continue;
+      for (const [by, entry] of Object.entries(page.authors)) {
+        total += entry.count;
+        if (by !== me && entry.last > p.read) {
+          unread += entry.count;
+          if (entry.last > last && entry.last > (p.delivered ?? 0)) {
+            last = entry.last;
+            id = entry.id;
+          }
+        }
+      }
+    }
+  return { total, unread, id };
+}
+
 const index = (user: string, id: string) => "inbox/" + user + "/" + id;
 const asset = (room: string, id: string) => "images/" + room + "/" + id;
 function requireAccess(ok: unknown): asserts ok {
@@ -146,9 +284,11 @@ function project(
   // Only summarize entries visible to this member. Never return the photo payload.
   const latest = !limit ? entries.at(-1) : undefined;
   const partner = c.group ? undefined : c.people[other(c, me)];
+  const older = archivedStats(c, me);
   const pending =
     active && !p.restricted && !partner?.restricted && !limit
-      ? entries.filter((m) => m.by !== me && m.seq > Math.max(p.delivered ?? 0, p.read)).at(-1)
+      ? (entries.filter((m) => m.by !== me && m.seq > Math.max(p.delivered ?? 0, p.read)).at(-1) ??
+        (older.id ? { id: older.id } : undefined))
       : undefined;
   function delivered(m: Entry) {
     if (!active || m.by !== me) return false;
@@ -267,7 +407,7 @@ function project(
       ? 0
       : status === "request"
         ? 1
-        : entries.filter((m) => m.by !== me && m.seq > p.read).length,
+        : older.unread + entries.filter((m) => m.by !== me && m.seq > p.read).length,
     messages,
     films:
       active && limit
@@ -279,7 +419,7 @@ function project(
       active && limit && c.poll && (options.length || !c.poll.options.length)
         ? { ...c.poll, options, choice: options.find((o) => o.ref === c.votes[me])?.ref ?? null }
         : null,
-    total: entries.length,
+    total: older.total + entries.length,
     changed: c.changed,
   };
 }
@@ -310,6 +450,7 @@ export async function inbox(ctx: Context, offset: number) {
         (c.group || c.admin === me || c.sent) &&
         (c.group || !blocked.has(other(c, me))),
     );
+  await Promise.all(chats.map((c) => windowFor(c, me, 0)));
   const peers = new Set(chats.filter((c) => !c.group).map((c) => other(c, me)));
   for (const c of chats) for (const id of faces(c, me, blocked)) peers.add(id);
   const extra = [
@@ -359,6 +500,7 @@ async function authorized(ctx: Context, id: string) {
 export async function thread(ctx: Context, id: string, limit: number, filter: WindowFilter = {}) {
   requireAccess(await ready());
   const { c } = await authorized(ctx, id);
+  await windowFor(c, ctx.userId, limit, filter);
   const ids = Object.keys(c.people);
   if (!c.group || state(c, ctx.userId) === "active")
     ids.push(
@@ -398,6 +540,7 @@ export async function thread(ctx: Context, id: string, limit: number, filter: Wi
 export async function photo(ctx: Context, id: string, message: string) {
   requireAccess(await ready());
   const { c } = await authorized(ctx, id);
+  await locate(c, (m) => m.id === message);
   requireAccess(
     state(c, ctx.userId) === "active" &&
       c.messages.some((m) => m.id === message && m.photo && visible(c, ctx.userId, m)),
@@ -715,8 +858,25 @@ async function updateChat(ctx: Context, a: ChatAction) {
   const { c, commit } = await authorized(ctx, a.room);
   const p = c.people[me]!,
     status = state(c, me);
+  const target =
+    "through" in a
+      ? a.through
+      : "message" in a
+        ? a.message
+        : a.action === "message"
+          ? a.reply
+          : null;
+  const pollId =
+    a.action === "deletePoll"
+      ? a.poll
+      : ["poll", "editPoll", "leave", "removeMember"].includes(a.action)
+        ? c.poll?.id
+        : null;
+  if (target) await locate(c, (m) => m.id === target);
+  else if (pollId) await locate(c, (m) => m.pollStart?.id === pollId);
   if (a.action === "deleteGroup") {
     requireAccess(c.group && c.admin === me && status === "active");
+    await expand(c, c.archive ?? []);
     const members = Object.keys(c.people);
     const paths = [
       ...members.map((uid) => index(uid, c.id)),
@@ -841,6 +1001,9 @@ async function updateChat(ctx: Context, a: ChatAction) {
     if (upload) await remove(upload).catch(() => undefined);
     throw error;
   }
+  if (a.action === "message" || a.action === "groupFilm" || a.action === "startVote") {
+    await Promise.allSettled(Object.keys(c.people).map((uid) => put(index(uid, c.id), {}, true)));
+  }
   if (
     a.action === "roomOption" ||
     a.action === "clearRoom" ||
@@ -858,6 +1021,7 @@ async function updateChat(ctx: Context, a: ChatAction) {
 }
 export async function reportableMessage(ctx: Context, room: string, id: string) {
   const { c } = await authorized(ctx, room);
+  await locate(c, (m) => m.id === id);
   const message = c.messages.find((m) => m.id === id);
   requireAccess(message && message.by !== ctx.userId && visible(c, ctx.userId, message));
   return message.by;
@@ -957,6 +1121,7 @@ export async function shareWarning(
 export async function removeReportedMessage(room: string, id: string, author: string) {
   const { value: c, commit } = await roomState(room);
   if (!c || c.id !== room) throw Error("Unavailable");
+  await locate(c, (m) => m.id === id);
   const msg = c.messages.find((m) => m.id === id);
   if (msg && msg.by !== author) throw Error("Author mismatch");
   if (msg) {

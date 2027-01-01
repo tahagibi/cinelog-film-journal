@@ -1,6 +1,6 @@
 import { refreshAccess } from "@/lib/access-cache";
-import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useMutation, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { changeChat, inboxChat } from "@/lib/chat.functions";
@@ -13,7 +13,7 @@ export function useChat(interval = false, inMessages = false) {
   const load = useServerFn(inboxChat);
   const write = useServerFn(changeChat);
   const qc = useQueryClient();
-  const state = useQuery({
+  const inbox = useInfiniteQuery({
     queryKey: ["chat", userId, "inbox"],
     enabled: !!userId && local,
     retry: 1,
@@ -22,20 +22,22 @@ export function useChat(interval = false, inMessages = false) {
     // Broadcast invalidation remains immediate. Poll only as a fallback.
     refetchInterval: interval ? (inMessages ? 12000 : 60000) : false,
     refetchIntervalInBackground: false,
-    queryFn: async () => {
-      const first = await load({ data: { offset: 0 } });
-      let next = first.next;
-      while (next !== null) {
-        const page = await load({ data: { offset: next } });
-        first.rooms.push(...page.rooms);
-        next = page.next;
-      }
-      first.rooms = Array.from(new Map(first.rooms.map((r) => [r.id, r])).values()).sort((a, b) =>
-        (b.changed ?? "").localeCompare(a.changed ?? ""),
-      );
-      return first;
-    },
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => load({ data: { offset: pageParam } }),
+    getNextPageParam: (page) => page.next ?? undefined,
   });
+  const data = useMemo(() => {
+    const pages = inbox.data?.pages;
+    if (!pages?.[0]) return undefined;
+    const rooms = new Map<string, (typeof pages)[number]["rooms"][number]>();
+    for (const page of pages)
+      for (const room of page.rooms) if (!rooms.has(room.id)) rooms.set(room.id, room);
+    return {
+      ...pages[0],
+      rooms: [...rooms.values()].sort((a, b) => (b.changed ?? "").localeCompare(a.changed ?? "")),
+    };
+  }, [inbox.data]);
+  const state = { ...inbox, data };
   // Only the mounted inbox acknowledges delivery. A server write alone is not delivery.
   useEffect(() => {
     if (!interval || !local || !state.data) return;
@@ -80,6 +82,9 @@ export function useChat(interval = false, inMessages = false) {
     if (!change.isPending) change.mutate({ action, payload }, { onSuccess: (id) => done?.(id) });
   }
   return {
+    moreRooms: local && inbox.hasNextPage,
+    loadingRooms: inbox.isFetching,
+    loadRooms: () => void inbox.fetchNextPage({ cancelRefetch: false }),
     state: local ? state : social.state,
     send,
     busy: local ? change.isPending : social.busy,

@@ -63,7 +63,10 @@ vi.mock("@/components/posts", () => ({
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/chat.functions", () => ({
   inboxChat: async () => ({ rooms: [{ ...chat.room, messages: [] }], next: null }),
-  readChat: async () => ({ ...chat.room }),
+  readChat: vi.fn(async (_arg: { data: { before?: number } }) => ({
+    ...chat.room,
+    before: undefined as number | undefined,
+  })),
   chatPhoto: vi.fn(),
   signalStatus: vi.fn(async () => {}),
   signalChat: vi.fn(),
@@ -341,5 +344,66 @@ it("only marks visible messages and retries a failed receipt", async () => {
     view.unmount();
     qc.clear();
     vi.useRealTimers();
+  }
+});
+
+it("loads another 30 messages only when scrolling up near the top", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { readChat } = await import("@/lib/chat.functions");
+  const read = vi.mocked(readChat);
+  const el = document.createElement("div"),
+    root = createRoot(el),
+    qc = new QueryClient();
+  const page = (start: number) => ({
+    ...chat.room,
+    before: start > 1 ? start : undefined,
+    messages: Array.from({ length: 30 }, (_, i) => ({
+      id: String(start + i),
+      author: { id: "me", username: "me" },
+      body: "Message " + (start + i),
+      created: new Date().toISOString(),
+      reactions: [],
+    })),
+  });
+  read.mockClear();
+  read.mockResolvedValueOnce(page(31) as unknown as Awaited<ReturnType<typeof readChat>>);
+  read.mockResolvedValueOnce(page(1) as unknown as Awaited<ReturnType<typeof readChat>>);
+  const flush = async () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 35));
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={qc}>
+          <Messages initial="chat" />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush();
+    await flush();
+    expect(read).toHaveBeenCalledTimes(1);
+    const log = el.querySelector<HTMLElement>('[role="log"]')!;
+    Object.defineProperties(log, { scrollHeight: { value: 3500 }, clientHeight: { value: 610 } });
+    const scroll = (y: number) =>
+      act(() => {
+        log.scrollTop = y;
+        log.dispatchEvent(new Event("scroll"));
+      });
+    scroll(900);
+    scroll(450);
+    expect(read).toHaveBeenCalledTimes(1);
+    scroll(100);
+    await flush();
+    expect(read).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ before: 31, limit: 30 }),
+    });
+    expect(log.querySelectorAll('[id^="message-"]')).toHaveLength(60);
+    scroll(20);
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => root.unmount());
+    qc.clear();
+    vi.unstubAllGlobals();
   }
 });

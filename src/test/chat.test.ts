@@ -740,3 +740,69 @@ it("keeps the poll tally on owner departure and limits group actions to eligible
   expect(view.poll).toBeNull();
   expect(view.messages.at(-1)?.pollStart?.films?.map((f) => f.votes)).toEqual([0, 1]);
 });
+
+it("pages long rooms without downloading archived bodies on ordinary opens and sends", async () => {
+  const room = await start(true);
+  const body = (i: number) => (i === 45 ? "interstellar-orbit" : "entry " + i);
+  for (let i = 1; i <= 165; i++) await send(a, room, body(i));
+  const keys = () => [...objects.keys()].filter((k) => k.startsWith("history/" + room + "/"));
+  const original = keys();
+  expect(original).toHaveLength(2);
+  const saved = original.map((k) => objects.get(k)!);
+  // Fail closed if a hot path attempts to fetch an old segment.
+  original.forEach((k) => objects.delete(k));
+  await send(b, room, "reply");
+  const recent = await thread(ctx(b), room, 30);
+  expect(recent.messages).toHaveLength(30);
+  expect(recent.total).toBe(166);
+  expect((await inbox(ctx(b), 0)).rooms[0]?.unread).toBe(165);
+  original.forEach((k, i) => objects.set(k, saved[i]!));
+  const all = [...recent.messages];
+  let cursor = recent.before;
+  while (cursor) {
+    const older = await thread(ctx(b), room, 30, { before: cursor });
+    all.unshift(...older.messages);
+    cursor = older.before;
+  }
+  expect(all.map((m) => m.body)).toEqual([
+    ...Array.from({ length: 165 }, (_, i) => body(i + 1)),
+    "reply",
+  ]);
+  await mutateChat(ctx(b), { action: "readRoom", room, through: all[61]!.id });
+  expect((await inbox(ctx(b), 0)).rooms[0]?.unread).toBe(103);
+  await mutateChat(ctx(b), { action: "clearRoom", room, through: all[79]!.id });
+  expect((await thread(ctx(b), room, 30)).total).toBe(86);
+  expect((await thread(ctx(b), room, 30, { term: "interstellar-orbit" })).messages).toHaveLength(0);
+  expect((await thread(ctx(a), room, 30, { term: "interstellar-orbit" })).messages[0]?.id).toBe(
+    all[44]!.id,
+  );
+  expect(keys()).toEqual(original);
+  await mutateChat(ctx(a), { action: "deleteMessage", room, message: all[44]!.id });
+  expect(keys()).toContain(original[1]);
+  expect(keys()).not.toContain(original[0]);
+  expect((await thread(ctx(a), room, 30, { term: "interstellar-orbit" })).messages).toHaveLength(0);
+  expect((await thread(ctx(a), room, 30)).total).toBe(165);
+});
+
+it("keeps older unsegmented conversations readable and upgrades only on the next write", async () => {
+  const room = await start(true);
+  await send(a, room, "legacy");
+  const path = [...objects.keys()]
+    .filter((k) => k.startsWith("rooms/" + room + "/"))
+    .sort()
+    .at(-1)!;
+  const legacy = JSON.parse(objects.get(path)!);
+  delete legacy.archive;
+  legacy.messages = Array.from({ length: 100 }, (_, i) => ({
+    ...legacy.messages[0],
+    seq: i + 1,
+    id: "old-" + i,
+  }));
+  legacy.seq = 100;
+  objects.set(path, JSON.stringify(legacy));
+  expect((await thread(ctx(b), room, 30)).total).toBe(100);
+  expect(objects.get(path)).toBe(JSON.stringify(legacy));
+  await send(a, room, "first update");
+  expect((await thread(ctx(b), room, 30)).total).toBe(101);
+  expect((await thread(ctx(b), room, 30, { before: 31 })).messages[0]?.id).toBe("old-0");
+});

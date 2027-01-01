@@ -77,7 +77,7 @@ function Recipients({
   setBusy: (v: boolean) => void;
   close: () => void;
 }) {
-  const { state, tr, userId, local } = useChat();
+  const { state, tr, userId, local, moreRooms, loadingRooms, loadRooms } = useChat();
   const [query, setQuery] = useState("");
   const term = useSearchTerm(query.replace(/^@/, ""));
   const [selected, select] = useState<Recipient[]>([]);
@@ -250,6 +250,11 @@ function Recipients({
             );
           })}
         </div>
+        {moreRooms && (
+          <Button variant="outline" disabled={loadingRooms} onClick={loadRooms}>
+            {tr ? "Daha fazla sohbet" : "More chats"}
+          </Button>
+        )}
         {following.hasNextPage && (
           <More
             load={() => void following.fetchNextPage()}
