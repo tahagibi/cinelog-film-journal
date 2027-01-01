@@ -1,3 +1,6 @@
+import { Poster } from "./poster";
+import { ReviewBell } from "./review-bell";
+import { SaveList } from "./save-list";
 import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
@@ -151,6 +154,11 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
           )}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {!mine &&
+            !blocked &&
+            links.data?.some((l) => l.following_id === id && l.status === "accepted") && (
+              <ReviewBell me={me} author={id} />
+            )}
           {tr ? "Katılım" : "Joined"} ·{" "}
           {new Date(profile.created_at).toLocaleDateString(tr ? "tr" : "en", {
             month: "long",
@@ -269,7 +277,10 @@ export function ProfileView({ profile, me }: { profile: Profile; me: string }) {
           {shared.lists.map((l, i) => (
             <div key={i}>
               {l.films.length ? (
-                <Shelf title={l.name} items={l.films} />
+                <>
+                  {!mine && <SaveList list={l} author={profile.username} />}
+                  <Shelf title={l.name} items={l.films} />
+                </>
               ) : (
                 <p className="mt-3 break-words">{l.name} · 0</p>
               )}
@@ -537,6 +548,48 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
             </strong>{" "}
             · {compare.data.shared} {tr ? "ortak film" : "films in common"}
           </p>
+          {!!compare.data.shared && (
+            <ResumeDetails
+              resumeId={"common-" + id}
+              className="my-3 rounded-2xl border bg-background/50 p-3"
+            >
+              <summary className="cursor-pointer font-semibold">
+                {tr ? "Ortak filmleri karşılaştır" : "Compare shared films"} · {compare.data.shared}
+              </summary>
+              <div className="mt-3 grid grid-cols-[minmax(0,1fr)_3rem_3rem] items-center gap-2 text-center text-sm">
+                <span className="text-left text-muted-foreground">{tr ? "Film" : "Film"}</span>
+                <span>{tr ? "Sen" : "You"}</span>
+                <span>{tr ? "O" : "Them"}</span>
+              </div>
+              <div className="max-h-80 overflow-y-auto overscroll-contain">
+                {compare.data.comparisons.map(({ film, mine, theirs }) => (
+                  <Link
+                    key={film.ref}
+                    to="/film/$ref"
+                    params={{ ref: film.ref }}
+                    className="grid grid-cols-[minmax(0,1fr)_3rem_3rem] items-center gap-2 border-t py-2 text-center text-sm hover:bg-muted"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-left">
+                      <Poster
+                        className="w-9 shrink-0"
+                        filmRef={film.ref}
+                        title={film.title}
+                        src={film.posterUrl}
+                      />
+                      <span className="min-w-0 break-words">
+                        {film.title} <small className="text-muted-foreground">{film.year}</small>
+                      </span>
+                    </span>
+                    {[mine, theirs].map((rating, i) => (
+                      <span key={i} className="text-gold tabular-nums">
+                        {rating == null ? "—" : "★ " + rating.toLocaleString(lang)}
+                      </span>
+                    ))}
+                  </Link>
+                ))}
+              </div>
+            </ResumeDetails>
+          )}
           <Shelf
             title={tr ? "Birlikte ne izleyelim?" : "Watch together"}
             items={compare.data.picks}
@@ -617,6 +670,21 @@ function Activity({ id, me, pins }: { id: string; me: string; pins: string[] }) 
                 </li>
               ))}
             </ol>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Bars
+                title={tr ? "En çok izlenen oyuncular" : "Most watched actors"}
+                rows={summary.actors}
+              />
+              <Bars
+                title={tr ? "En çok izlenen yönetmenler" : "Most watched directors"}
+                rows={summary.directors}
+              />
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {tr
+                ? "Bu yıl izlenen farklı yapımlar sayılır."
+                : "Counts distinct titles viewed this year."}
+            </p>
             <Shelf title={t("Top rated")} items={summary.best} />
             <Button
               variant="outline"

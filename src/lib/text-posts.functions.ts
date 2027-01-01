@@ -270,3 +270,10 @@ export const discoverLists = createServerFn({ method: "POST" })
     const { publicShelves } = await import("./text-posts.server");
     return publicShelves(context, data.term, data.offset);
   });
+
+export const previousVersions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input) => z.union([id, z.string().uuid()]).parse(input))
+  .handler(async ({ data, context }) =>
+    (await import("./text-posts.server")).versions(context, data),
+  );

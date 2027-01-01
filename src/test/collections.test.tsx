@@ -1,3 +1,4 @@
+import { SaveList } from "@/components/save-list";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
@@ -87,6 +88,69 @@ it("recognises favourites after catalogue resolution, reopening and cloud fallba
   } finally {
     act(() => root.unmount());
     el.remove();
+    localStorage.removeItem(key);
+  }
+});
+it("keeps a private copy and does not overwrite a public list of the same name", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const key = "cinelog-v1:lists-test";
+  const list = {
+    name: "Klasikler",
+    films: [{ ref: "tmdb-1", title: "Test", year: 2001, posterUrl: null }],
+  };
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      lists: [{ name: list.name, films: [] }],
+      showcase: { chosen: ["list:Klasikler"], key: "abc" },
+    }),
+  );
+  try {
+    await act(async () => root.render(<SaveList list={list} author="author" />));
+    await act(async () => el.querySelector("button")!.click());
+    const state = JSON.parse(localStorage.getItem(key)!);
+    expect(state.lists).toEqual([
+      { ...list, name: "Klasikler · @author" },
+      { name: list.name, films: [] },
+    ]);
+    expect(state.showcase.chosen).toEqual(["list:Klasikler"]);
+    expect(el.querySelector("button")?.disabled).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    localStorage.removeItem(key);
+    vi.unstubAllGlobals();
+  }
+});
+it("copies into a private list even when a public list has matching films and a case-insensitively matching name", async () => {
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const key = "cinelog-v1:lists-test";
+  const list = {
+    name: "Klasikler",
+    films: [{ ref: "tmdb-9", title: "Test", year: 2000, posterUrl: null }],
+  };
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      lists: [{ ...list, name: "KLASİKLER" }],
+      showcase: { chosen: ["list:KLASİKLER"], key: "abc" },
+    }),
+  );
+  try {
+    await act(async () => root.render(<SaveList list={list} author="author" />));
+    expect(el.querySelector("button")?.disabled).toBe(false);
+    await act(async () => el.querySelector("button")!.click());
+    const state = JSON.parse(localStorage.getItem(key)!);
+    expect(state.lists.map((l: { name: string }) => l.name)).toEqual([
+      "Klasikler · @author",
+      "KLASİKLER",
+    ]);
+    expect(state.showcase.chosen).toEqual(["list:KLASİKLER"]);
+    expect(el.querySelector("button")?.disabled).toBe(true);
+  } finally {
+    act(() => root.unmount());
     localStorage.removeItem(key);
   }
 });

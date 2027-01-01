@@ -1,10 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { replyLink } from "@/lib/threads";
 import { activity } from "@/lib/activity";
+const alerts = vi.hoisted(() => vi.fn());
 const reactions = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/text-posts.functions", () => ({ getReviewLikeEvents: reactions }));
 const source = vi.hoisted(() => vi.fn());
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: source } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { from: source, rpc: alerts },
+}));
 const created_at = "2026-12-27T13:40:26Z",
   user_id = "other",
   review_id = "review";
@@ -20,7 +23,18 @@ function sequence(...results: unknown[][]) {
   }
 }
 describe("Existing review activity", () => {
-  beforeEach(() => source.mockReset());
+  beforeEach(() => {
+    source.mockReset();
+    alerts.mockResolvedValue({ data: [] });
+  });
+  it("links subscribed reviews without duplicating repeated ids", async () => {
+    const row = { id: review_id, user_id, created_at };
+    alerts.mockResolvedValueOnce({ data: [row, row] });
+    sequence([], [], [], [], [], [], [], [actor]);
+    expect(await activity("me", "john", {})).toMatchObject([
+      { kind: "new_review", review: review_id, actor: { id: user_id } },
+    ]);
+  });
   it("combines reactions, recognizes own thread replies and skips other members' threads", async () => {
     const event = { created_at, user_id, review_id };
     const reply = { ...event, id: "child", body: replyLink(parent) + "hello" };

@@ -52,6 +52,7 @@ const icons = {
   quote: Repeat2,
   mention: AtSign,
   helpful: Star,
+  new_review: Star,
 };
 
 export function ActivityList(props: Props) {

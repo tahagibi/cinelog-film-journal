@@ -1,3 +1,4 @@
+import { SaveList } from "./save-list";
 import { discoverLists } from "@/lib/text-posts.functions";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
@@ -569,13 +570,16 @@ function Results({
                   key={JSON.stringify([l.username, l.name])}
                   className="min-w-0 rounded-2xl border bg-card p-4 [&>section]:my-2"
                 >
-                  <Link
-                    to="/u/$username"
-                    params={{ username: l.username }}
-                    className="text-sm text-muted-foreground hover:text-foreground"
-                  >
-                    @{l.username}
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to="/u/$username"
+                      params={{ username: l.username }}
+                      className="text-sm text-muted-foreground hover:text-foreground"
+                    >
+                      @{l.username}
+                    </Link>
+                    <SaveList list={l} author={l.username} />
+                  </div>
                   <Shelf title={l.name} items={l.films} />
                 </article>
               ))}

@@ -39,6 +39,7 @@ const labels = {
     "Alıntıladı",
     "Senden bahsetti",
     "İncelemeni puanladı",
+    "Yeni bir inceleme paylaştı",
   ],
   en: [
     "Followed you",
@@ -51,6 +52,7 @@ const labels = {
     "Quoted",
     "Mentioned you",
     "Rated your review",
+    "Published a new review",
   ],
 };
 export function Notifications() {
@@ -414,6 +416,7 @@ export function Preferences({ section }: { section: string }) {
                       "reply",
                       "mention",
                       "helpful",
+                      "new_review",
                       "repost",
                       "quote",
                     ].includes(kind) && (

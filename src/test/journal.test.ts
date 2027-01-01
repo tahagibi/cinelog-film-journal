@@ -44,7 +44,12 @@ describe("Journal", () => {
       b = entry("b", 4),
       c = entry("c", 5);
     const data = together([a], [a, b], [a.film, b.film, c.film]);
-    expect(data).toEqual({ score: 100, shared: 1, picks: [c.film] });
+    expect(data).toEqual({
+      comparisons: [{ film: a.film, mine: 5, theirs: 5 }],
+      score: 100,
+      shared: 1,
+      picks: [c.film],
+    });
     expect(together([], [], []).score).toBeNull();
   });
   it("only counts films in the requested year", () => {
@@ -148,8 +153,9 @@ describe("TMDB details with fixtures", () => {
         url.pathname.includes("collection")
           ? {
               parts: [
-                { id: 4, title: "A" },
-                { id: 8, title: "B" },
+                { id: 8, title: "B", release_date: "2025-02-01" },
+                { id: 4, title: "A", release_date: "2023-04-04" },
+                { id: 12, title: "Undated" },
               ],
             }
           : {
@@ -171,7 +177,12 @@ describe("TMDB details with fixtures", () => {
     }));
     const d = await extraDetails(4, "tr-TR");
     expect(d.providers[0]?.name).toBe("Service");
-    expect(d.parts.map((f) => f.ref)).toEqual(["tmdb-8"]);
+    expect(d.parts.map((f) => f.ref)).toEqual(["tmdb-8", "tmdb-12"]);
+    expect(d.collectionOrder.map(({ ref, current }) => ({ ref, current }))).toEqual([
+      { ref: "tmdb-4", current: true },
+      { ref: "tmdb-8", current: false },
+      { ref: "tmdb-12", current: false },
+    ]);
     expect(d.clip).toBe("abcDEF12345");
     expect(d.score).toBe(8);
   });
@@ -206,6 +217,7 @@ describe("Viewing diary", () => {
     const events = viewings(rows, { A: ["2025-05-11", "2026-01-02"], B: ["2026-05-11"] });
     expect(wrapped(events, 2025)).toMatchObject({ count: 2, minutes: 190, unique: 1 });
     expect(wrapped(events, 2025).best).toHaveLength(1);
+    expect(wrapped(events, 2025)).toMatchObject({ actors: [["B", 1]], directors: [["A", 1]] });
     expect(wrapped(events, 2025).monthly.reduce((a, b) => a + b, 0)).toBe(2);
     expect(wrapped(events, 2026).count).toBe(1);
     expect(rows).toHaveLength(1);

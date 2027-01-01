@@ -13,7 +13,6 @@ import { distribution } from "@/lib/journal";
 import { watchedHistory, audience } from "@/lib/api";
 import { useFollowLinks, useMe } from "@/hooks/use-me";
 import { useLang } from "@/lib/i18n";
-import { Shelf } from "./journal";
 import { Button } from "./ui/button";
 import { MemberAvatar } from "./member-avatar";
 import { Dialog, DialogTitle, DialogContent, DialogTrigger } from "./ui/dialog";
@@ -158,7 +157,7 @@ export function Credits({ info }: { info: Info }) {
     queryFn: () => watchedHistory(userId!),
     enabled: !!userId && !!info.parts.length,
   });
-  const seen = new Set(history.data?.map((entry) => entry.film.tmdbRef));
+  const seen = new Set(history.data?.flatMap((entry) => [entry.film.ref, entry.film.tmdbRef]));
   const [remaining, setRemaining] = useEntryState("credits.remaining", false);
 
   const { lang } = useLang();
@@ -220,8 +219,8 @@ export function Credits({ info }: { info: Info }) {
           {history.data && (
             <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <span>
-                {info.collection} · {info.parts.filter((f) => seen.has(f.ref)).length}/
-                {info.parts.length} {tr ? "diğer film izlendi" : "other films watched"}
+                {info.collection} · {info.collectionOrder.filter((f) => seen.has(f.ref)).length}/
+                {info.collectionOrder.length} {tr ? "film izlendi" : "films watched"}
               </span>
               <label>
                 <input
@@ -233,10 +232,56 @@ export function Credits({ info }: { info: Info }) {
               </label>
             </div>
           )}
-          <Shelf
-            title={tr ? "Serideki diğer filmler" : "More in this collection"}
-            items={info.parts.filter((f) => !remaining || !seen.has(f.ref))}
-          />
+          <h2 className="my-4 font-display text-xl font-semibold">
+            {tr ? "Seri · Vizyon sırası" : "Collection · Release order"}
+          </h2>
+          <ol className="space-y-2">
+            {info.collectionOrder.map(
+              (f, i) =>
+                (!remaining || !seen.has(f.ref)) && (
+                  <li key={f.ref} className="flex items-center gap-3 rounded-xl border bg-card p-2">
+                    <span className="w-7 shrink-0 text-center text-sm font-semibold tabular-nums text-muted-foreground">
+                      {i + 1}
+                    </span>
+                    <Link
+                      to="/film/$ref"
+                      params={{ ref: f.ref }}
+                      className="flex min-w-0 flex-1 items-center gap-3"
+                    >
+                      <Poster
+                        filmRef={f.ref}
+                        title={f.title}
+                        src={f.posterUrl}
+                        className="w-12 shrink-0"
+                      />
+                      <span className="min-w-0">
+                        <span className="block break-words font-medium">
+                          <FilmName filmRef={f.ref} title={f.title} />
+                        </span>
+                        <small className="block text-muted-foreground">
+                          {f.releaseDate ? f.releaseDate : tr ? "Tarih belirsiz" : "Date unknown"}
+                        </small>
+                        {f.current && (
+                          <small className="block text-primary">
+                            {tr ? "Bu film" : "Current film"}
+                          </small>
+                        )}
+                        {seen.has(f.ref) && (
+                          <small className="block text-muted-foreground">
+                            {tr ? "İzlendi" : "Watched"}
+                          </small>
+                        )}
+                      </span>
+                    </Link>
+                  </li>
+                ),
+            )}
+          </ol>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {tr
+              ? "Vizyon tarihine göre sıralanır; hikâyenin kronolojisi farklı olabilir."
+              : "Sorted by release date; story chronology may differ."}
+          </p>
         </section>
       )}
     </>

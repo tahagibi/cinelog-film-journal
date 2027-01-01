@@ -83,7 +83,16 @@ export function together(first: VaultEntry[], second: VaultEntry[], catalogue: F
     .sort((x, y) => y.match - x.match)
     .slice(0, 10)
     .map((x) => x.f);
-  return { shared: shared.length, score: value === null ? null : Math.round(100 * value), picks };
+  return {
+    comparisons: shared.map((e) => ({
+      film: e.film,
+      mine: rated.get(e.film.ref) ?? null,
+      theirs: e.rating,
+    })),
+    shared: shared.length,
+    score: value === null ? null : Math.round(100 * value),
+    picks,
+  };
 }
 export function wrapped(entries: VaultEntry[], year: number) {
   const rows = entries.filter((e) => e.watchedOn?.startsWith(year + "-"));
@@ -92,12 +101,19 @@ export function wrapped(entries: VaultEntry[], year: number) {
     { length: 12 },
     (_, i) => rows.filter((r) => Number(r.watchedOn?.slice(5, 7)) === i + 1).length,
   );
-  const top = (items: string[]) => {
+  const ranked = (items: string[]): [string, number][] => {
     const counts = new Map<string, number>();
     for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-    return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "—";
+    return [...counts]
+      .filter(([name]) => !!name.trim())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   };
+  const top = (items: string[]) => ranked(items)[0]?.[0] ?? "—";
+  const actors = ranked(unique.flatMap((r) => [...new Set(r.film.cast)])).slice(0, 5);
+  const directors = ranked(unique.flatMap((r) => [...new Set(r.film.directors)])).slice(0, 5);
   return {
+    actors,
+    directors,
     count: rows.length,
     unique: unique.length,
     monthly,

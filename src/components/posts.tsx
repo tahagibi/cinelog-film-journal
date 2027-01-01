@@ -1,3 +1,5 @@
+import { EditHistory } from "./edit-history";
+import { History } from "lucide-react";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { ImageSource } from "./image-source";
@@ -729,7 +731,7 @@ export function PostCard({
   const saved = "post:" + post.id;
   const pinned = prefs.pins.includes(saved);
   const mine = post.author.id === userId;
-  const [dialog, setDialog] = useState<"edit" | "report" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "report" | "history" | null>(null);
   const copyLabel = tr ? "Bağlantıyı kopyala" : "Copy link";
   async function copyLink() {
     try {
@@ -842,6 +844,12 @@ export function PostCard({
               )}
               {mine && plain && (
                 <>
+                  {post.edited && (
+                    <DropdownMenuItem onSelect={() => setDialog("history")}>
+                      <History />
+                      {tr ? "Düzenleme geçmişi" : "Edit history"}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem disabled={busy} onSelect={() => setDialog("edit")}>
                     <Pencil />
                     {tr ? "Düzenle" : "Edit"}
@@ -887,6 +895,7 @@ export function PostCard({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        {mine && dialog === "history" && <EditHistory id={post.id} close={() => setDialog(null)} />}
         {mine && dialog === "edit" && <EditPost post={post} close={() => setDialog(null)} />}
         {!mine && dialog === "report" && (
           <Report

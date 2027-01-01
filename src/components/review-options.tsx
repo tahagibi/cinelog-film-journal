@@ -1,3 +1,5 @@
+import { EditHistory } from "./edit-history";
+import { History } from "lucide-react";
 import { useTapMenu } from "@/hooks/use-tap-menu";
 import { ManageItem } from "./official";
 import { Report } from "@/components/report";
@@ -69,6 +71,7 @@ export function ReviewOptions({
   const links = useFollowLinks();
   const muted = prefs.muted.includes(r.userId);
   const menuTap = useTapMenu();
+  const [versions, showVersions] = useState(false);
   const [reporting, setReporting] = useState(false);
   const hide = prefs.hiddenReviews.includes(r.id);
   return (
@@ -90,6 +93,10 @@ export function ReviewOptions({
           <ManageItem author={r.userId} body={r.body} target={{ kind: "review", ref: r.id }} />
           {userId === r.userId && (
             <>
+              <DropdownMenuItem onSelect={() => showVersions(true)}>
+                <History className="size-4" />
+                {tr ? "Düzenleme geçmişi" : "Edit history"}
+              </DropdownMenuItem>
               <DropdownMenuItem className="cursor-pointer" onSelect={() => onManage("edit")}>
                 <Pencil className="size-4" />
                 {tr ? "İncelemeyi düzenle" : "Edit review"}
@@ -188,6 +195,9 @@ export function ReviewOptions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {versions && userId === r.userId && (
+        <EditHistory id={r.id} close={() => showVersions(false)} />
+      )}
       {userId !== r.userId && reporting && (
         <Report
           subject={{ kind: "review", id: r.id }}

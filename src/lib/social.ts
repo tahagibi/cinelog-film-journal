@@ -127,6 +127,7 @@ export const events = [
   "quote",
   "mention",
   "helpful",
+  "new_review",
 ] as const;
 export type Notification = {
   id: string;

@@ -318,6 +318,13 @@ export async function extraDetails(raw: number | string, language: string) {
             .catch(() => null)
         : null),
   ]);
+  const collectionOrder = [...new Map(parts.filter((f) => !f.adult).map((f) => [f.id, f])).values()]
+    .sort(
+      (a, b) =>
+        (a.release_date || "9999-99-99").localeCompare(b.release_date || "9999-99-99") ||
+        a.id - b.id,
+    )
+    .map((f) => ({ ...card(f), current: f.id === id, releaseDate: f.release_date || null }));
   const offers = m["watch/providers"]?.results.TR;
   const providers = (["flatrate", "free", "ads", "rent", "buy"] as const).flatMap((kind) =>
     (offers?.[kind] ?? []).map((p) => ({ kind, name: p.provider_name, logo: poster(p.logo_path) })),
@@ -350,9 +357,12 @@ export async function extraDetails(raw: number | string, language: string) {
     ]
       .filter((p) => !p.adult)
       .map(portrait),
+    collectionOrder,
     parts: parts
       .filter((f) => !f.adult && f.id !== id)
-      .sort((a, b) => (a.release_date ?? "").localeCompare(b.release_date ?? ""))
+      .sort((a, b) =>
+        (a.release_date || "9999-99-99").localeCompare(b.release_date || "9999-99-99"),
+      )
       .map(card),
   };
 }

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getReviewLikeEvents } from "./text-posts.functions";
 import { supabase } from "@/integrations/supabase/client";
 import type { Notification } from "./social";
@@ -121,6 +122,9 @@ export async function activity(me: string, username: string, requested: Record<s
       if (requested[f.following_id] === f.created_at)
         add("accepted", f.following_id, f.created_at, null, f.following_id);
   }
+  const alerts = await (supabase as unknown as SupabaseClient).rpc("cl_review_alerts");
+  if (!alerts.error)
+    for (const r of alerts.data ?? []) add("new_review", r.user_id, r.created_at, r.id, r.id);
   const recent = [...rows.values()].sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
   if (!recent.length) return [];
   const people = await supabase

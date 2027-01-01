@@ -4,6 +4,7 @@ import {
   read,
   write,
   textActivity,
+  versions,
   reposts,
   ownReposts,
   toggleRepost,
@@ -179,6 +180,8 @@ it("restricts media to permitted viewers, preserves images on edits and cleans u
   const edit = { action: "edit", post, body: "yeni", spoiler: true, audience: "closed" } as const;
   await expect(write(other, edit)).rejects.toThrow();
   await write(me, edit);
+  expect(await versions(me, post)).toMatchObject([{ body: "", photos: 2 }]);
+  await expect(versions(other, post)).rejects.toThrow();
   expect((await read(other, { id: post, offset: 0 })).items[0]).toMatchObject({
     body: "yeni",
     photoCount: 2,
@@ -503,4 +506,24 @@ it("discovers only public shared lists and respects blocks and withdrawal", asyn
     delete tables["profiles"];
     delete tables["films"];
   }
+});
+it("keeps only five previous post versions private and removes them with the post", async () => {
+  const me = session(author),
+    viewer = session(reader, true);
+  await write(me, publish);
+  const post = (await read(me, { offset: 0 })).items[0]!.id;
+  for (let i = 1; i <= 7; i++) {
+    await write(me, { action: "edit", post, body: "Edit " + i, spoiler: false });
+  }
+  expect((await versions(me, post)).map((v) => v.body)).toEqual([
+    "Edit 6",
+    "Edit 5",
+    "Edit 4",
+    "Edit 3",
+    "Edit 2",
+  ]);
+  await expect(versions(viewer, post)).rejects.toThrow();
+  expect((await read(viewer, { id: post, offset: 0 })).items[0]).not.toHaveProperty("history");
+  await write(me, { action: "delete", post });
+  expect(objects.size).toBe(0);
 });

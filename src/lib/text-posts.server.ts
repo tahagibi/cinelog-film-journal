@@ -82,7 +82,32 @@ async function put(path: string, data: object, upsert = false) {
   });
   if (error) throw Error("Publish failed");
 }
+type Version = {
+  changed: string;
+  body: string;
+  spoiler: boolean;
+  rating?: number;
+  poll?: string[];
+  photos?: number;
+  audience?: Post["audience"];
+};
+export async function versions(ctx: Context, id: string): Promise<Version[]> {
+  if (valid.test(id)) {
+    if (owner(id) !== ctx.userId || !(await available(false))) throw Error("Unavailable");
+    return (await get("posts/" + id)).history ?? [];
+  }
+  const { data, error } = await (ctx.supabase as unknown as SupabaseClient)
+    .from("review_versions")
+    .select("changed,body,spoiler,rating")
+    .eq("review", id)
+    .order("changed", { ascending: false })
+    .order("version_id", { ascending: false })
+    .limit(5);
+  if (error) throw Error("Unavailable");
+  return data ?? [];
+}
 type Document = {
+  history?: Version[];
   choice?: number;
   body: string;
   spoiler: boolean;
@@ -277,21 +302,33 @@ export async function write(ctx: Context, action: TextAction) {
         if (error) throw Error("Upload failed");
         uploaded.push(key);
       }
-      await put(
-        "posts/" + id,
+      const history: Version[] = [
         {
-          ...doc,
-          body: action.body,
-          spoiler: action.spoiler,
-          audience: action.audience ?? doc.audience,
-          edited: true,
-          photoCount: keys.length,
-          photoKeys: keys,
-          poll,
-          pollKey: changed ? crypto.randomUUID() : doc.pollKey,
+          changed: new Date().toISOString(),
+          body: doc.body,
+          spoiler: doc.spoiler,
+          photos: old.length,
+          audience: doc.audience ?? "everyone",
+          ...(doc.poll ? { poll: doc.poll } : {}),
         },
-        true,
-      );
+        ...(doc.history ?? []),
+      ].slice(0, 5);
+      const next = {
+        ...doc,
+        history,
+        body: action.body,
+        spoiler: action.spoiler,
+        audience: action.audience ?? doc.audience,
+        edited: true,
+        photoCount: keys.length,
+        photoKeys: keys,
+        poll,
+        pollKey: changed ? crypto.randomUUID() : doc.pollKey,
+      };
+      // Respect the private post bucket limit even for heavily escaped Unicode text.
+      while (history.length && new TextEncoder().encode(JSON.stringify(next)).length > 16384)
+        history.pop();
+      await put("posts/" + id, next, true);
     } catch (error) {
       if (store && uploaded.length) await store.remove(uploaded);
       throw error;

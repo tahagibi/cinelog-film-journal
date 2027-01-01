@@ -1,3 +1,4 @@
+import { WatchlistPick } from "./watchlist-pick";
 import { QuickAdd } from "./picks";
 import { TitleContext } from "@/hooks/use-film-names";
 import { useContext } from "react";
@@ -461,6 +462,7 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
           </Button>
         )}
       </div>
+      {mine && watchlist && q.data && <WatchlistPick rows={items} />}
       {loadingTitles && (
         <p role="status" className="mb-3 text-sm text-muted-foreground">
           {tr ? "Diğer film adları aranıyor…" : "Searching alternative titles…"}
