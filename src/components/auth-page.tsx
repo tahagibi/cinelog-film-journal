@@ -90,6 +90,29 @@ export function AuthPage({ mode }: { mode: Mode }) {
     fail("");
     setBusy(true);
     try {
+      if (register || password) {
+        try {
+          const [{ exposedPassword }, { passwordRange }] = await Promise.all([
+            import("@/lib/password-check"),
+            import("@/lib/password.functions"),
+          ]);
+          if (await exposedPassword(pass, (prefix) => passwordRange({ data: prefix }))) {
+            return fail(
+              t(
+                "Bu şifre daha önce bir veri sızıntısında görülmüş. Farklı bir şifre seç.",
+                "This password has appeared in a data breach. Choose a different password.",
+              ),
+            );
+          }
+        } catch {
+          return fail(
+            t(
+              "Şifre güvenliği şu an kontrol edilemiyor. Lütfen tekrar dene.",
+              "Password check unavailable. Please try again.",
+            ),
+          );
+        }
+      }
       const auth = supabase.auth;
       if (login) {
         if (email.includes("@") && !email.startsWith("@")) {

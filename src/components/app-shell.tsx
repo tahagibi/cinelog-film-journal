@@ -113,7 +113,10 @@ function MemberShell() {
     select: ({ location }) => location.pathname === "/feed" && location.search.tab === "messages",
   });
   const chat = useChat(true, inMessages);
-  const unread = chat.state.data?.rooms.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) ?? 0;
+  const unread =
+    chat.unreadTotal ??
+    chat.state.data?.rooms.reduce((n, r) => n + (r.muted ? 0 : r.unread), 0) ??
+    0;
   const extras = [
     {
       tab: "notifications",

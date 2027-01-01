@@ -62,7 +62,7 @@ vi.mock("@/components/posts", () => ({
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/chat.functions", () => ({
-  inboxChat: async () => ({ rooms: [{ ...chat.room, messages: [] }], next: null }),
+  inboxChat: vi.fn(async () => ({ rooms: [{ ...chat.room, messages: [] }], next: null })),
   readChat: vi.fn(async (_arg: { data: { before?: number } }) => ({
     ...chat.room,
     before: undefined as number | undefined,
@@ -401,6 +401,62 @@ it("loads another 30 messages only when scrolling up near the top", async () => 
     expect(log.querySelectorAll('[id^="message-"]')).toHaveLength(60);
     scroll(20);
     expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => root.unmount());
+    qc.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("searches members on later inbox pages without a manual click", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { inboxChat } = await import("@/lib/chat.functions");
+  const page = vi.mocked(inboxChat);
+  page
+    .mockResolvedValueOnce({
+      rooms: Array.from({ length: 10 }, (_, i) => ({ ...chat.room, id: String(i) })),
+      next: 10,
+    } as unknown as Awaited<ReturnType<typeof inboxChat>>)
+    .mockResolvedValueOnce({
+      rooms: [
+        {
+          ...chat.room,
+          group: true,
+          id: "11",
+          name: "Film gecesi",
+          members: [{ id: "other", username: "galaxytester", name: "Tester" }],
+        },
+      ],
+      next: null,
+    } as unknown as Awaited<ReturnType<typeof inboxChat>>);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const qc = new QueryClient();
+  const flush = (ms: number) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={qc}>
+          <Messages />
+        </QueryClientProvider>,
+      ),
+    );
+    await flush(50);
+    expect(el.textContent).not.toContain("Film gecesi");
+    const input = el.querySelector('input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        "@galaxytester",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush(330);
+    await flush(40);
+    expect(el.textContent).toContain("Film gecesi");
   } finally {
     act(() => root.unmount());
     qc.clear();

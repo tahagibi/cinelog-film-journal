@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { accessTable, resetAccess, tables } from "./access-fake";
 import {
   mutateChat,
+  unreadCount,
   inbox,
   thread,
   photo,
@@ -805,4 +806,24 @@ it("keeps older unsegmented conversations readable and upgrades only on the next
   await send(a, room, "first update");
   expect((await thread(ctx(b), room, 30)).total).toBe(101);
   expect((await thread(ctx(b), room, 30, { before: 31 })).messages[0]?.id).toBe("old-0");
+});
+
+it("counts unread messages outside page one without marking them read or counting muted rooms", async () => {
+  for (let i = 0; i < 11; i++) {
+    const user = "sender" + String(i).padStart(2, "0");
+    const room = await mutateChat(ctx(user, true), {
+      action: "createRoom",
+      group: false,
+      name: "",
+      members: [b],
+    });
+    await send(user, room, "hello");
+  }
+  const first = await inbox(ctx(b), 0);
+  expect(first.rooms).toHaveLength(10);
+  expect(await unreadCount(ctx(b))).toBe(11);
+  const last = (await inbox(ctx(b), 10)).rooms[0]!;
+  expect(last.unread).toBe(1);
+  await mutateChat(ctx(b), { action: "muteRoom", room: last.id, muted: true });
+  expect(await unreadCount(ctx(b))).toBe(10);
 });

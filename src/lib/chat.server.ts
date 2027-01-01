@@ -423,6 +423,48 @@ function project(
     changed: c.changed,
   };
 }
+function accessibleRoom(c: Chat | null, me: string, blocked: Set<string>): c is Chat {
+  return (
+    !!c &&
+    !!c.people[me] &&
+    !c.declined &&
+    !!(c.group || c.admin === me || c.sent) &&
+    (c.group || !blocked.has(other(c, me)))
+  );
+}
+
+// Count only. Do not hydrate profiles, send previews or acknowledge delivery for unseen pages.
+export async function unreadCount(ctx: Context) {
+  const me = ctx.userId;
+  if (!(await ready())) return 0;
+  const blocked = await excluded(me);
+  const seen = new Set<string>();
+  let count = 0;
+  for (let offset = 0; ; offset += 10) {
+    const ids = await list("inbox/" + me, 10, offset, "name");
+    const counts = await Promise.all(
+      ids.map(async (id) => {
+        if (seen.has(id)) return 0;
+        seen.add(id);
+        const { value: c } = await roomState(id);
+        if (!accessibleRoom(c, me, blocked)) return 0;
+        const p = c.people[me]!;
+        if (p.muted || p.restricted) return 0;
+        if (state(c, me) === "request") return 1;
+        await windowFor(c, me, 0);
+        return (
+          archivedStats(c, me).unread +
+          c.messages.filter(
+            (m) => m.by !== me && m.seq > p.read && visible(c, me, m) && displayable(m),
+          ).length
+        );
+      }),
+    );
+    count += counts.reduce((a, b) => a + b, 0);
+    if (ids.length < 10) return count;
+  }
+}
+
 export async function inbox(ctx: Context, offset: number) {
   const me = ctx.userId;
   const empty = {
@@ -440,16 +482,7 @@ export async function inbox(ctx: Context, offset: number) {
   const blocked = await excluded(me);
   const ids = await list("inbox/" + me, 10, offset, "updated_at");
   const batch = await Promise.all(ids.map((id) => roomState(id)));
-  const chats = batch
-    .map((d) => d.value)
-    .filter(
-      (c): c is Chat =>
-        !!c &&
-        !!c.people[me] &&
-        !c.declined &&
-        (c.group || c.admin === me || c.sent) &&
-        (c.group || !blocked.has(other(c, me))),
-    );
+  const chats = batch.map((d) => d.value).filter((c): c is Chat => accessibleRoom(c, me, blocked));
   await Promise.all(chats.map((c) => windowFor(c, me, 0)));
   const peers = new Set(chats.filter((c) => !c.group).map((c) => other(c, me)));
   for (const c of chats) for (const id of faces(c, me, blocked)) peers.add(id);
@@ -477,8 +510,9 @@ export async function inbox(ctx: Context, offset: number) {
     profiles(ctx, [...peers], true),
   ]);
   for (const [id, person] of portraits) people.set(id, person);
+  const rooms = chats.map((c) => project(c, me, people, 0, blocked));
   return {
-    rooms: chats.map((c) => project(c, me, people, 0, blocked)),
+    rooms,
     next: ids.length === 10 ? offset + 10 : null,
     settings: {
       requests: prefs.requests,

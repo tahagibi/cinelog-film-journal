@@ -180,3 +180,10 @@ export const checkShare = createServerFn({ method: "POST" })
     const { shareWarning } = await import("./chat.server");
     return shareWarning(context, data);
   });
+
+export const countChat = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { unreadCount } = await import("./chat.server");
+    return unreadCount(context);
+  });

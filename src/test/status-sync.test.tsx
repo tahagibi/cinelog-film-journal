@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/chat.functions", () => ({
   signalStatus: signal,
   changeChat: write,
+  countChat: vi.fn(async () => 11),
   inboxChat: vi.fn(async () => ({ rooms: [{ id: "chat", deliveryThrough: "msg" }], next: 10 })),
 }));
 vi.mock("@/lib/text-posts.functions", () => ({ refreshShowcase: publish }));
@@ -139,8 +140,9 @@ it("publishes profile edits without manual setup, excludes private lists and han
 it("acknowledges a received inbox preview without opening the conversation", async () => {
   const root = createRoot(document.createElement("div"));
   const qc = new QueryClient();
+  let total: number | undefined;
   function Inbox() {
-    useChat(true);
+    total = useChat(true).unreadTotal;
     return null;
   }
   try {
@@ -157,6 +159,7 @@ it("acknowledges a received inbox preview without opening the conversation", asy
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });
+    expect(total).toBe(11);
     expect((await import("@/lib/chat.functions")).inboxChat).toHaveBeenCalledExactlyOnceWith({
       data: { offset: 0 },
     });

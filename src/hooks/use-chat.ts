@@ -1,6 +1,6 @@
 import { refreshAccess } from "@/lib/access-cache";
-import { useEffect, useMemo } from "react";
-import { useMutation, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
+import { useMutation, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { changeChat, inboxChat } from "@/lib/chat.functions";
@@ -37,6 +37,22 @@ export function useChat(interval = false, inMessages = false) {
       rooms: [...rooms.values()].sort((a, b) => (b.changed ?? "").localeCompare(a.changed ?? "")),
     };
   }, [inbox.data]);
+  // The first page should render without waiting for the badge on larger accounts.
+  const multiPage = !!inbox.data?.pages[0]?.next;
+  const count = useQuery({
+    queryKey: ["chat", userId, "unread-count"],
+    enabled: interval && local && !!userId && multiPage,
+    queryFn: async () => (await import("@/lib/chat.functions")).countChat(),
+    staleTime: 5000,
+    retry: 1,
+    refetchInterval: interval ? (inMessages ? 12000 : 60000) : false,
+    gcTime: 0,
+  });
+  const { fetchNextPage } = inbox;
+  const loadRooms = useCallback(
+    () => void fetchNextPage({ cancelRefetch: false }),
+    [fetchNextPage],
+  );
   const state = { ...inbox, data };
   // Only the mounted inbox acknowledges delivery. A server write alone is not delivery.
   useEffect(() => {
@@ -84,7 +100,8 @@ export function useChat(interval = false, inMessages = false) {
   return {
     moreRooms: local && inbox.hasNextPage,
     loadingRooms: inbox.isFetching,
-    loadRooms: () => void inbox.fetchNextPage({ cancelRefetch: false }),
+    loadRooms,
+    unreadTotal: local && multiPage ? count.data : undefined,
     state: local ? state : social.state,
     send,
     busy: local ? change.isPending : social.busy,

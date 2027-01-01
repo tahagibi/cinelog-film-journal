@@ -1,6 +1,6 @@
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { ArrowUp, Shuffle } from "lucide-react";
-import { useEntryState } from "@/hooks/use-entry-state";
+import { useEntryState, useResumePages } from "@/hooks/use-entry-state";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { FilmName } from "@/components/film-name";
 import { useSeen } from "@/hooks/use-seen";
@@ -75,24 +75,38 @@ function BackToTop() {
 
 function Discover() {
   const [section, setSection] = useEntryState<Section>("discover.section", "browse");
-  const [positions, savePositions] = useEntryState("discover.positions", {
-    browse: 0,
-    personal: 0,
-    recent: 0,
-  });
+  const [browse, saveBrowse] = useEntryState("discover.y.browse", 0);
+  const [personal, savePersonal] = useEntryState("discover.y.personal", 0);
+  const [recent, saveRecent] = useEntryState("discover.y.recent", 0);
   const restore = useRef<number | null>(null);
   function switchSection(next: Section) {
     if (next === section) return;
     const y = window.scrollY;
-    savePositions((prev) => ({ ...prev, [section]: y }));
-    restore.current = positions[next];
+    const save = { browse: saveBrowse, personal: savePersonal, recent: saveRecent };
+    save[section](y);
+    restore.current = { browse, personal, recent }[next];
     setSection(next);
   }
   useLayoutEffect(() => {
-    if (restore.current !== null) {
-      window.scrollTo(0, restore.current);
-      restore.current = null;
-    }
+    const y = restore.current;
+    if (y === null) return;
+    restore.current = null;
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      for (const event of events) window.removeEventListener(event, stop);
+    };
+    const attempt = () => {
+      window.scrollTo(0, y);
+      if (window.scrollY >= y - 1) stop();
+    };
+    const observer = new ResizeObserver(attempt);
+    const timer = setTimeout(stop, 15000);
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
+    for (const event of events) window.addEventListener(event, stop, { passive: true });
+    observer.observe(document.body);
+    attempt();
+    return stop;
   }, [section]);
 
   const { userId } = useMe();
@@ -134,6 +148,7 @@ function Discover() {
     enabled: !!userId,
     staleTime: 60000,
   });
+  useResumePages("discover." + [series, category, lang, selectedGenre].join("."), films);
   const recs = useQuery({
     queryKey: ["recs", 24, userId],
     queryFn: () => recsFn({ data: { limit: 24 } }),

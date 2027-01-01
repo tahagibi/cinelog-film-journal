@@ -256,6 +256,13 @@ export function Messages({
   const setSelected = onRoomChange ?? choose;
   const [filter, setFilter] = useEntryState("messages.filter", ""),
     [scope, setScope] = useEntryState<"all" | "unread" | "requests">("inbox.scope", "all");
+  const scanning = !!filter.trim() || scope !== "all";
+  const { moreRooms, loadingRooms, loadRooms } = chat;
+  useEffect(() => {
+    if (!scanning || !moreRooms || loadingRooms || state.isError) return;
+    const timer = setTimeout(loadRooms, 180);
+    return () => clearTimeout(timer);
+  }, [scanning, filter, moreRooms, loadingRooms, loadRooms, state.isError]);
   const opened = useRef("");
   useEffect(() => {
     if (!selected) {
@@ -409,21 +416,27 @@ export function Messages({
               </section>
             );
           })}
-          {chat.moreRooms && (
-            <Button
-              className="my-2 w-full"
-              variant="outline"
-              disabled={chat.loadingRooms}
-              onClick={chat.loadRooms}
-            >
-              {chat.loadingRooms
-                ? tr
-                  ? "Yükleniyor…"
-                  : "Loading…"
-                : tr
-                  ? "Daha fazla sohbet"
-                  : "More chats"}
-            </Button>
+          {scanning && chat.moreRooms && !state.isError ? (
+            <p role="status" className="p-3 text-center text-sm text-muted-foreground">
+              {tr ? "Diğer sohbetler aranıyor…" : "Searching remaining chats…"}
+            </p>
+          ) : (
+            chat.moreRooms && (
+              <Button
+                className="my-2 w-full"
+                variant="outline"
+                disabled={chat.loadingRooms}
+                onClick={chat.loadRooms}
+              >
+                {chat.loadingRooms
+                  ? tr
+                    ? "Yükleniyor…"
+                    : "Loading…"
+                  : tr
+                    ? "Daha fazla sohbet"
+                    : "More chats"}
+              </Button>
+            )
           )}
         </div>
       </div>
