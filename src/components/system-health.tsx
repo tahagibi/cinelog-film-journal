@@ -1,3 +1,4 @@
+import { HealthTrends } from "./health-trends";
 import {
   Activity,
   AlertTriangle,
@@ -15,6 +16,7 @@ import {
   type HealthStatus,
   labels,
   summarize,
+  advice,
 } from "@/lib/system-health";
 import { displayDate } from "@/lib/display-date";
 
@@ -66,7 +68,8 @@ export function SystemHealthPanel({
           <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <input
               type="checkbox"
-              checked={auto}
+              checked={auto && !h.extended}
+              disabled={!!h.extended}
               onChange={(e) => setAuto(e.currentTarget.checked)}
               className="accent-primary"
             />
@@ -99,6 +102,7 @@ export function SystemHealthPanel({
           )}
         </p>
       </div>
+      <HealthTrends h={h} tr={tr} />
       <details className="rounded-xl border p-3 text-sm">
         <summary className="cursor-pointer font-medium">
           {t("Ayrıca denenmesi gereken işlemler", "Flows to verify separately")}
@@ -168,8 +172,26 @@ export function SystemHealthPanel({
                       "Örnek filmin Türkiye vizyon tarihi alınamadı. Tarih hesabı doğrulanamadı.",
                       "No Turkish date for the sample movie. Scheduling could not be verified.",
                     )
-                  : label[tr ? 2 : 3]}
+                  : h.extended && c.id === "runtime"
+                    ? t(
+                        "Canlı giriş sayfası yanıtı ve CineLog başlığı.",
+                        "Live login page response and CineLog text.",
+                      )
+                    : h.extended && c.id === "storage"
+                      ? t(
+                          "Üç özel depoda geçici dosya yazma, okuma, karşılaştırma ve silme.",
+                          "Temporary write, read, comparison and deletion in three private buckets.",
+                        )
+                      : h.extended && c.id === "media"
+                        ? t(
+                            "Geçici test görselini kaydetme, geri okuma ve silme.",
+                            "Temporary image upload, readback and deletion.",
+                          )
+                        : label[tr ? 2 : 3]}
               </p>
+              {(c.status === "failed" || c.status === "unknown") && (
+                <p className="text-xs">{advice(c.id, tr)}</p>
+              )}
               {c.ms !== null && (
                 <span className="text-xs tabular-nums text-muted-foreground">{c.ms} ms</span>
               )}

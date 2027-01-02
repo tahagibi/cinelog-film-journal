@@ -18,3 +18,16 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+if (process.env["CINELOG_ISOLATED"] === "1") {
+  const deny = () => {
+    throw new Error("External requests are disabled in the CineLog test environment");
+  };
+  globalThis.fetch = deny;
+  XMLHttpRequest.prototype.send = deny;
+  globalThis.WebSocket = class {
+    constructor() {
+      deny();
+    }
+  } as unknown as typeof WebSocket;
+}

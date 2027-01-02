@@ -1,3 +1,5 @@
+import { publicResponse, roundTrip } from "./probes.server";
+import type { DetachedItem, WindowStats } from "./system-health";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayOnly, reminderDay } from "./release-reminders";
 import { movieDetails, releaseDetails, searchMovies } from "./tmdb.server";
@@ -74,10 +76,11 @@ export async function collectHealth(
   db: SupabaseClient,
   service: SupabaseClient,
   actor: string,
-  detached: () => Promise<{ paths: string[]; version: string }>,
+  detached: () => Promise<{ paths: string[]; version: string; items?: DetachedItem[] }>,
+  extended = false,
 ): Promise<SystemHealth> {
   let queued: number | null = null;
-  let orphan: { paths: string[]; version: string } | null = null;
+  let orphan: { paths: string[]; version: string; items?: DetachedItem[] } | null = null;
   let meta: Meta | null = null;
   const checked = new Date().toISOString();
   // Shared probes avoid extra storage and TMDB requests. No private object is downloaded.
@@ -106,8 +109,15 @@ export async function collectHealth(
     if (r.error || !r.data) throw Error("Health metadata unavailable");
     return r.data as Meta;
   }).catch(() => null);
+  const probe = (key: keyof typeof buckets) =>
+    timed(
+      async () => !!(await bucketResults[key]) && roundTrip(service, buckets[key], key === "media"),
+    ).catch(() => false);
+  const copies = extended ? Promise.all([probe("chat"), probe("posts"), probe("media")]) : null;
   const checks = await Promise.all([
-    Promise.resolve<HealthCheck>({ id: "runtime", status: "limited", ms: null }),
+    extended
+      ? measure("runtime", publicResponse)
+      : Promise.resolve<HealthCheck>({ id: "runtime", status: "limited", ms: null }),
     measure("database", async () => {
       const r = await db.rpc("cl_management", { view_in: "health", step_in: "day", offset_in: 0 });
       if (r.error || typeof r.data?.queued !== "number") return false;
@@ -138,8 +148,10 @@ export async function collectHealth(
     ),
     measure(
       "storage",
-      async () => (await Promise.all(Object.values(bucketResults))).every(Boolean),
-      true,
+      async () =>
+        (await Promise.all(Object.values(bucketResults))).every(Boolean) &&
+        (!copies || (await copies).every(Boolean)),
+      !extended,
     ),
     measure("chat", () => list("chat", "inbox/" + actor), true),
     measure(
@@ -151,7 +163,11 @@ export async function collectHealth(
       true,
     ),
     measure("posts", async () => (await list("posts", "posts")) && (await read("reviews")), true),
-    measure("media", () => list("media", "profile"), true),
+    measure(
+      "media",
+      async () => (await list("media", "profile")) && (!copies || (await copies)[2] === true),
+      !extended,
+    ),
     measure("sync", () => list("chat", "library/" + actor), true),
     measure("tmdb", configuration),
     measure("catalogue", async () => {
@@ -213,12 +229,25 @@ export async function collectHealth(
   } catch {
     /* No false zero on a missing report. */
   }
+  let windows: WindowStats[] | undefined;
+  try {
+    const result = await timed(async () =>
+      service.rpc("cl_service_windows", { checks_in: checks }),
+    );
+    if (!result.error && Array.isArray(result.data) && result.data.length === 3)
+      windows = result.data;
+  } catch {
+    /* history independent from live probes */
+  }
   const m = meta as Meta | null,
-    o = orphan as { paths: string[]; version: string } | null;
+    o = orphan as { paths: string[]; version: string; items?: DetachedItem[] } | null;
   const sha = process.env["VERCEL_GIT_COMMIT_SHA"];
   const env = process.env["VERCEL_ENV"];
   return {
     checked,
+    extended,
+    windows,
+    items: o?.items,
     checks,
     queued,
     detached: o?.paths.length ?? null,

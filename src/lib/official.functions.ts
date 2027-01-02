@@ -49,6 +49,6 @@ export const office = createServerFn({ method: "POST" })
       trash?: { count: number; version: string };
     }> => {
       const { runOffice } = await import("./official.server");
-      return runOffice(context.supabase as unknown as SupabaseClient, data);
+      return runOffice(context.supabase as unknown as SupabaseClient, data, context.userId);
     },
   );

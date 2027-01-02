@@ -1,3 +1,4 @@
+import { sweep, readUnlinked } from "./unlinked.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { OFFICIAL } from "./official";
@@ -48,21 +49,6 @@ async function favorites() {
   }
   return top.sort((a, b) => b.total - a.total || a.title.localeCompare(b.title)).slice(0, 10);
 }
-async function detached(actor: string) {
-  const { data, error } = await service.rpc("cl_detached_actions", { actor_in: actor });
-  if (error || !Array.isArray(data)) throw Error("Preview unavailable");
-  const paths: string[] = data.map((r) => r.path);
-  if (paths.some((p) => !/^actions\/[a-f0-9-]{36}_[a-f0-9-]{36}\/[A-Za-z0-9_-]+$/.test(p)))
-    throw Error("Invalid path");
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(paths)),
-  );
-  return {
-    paths,
-    version: Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join(""),
-  };
-}
 export async function manage(
   db: SupabaseClient,
   actor: string,
@@ -103,7 +89,7 @@ export async function manage(
     return {};
   }
   if (input.op === "cleanup") {
-    const { paths, version } = await detached(actor);
+    const { paths, version } = await readUnlinked(service, actor);
     if (!paths.length || version !== input.version) throw Error("Preview changed");
     await log("clean_requested", null, String(paths.length));
     const removed = await service.storage.from("cinelog-text-v1").remove(paths);
@@ -112,7 +98,15 @@ export async function manage(
     return {};
   }
   if (input.op === "health")
-    return { health: await collectHealth(db, service, actor, () => detached(actor)) };
+    return {
+      health: await collectHealth(
+        db,
+        service,
+        actor,
+        () => sweep(service, actor),
+        input.extended === true,
+      ),
+    };
   const { data, error } = await db.rpc("cl_management", {
     view_in: input.op,
     step_in: input.op === "growth" ? input.step : "day",

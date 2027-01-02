@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "bun run build",
+  "buildCommand": "node scripts/check-isolated.mjs && bun run build",
   "installCommand": "bun install --frozen-lockfile",
   "framework": null
 }

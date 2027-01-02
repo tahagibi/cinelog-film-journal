@@ -77,7 +77,13 @@ it("rejects changed previews and paths outside detached actions", async () => {
   m.getUserById.mockResolvedValue({ data: { user: { id: "me" } } });
   const path = "actions/" + OFFICIAL + "_" + OFFICIAL + "/like_" + OFFICIAL;
   m.log.mockImplementation(async (name) =>
-    name === "cl_detached_actions" ? { data: [{ path }] } : { data: null },
+    name === "cl_unlinked_info"
+      ? {
+          data: [
+            { path, object_id: "fixture", created_on: "2026-12-30", eligible_after: "2099-02-01" },
+          ],
+        }
+      : { data: null },
   );
   const preview = await manage(db, "me", { op: "health" });
   const cmd = { op: "cleanup", version: preview.health!.version! } as const;
@@ -86,7 +92,9 @@ it("rejects changed previews and paths outside detached actions", async () => {
   m.log.mockResolvedValueOnce({ data: [{ path: "posts/live" }] });
   await expect(manage(db, "me", cmd)).rejects.toThrow();
   expect(m.remove).not.toHaveBeenCalled();
-  m.log.mockResolvedValueOnce({ data: [{ path }] });
+  m.log.mockResolvedValueOnce({
+    data: [{ path, object_id: "fixture", created_on: "2026-12-30", eligible_after: "2099-02-01" }],
+  });
   m.remove.mockResolvedValue({ data: [{}] });
   await manage(db, "me", cmd);
   expect(m.remove).toHaveBeenCalledWith([path]);

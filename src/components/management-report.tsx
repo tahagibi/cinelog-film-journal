@@ -160,6 +160,7 @@ export function ManagementReport({ id }: { id: string }) {
     ["audit", History, t("İşlem geçmişi", "Audit log")],
     ["health", Activity, t("Sistem sağlığı", "System health")],
   ] as const;
+  const [extended, expand] = useState(false);
   const [auto, setAuto] = useState(true);
   const [tab, choose] = useState<(typeof tabs)[number][0] | null>(null),
     [step, period] = useState<"day" | "week" | "month">("day"),
@@ -169,7 +170,9 @@ export function ManagementReport({ id }: { id: string }) {
       ? { op: tab, step }
       : tab === "audit"
         ? { op: tab, page }
-        : { op: tab ?? "health" };
+        : tab === "health" && extended
+          ? { op: "health", extended: true }
+          : { op: tab ?? "health" };
   const query = useQuery({
     queryKey: ["management", id, action],
     enabled: !!tab,
@@ -177,7 +180,7 @@ export function ManagementReport({ id }: { id: string }) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    refetchInterval: tab === "health" && auto ? 120000 : false,
+    refetchInterval: tab === "health" && auto && !extended ? 120000 : false,
     refetchIntervalInBackground: false,
   });
   const data = query.data,
@@ -192,6 +195,7 @@ export function ManagementReport({ id }: { id: string }) {
             size="sm"
             aria-pressed={tab === key}
             onClick={() => {
+              expand(false);
               choose(tab === key ? null : key);
               turn(0);
             }}
@@ -358,6 +362,56 @@ export function ManagementReport({ id }: { id: string }) {
           )}
           {tab === "health" && h && (
             <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  disabled={query.isFetching}
+                  onClick={() => (extended ? void query.refetch() : expand(true))}
+                >
+                  {t("Tüm servis testlerini çalıştır", "Run all service checks")}
+                </Button>
+                {extended && (
+                  <Button variant="outline" size="sm" onClick={() => expand(false)}>
+                    {t("Temel izlemeye dön", "Resume basic monitoring")}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const url = URL.createObjectURL(
+                      new Blob(
+                        [
+                          JSON.stringify(
+                            {
+                              checked: h.checked,
+                              checks: h.checks,
+                              windows: h.windows,
+                              extended: h.extended,
+                            },
+                            null,
+                            2,
+                          ),
+                        ],
+                        { type: "application/json" },
+                      ),
+                    );
+                    const a = document.createElement("a");
+                    a.download = "CineLog-report.json";
+                    a.href = url;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                >
+                  {t("Rapor indir", "Download report")}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "Geniş test, üç özel depoda geçici dosya yazıp okur ve kaldırır. Otomatik yenileme bu sırada durur.",
+                  "Extended checks write, read and remove temporary files in three private buckets. Auto-refresh pauses during this mode.",
+                )}
+              </p>
               <SystemHealthPanel
                 health={h}
                 tr={tr}
@@ -375,6 +429,42 @@ export function ManagementReport({ id }: { id: string }) {
                 {h.detached ?? t("Ölçülemedi", "Unavailable")}
                 {h.detached === 500 ? "+" : ""}
               </p>
+              {!!h.items?.length && (
+                <details className="rounded-xl border p-3">
+                  <summary className="cursor-pointer">
+                    {t("Kayıtları görüntüle", "View records")} · {h.items.length}
+                  </summary>
+                  <p className="my-3 text-xs text-muted-foreground">
+                    {t(
+                      "Ana gönderisi çöp kutusunda olanlara dokunulmaz. Tanınan işlemler ilk tespitten en az 7 gün sonraki panel kontrolünde otomatik temizlenir. Elle temizlik beklemez.",
+                      "Posts in trash are protected. Recognized actions are cleaned on a panel check at least 7 days after detection. Manual cleanup is immediate.",
+                    )}
+                  </p>
+                  <ul className="max-h-64 overflow-y-auto">
+                    {h.items.map((item, i) => (
+                      <li className="border-t py-2" key={i}>
+                        {t("Gönderi", "Post")} {item.group} ·{" "}
+                        {
+                          {
+                            like: t("Beğeni", "Like"),
+                            heart: t("Yorum beğenisi", "Comment like"),
+                            vote: t("Oy", "Vote"),
+                            comment: t("Yanıt", "Reply"),
+                            other: t("Diğer", "Other"),
+                          }[item.kind]
+                        }{" "}
+                        · {displayDate(item.created, tr, "stamp")}
+                        {item.kind !== "other" && (
+                          <p className="text-xs text-muted-foreground">
+                            {t("En erken temizlik", "Eligible from")} ·{" "}
+                            {displayDate(item.eligible, tr, "stamp")}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               {!!h.detached && h.version && (
                 <Confirm
                   trigger={

@@ -216,7 +216,7 @@ function RootComponent() {
       ) {
         window.location.replace(
           recoveryReturn || event === "PASSWORD_RECOVERY"
-            ? "/password"
+            ? "/password?recovery=1"
             : afterLogin(window.location.search),
         );
         return;

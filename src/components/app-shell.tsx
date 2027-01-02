@@ -1,3 +1,4 @@
+import { SessionNotice } from "./security-controls";
 import { PrivacyLink } from "@/components/privacy-link";
 import { verifyOpenSession } from "@/lib/account-sessions";
 import { useReleaseReminders } from "@/hooks/use-release-reminders";
@@ -163,6 +164,7 @@ function MemberShell() {
   return (
     <TitleContext.Provider value={loadNames}>
       <div className="grain min-h-screen">
+        {userId && <SessionNotice key={userId} id={userId} />}
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"

@@ -27,7 +27,25 @@ export type HealthHistory = {
   failed_samples: number;
   recent: { slot: string; checked_at: string; failed: number; total: number }[];
 };
+export type DetachedItem = {
+  group: number;
+  created: string;
+  eligible: string;
+  kind: "like" | "vote" | "comment" | "heart" | "other";
+};
+export type WindowStats = {
+  days: number;
+  samples: number;
+  failed: number;
+  unknown: number;
+  ms: number;
+  last_ok: string | null;
+  last_failed: string | null;
+};
 export type SystemHealth = {
+  items?: DetachedItem[] | undefined;
+  windows?: WindowStats[] | undefined;
+  extended?: boolean;
   checked: string;
   checks: HealthCheck[];
   queued: number | null;
@@ -146,4 +164,46 @@ export function summarize(checks: HealthCheck[]) {
   const totals = { ok: 0, limited: 0, failed: 0, unknown: 0 };
   for (const c of checks) totals[c.status]++;
   return totals;
+}
+export function advice(id: HealthId, tr: boolean) {
+  const t = (a: string, b: string) => (tr ? a : b);
+  switch (id) {
+    case "runtime":
+      return t(
+        "Yayın durumunu ve Vercel günlüklerini kontrol et.",
+        "Check deployment status and Vercel logs.",
+      );
+    case "security":
+      return t(
+        "Satır güvenliği ile tanılama izinlerini gözden geçir.",
+        "Review row security and diagnostic permissions.",
+      );
+    case "sessions":
+    case "auth":
+      return t(
+        "Oturumunu yenile ve doğrulama hizmetini kontrol et.",
+        "Refresh the session and check the authentication service.",
+      );
+    case "catalogue":
+    case "tmdb":
+    case "reminders":
+      return t(
+        "TMDB hizmet durumunu ve film verilerini kontrol et.",
+        "Check TMDB availability and movie data.",
+      );
+    case "chat":
+    case "sync":
+    case "posts":
+    case "storage":
+    case "media":
+      return t(
+        "Özel depolama durumunu, kotayı ve erişim izinlerini incele.",
+        "Check private storage availability, quota and permissions.",
+      );
+    default:
+      return t(
+        "Veritabanı bağlantısını ve ilgili sorgu günlüklerini incele.",
+        "Review database connectivity and query logs.",
+      );
+  }
 }

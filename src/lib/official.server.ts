@@ -1,3 +1,4 @@
+import { sweep } from "./unlinked.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { OFFICIAL, type CatalogEntry } from "./official";
@@ -14,6 +15,7 @@ function missingObject(error: { statusCode?: string | undefined; message: string
 export async function runOffice(
   db: SupabaseClient,
   data: OfficeAction,
+  actor?: string,
 ): Promise<{
   rows: CatalogEntry[];
   next: number | null;
@@ -44,6 +46,13 @@ export async function runOffice(
       const deleted = await files.remove(batch);
       if (deleted.error || deleted.data?.length !== batch.length) throw Error("Incomplete cleanup");
     }
+    const parents = new Set(
+      paths.filter((path) => path.split("/")[2] === "posts").map((path) => path.split("/")[3]!),
+    );
+    if (actor && parents.size)
+      await sweep(supabaseAdmin as unknown as SupabaseClient, actor, parents).catch(() =>
+        console.warn("Related cleanup pending"),
+      );
     return empty;
   }
   if (data.op === "publish") {

@@ -1,3 +1,4 @@
+import { strength } from "@/lib/security";
 import { PrivacyLink } from "@/components/privacy-link";
 import { InfoLinks } from "@/components/info-links";
 import { afterLogin } from "@/lib/account-path";
@@ -25,6 +26,32 @@ import "./auth-page.css";
 
 type Mode = "register" | "login" | "forgot-password" | "password" | "account-email";
 export function AuthPage({ mode }: { mode: Mode }) {
+  const [score, setScore] = useState(-1);
+  const [recovery, setRecovery] = useState(false);
+  useEffect(() => {
+    if (mode !== "password") return;
+    let alive = true;
+    void supabase.auth
+      .getClaims()
+      .then(({ data }) => {
+        if (alive)
+          setRecovery(
+            Boolean(
+              data?.claims.amr?.some(
+                (a) =>
+                  typeof a === "object" &&
+                  (a.method === "recovery" ||
+                    (a.method === "otp" &&
+                      new URLSearchParams(window.location.search).get("recovery") === "1")),
+              ),
+            ),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [mode]);
   const next = useRouterState({ select: (s) => afterLogin(s.location.searchStr) });
   const { lang } = useLang();
   const [ready, setReady] = useState(false);
@@ -161,9 +188,20 @@ export function AuthPage({ mode }: { mode: Mode }) {
           ),
         );
       }
-      const { error } = await auth.updateUser(password ? { password: pass } : { email }, {
-        emailRedirectTo: home,
-      });
+      const current = String(form.get("current") ?? "");
+      if (password && !recovery) {
+        const { verifyCurrentPassword } = await import("@/lib/account.functions");
+        if (!current || !(await verifyCurrentPassword({ data: current })))
+          return fail(t("Mevcut şifre doğrulanamadı.", "Could not verify current password."));
+      }
+      const { error } = await auth.updateUser(
+        password
+          ? { password: pass, ...(!recovery ? { current_password: current } : {}) }
+          : { email },
+        {
+          emailRedirectTo: home,
+        },
+      );
       if (error) throw error;
       finish(
         password
@@ -307,6 +345,21 @@ export function AuthPage({ mode }: { mode: Mode }) {
                     </span>
                   </label>
                 )}
+                {password && !recovery && (
+                  <label>
+                    {t("Mevcut şifre", "Current password")}
+                    <span>
+                      <LockKeyhole />
+                      <input
+                        type="password"
+                        name="current"
+                        required
+                        autoComplete="current-password"
+                        maxLength={1024}
+                      />
+                    </span>
+                  </label>
+                )}
                 {!manage && !reset && (
                   <>
                     <label>
@@ -316,6 +369,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
                         <input
                           required
                           name="password"
+                          onChange={
+                            login
+                              ? undefined
+                              : (e) => setScore(e.target.value ? strength(e.target.value) : -1)
+                          }
                           minLength={login ? 1 : 8}
                           maxLength={1024}
                           type={shown ? "text" : "password"}
@@ -337,6 +395,27 @@ export function AuthPage({ mode }: { mode: Mode }) {
                         </button>
                       </span>
                     </label>
+                    {!login && score >= 0 && (
+                      <div role="status" className="text-sm text-muted-foreground">
+                        <div className="mb-1 flex gap-1" aria-hidden>
+                          {[1, 2, 3].map((i) => (
+                            <span
+                              key={i}
+                              className={
+                                "h-1 flex-1 rounded-full " +
+                                (score >= i ? "bg-primary" : "bg-muted")
+                              }
+                            />
+                          ))}
+                        </div>
+                        {t("Şifre gücü", "Password strength")} ·{" "}
+                        {
+                          (lang === "tr"
+                            ? ["En az 8 karakter", "Zayıf", "Orta", "Güçlü"]
+                            : ["At least 8 characters", "Weak", "Fair", "Strong"])[score]
+                        }
+                      </div>
+                    )}
                     {!login && (
                       <label>
                         {t("Şifre tekrarı", "Confirm password")}

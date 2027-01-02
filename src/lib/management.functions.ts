@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("growth"), step: z.enum(["day", "week", "month"]) }),
   z.object({ op: z.literal("audit"), page: z.number().int().min(0).max(50000) }),
-  z.object({ op: z.literal("health") }),
+  z.object({ op: z.literal("health"), extended: z.boolean().optional() }),
   z.object({ op: z.literal("films") }),
   z.object({ op: z.literal("cleanup"), version: z.string().length(64) }),
   z.object({

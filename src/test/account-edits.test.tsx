@@ -1,16 +1,18 @@
 import { afterEach, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { AuthPage } from "@/components/auth-page";
 import { updateProfile } from "@/lib/api";
 const mock = vi.hoisted(() => ({
   signUp: vi.fn(),
+  getClaims: vi.fn(),
+  verify: vi.fn(),
   updateUser: vi.fn(),
   eq: vi.fn(),
   update: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    auth: { signUp: mock.signUp, updateUser: mock.updateUser },
+    auth: { getClaims: mock.getClaims, signUp: mock.signUp, updateUser: mock.updateUser },
     from: () => ({ update: mock.update }),
   },
 }));
@@ -72,3 +74,43 @@ it("asks for email confirmation when registration returns no session", async () 
     }),
   );
 });
+
+vi.mock("@/lib/account.functions", () => ({ verifyCurrentPassword: mock.verify }));
+it.each(["password", "recovery", "otp"])(
+  "keeps password and reset forms distinct for %s",
+  async (method) => {
+    window.history.replaceState(null, "", method === "otp" ? "/password?recovery=1" : "/password");
+    try {
+      mock.getClaims.mockResolvedValue({ data: { claims: { amr: [{ method }] } } });
+      mock.updateUser.mockResolvedValue({ error: null });
+      mock.verify.mockResolvedValue(false);
+      const { container } = render(<AuthPage mode="password" />);
+      const change = (name: string, value: string) =>
+        fireEvent.change(container.querySelector('input[name="' + name + '"]')!, {
+          target: { value },
+        });
+      const pass = "Fresh-fixture-2027";
+      if (method === "password") change("current", "old-fixture");
+      else await waitFor(() => expect(container.querySelector('[name="current"]')).toBeNull());
+      change("password", pass);
+      change("repeat", pass);
+      fireEvent.submit(container.querySelector("form")!);
+      if (method === "password") {
+        expect(await screen.findByText(/Could not verify/i)).toBeVisible();
+        expect(mock.updateUser).not.toHaveBeenCalled();
+        mock.verify.mockResolvedValue(true);
+        fireEvent.submit(container.querySelector("form")!);
+      } else expect(mock.verify).not.toHaveBeenCalled();
+      await waitFor(() =>
+        expect(mock.updateUser).toHaveBeenCalledWith(
+          method === "password"
+            ? { password: pass, current_password: "old-fixture" }
+            : { password: pass },
+          expect.anything(),
+        ),
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  },
+);

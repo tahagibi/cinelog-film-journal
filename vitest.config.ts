@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import path from "node:path";
 
 export default defineConfig({
+  ...(process.env["CINELOG_ISOLATED"] === "1" ? { envDir: false as const } : {}),
   plugins: [react()],
   test: {
     environment: "jsdom",

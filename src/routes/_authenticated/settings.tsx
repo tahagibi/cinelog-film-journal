@@ -1,3 +1,4 @@
+import { FactorSettings } from "@/components/security-controls";
 import { AccountExport } from "@/components/account-export";
 import { PrivacyLink } from "@/components/privacy-link";
 import { AccountSessions } from "@/components/account-sessions";
@@ -126,6 +127,7 @@ function Settings() {
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
             <PrivacyLink area="account" />
+            {userId && <FactorSettings />}
             {userId && <AccountSessions userId={userId} key={userId} />}
             <AccountActions />
           </div>

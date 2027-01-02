@@ -262,3 +262,33 @@ it("times out a stalled service", async () => {
     vi.useRealTimers();
   }
 });
+
+it("reports extended probes only when all three diagnostic objects round trip", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({
+      ok: true,
+      text: async () => "CineLog",
+      json: async () => ({ images: { secure_base_url: "https://example.invalid/" } }),
+    })),
+  );
+  const { db, service, list } = services();
+  const objects = new Map<string, Uint8Array>();
+  const remove = vi.fn(async ([key]: string[]) => ({ data: objects.delete(key!) ? [{}] : [] }));
+  const store = {
+    list,
+    upload: async (key: string, payload: Uint8Array) => {
+      objects.set(key, payload);
+      return {};
+    },
+    download: async (key: string) => ({ data: { arrayBuffer: async () => objects.get(key) } }),
+    remove,
+  };
+  service.storage.from = () => store as unknown as ReturnType<typeof service.storage.from>;
+  const h = await collectHealth(db, service, "me", preview, true);
+  expect(h.extended).toBe(true);
+  expect(objects.size).toBe(0);
+  expect(remove).toHaveBeenCalledTimes(3);
+  expect(summarize(h.checks)).toEqual({ ok: 7, limited: 11, failed: 0, unknown: 0 });
+});

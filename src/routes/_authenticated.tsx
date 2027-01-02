@@ -1,3 +1,4 @@
+import { FactorGate } from "@/components/security-controls";
 import { sharedPath } from "@/lib/account-path";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
@@ -12,5 +13,9 @@ export const Route = createFileRoute("/_authenticated")({
       throw redirect({ to: "/" });
     }
   },
-  component: AppShell,
+  component: () => (
+    <FactorGate>
+      <AppShell />
+    </FactorGate>
+  ),
 });
