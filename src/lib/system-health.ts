@@ -37,13 +37,13 @@ export const labels: Record<HealthId, [string, string, string, string]> = {
   runtime: [
     "Uygulama sunucusu",
     "App server",
-    "Bu sunucu isteği yanıt verdi; dış erişim ve kesintisiz çalışma ölçümü değil.",
+    "Sunucu bu raporu yanıtladı. Sürekli erişim ayrıca izlenmiyor.",
     "This request reached the app server; not an external uptime check.",
   ],
   database: [
     "Veritabanı okuma",
     "Database read",
-    "Yetkili yönetim sorgusu gerçekleşti.",
+    "Yönetim sorgusunun geçerli bir sonuç döndürmesi beklenir.",
     "Authorized management read query.",
   ],
   write: [
@@ -73,8 +73,8 @@ export const labels: Record<HealthId, [string, string, string, string]> = {
   chat: [
     "Mesajlaşma",
     "Messaging",
-    "Özel sohbet deposunda test dizini listelenir; mesaj gönderilmez.",
-    "Lists an isolated path in chat storage; no message is sent.",
+    "Yönetici hesabının sohbet listesine erişim sınanır. Mesaj gönderilmez.",
+    "Checks access to the administrator’s inbox index. No messages are sent.",
   ],
   notifications: [
     "Bildirimler",
@@ -91,14 +91,14 @@ export const labels: Record<HealthId, [string, string, string, string]> = {
   media: [
     "Fotoğraf depolama",
     "Photo storage",
-    "Medya deposu listelenir; gerçek yükleme/gösterim testi değildir.",
-    "Lists media storage; not a real upload/render test.",
+    "Profil görsellerinin dizini listelenir. Dosya yüklenmez veya indirilmez.",
+    "Lists profile image metadata without uploads or downloads.",
   ],
   sync: [
     "Cihazlar arası eşitleme",
     "Device sync",
-    "Özel arşiv depolama erişimi; iki cihaz arasında eşitleme testi değil.",
-    "Checks library storage access; not a two-device sync test.",
+    "Yöneticinin arşiv sürümleri listelenir. İki cihaz arasında aktarım sınanmaz.",
+    "Lists the administrator’s library revisions. Device transfer is untested.",
   ],
   tmdb: ["TMDB", "TMDB", "TMDB yapılandırma isteği.", "TMDB configuration endpoint."],
   catalogue: [
@@ -110,8 +110,8 @@ export const labels: Record<HealthId, [string, string, string, string]> = {
   reminders: [
     "Vizyon hatırlatıcıları",
     "Release reminders",
-    "Hesaba bağlı tablo okunur ve TMDB vizyon tarihi sorgulanır; bildirim teslimi testi değil.",
-    "Reads account-scoped table and queries TMDB release date; not a delivery test.",
+    "Hesap erişimi ve örnek Türkiye vizyon tarihinden hatırlatma günü hesabı sınanır. Bildirim gönderilmez.",
+    "Checks account access and scheduling from a sample Turkish release date. No alert is sent.",
   ],
 };
 export function summarize(checks: HealthCheck[]) {

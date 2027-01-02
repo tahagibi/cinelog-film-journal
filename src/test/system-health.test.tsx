@@ -28,13 +28,16 @@ const history = {
 function services({ fail = false, publicMedia = false } = {}) {
   const dbRpc = vi.fn((op: string) =>
     op === "cl_review_alerts"
-      ? { limit: async () => ({ error: null }) }
+      ? { limit: async () => ({ data: [], error: null }) }
       : Promise.resolve({ data: fail ? null : { queued: 0 }, error: fail ? "bad" : null }),
   );
-  const filtered = vi.fn(() => Promise.resolve({ error: null }));
+  const filtered = vi.fn(() => Promise.resolve({ error: null, status: 200 }));
   const read = vi.fn(() => ({
     select: () => ({
-      limit: () => ({ eq: filtered, then: (r: (value: object) => void) => r({ error: null }) }),
+      limit: () => ({
+        eq: filtered,
+        then: (r: (value: object) => void) => r({ error: null, status: 200 }),
+      }),
     }),
   }));
   const rpc = vi.fn(async (op: string) =>
@@ -54,7 +57,10 @@ function services({ fail = false, publicMedia = false } = {}) {
           }
         : { data: fail ? null : history },
   );
-  const list = vi.fn(async () => ({ data: [], error: null }));
+  const list = vi.fn(async (_path: string): Promise<{ data: unknown[]; error: string | null }> => ({
+    data: [],
+    error: null,
+  }));
   const service = {
     rpc,
     auth: { admin: { getUserById: async () => ({ data: { user: { id: "me" } } }) } },
@@ -78,7 +84,10 @@ beforeEach(() => {
   vi.stubEnv("TMDB_API_KEY", "test-only");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({ ok: true })),
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ images: { secure_base_url: "https://example.invalid/" } }),
+    })),
   );
   mocks.search.mockResolvedValue({ results: [{ ref: "tmdb-12" }] });
   mocks.details.mockResolvedValue({ source_id: "12" });
@@ -120,7 +129,8 @@ describe("system monitoring", () => {
     expect(h.history?.errors).toBe(2);
     expect(rpc).toHaveBeenCalledWith("cl_health_record", { failed_in: 0, total_in: 14 });
     expect(filtered).toHaveBeenCalledWith("member", "me");
-    expect(list).toHaveBeenCalledWith("__cinelog_health", { limit: 1 });
+    for (const path of ["inbox/me", "library/me", "posts", "profile"])
+      expect(list).toHaveBeenCalledWith(path, { limit: 1 });
   });
   it("does not turn unavailable counts into zero or a healthy status", async () => {
     const { db, service } = services({ fail: true, publicMedia: true });
@@ -169,4 +179,79 @@ describe("system monitoring", () => {
     fireEvent.click(screen.getByRole("checkbox"));
     expect(setAuto).toHaveBeenCalledWith(false);
   });
+});
+const preview = async () => ({ paths: [], version: "test" });
+it.each([
+  ["inbox/me", "chat"],
+  ["library/me", "sync"],
+  ["posts", "posts"],
+  ["profile", "media"],
+])("isolates failure of %s to %s", async (path, id) => {
+  const { db, service, list } = services();
+  list.mockImplementation(async (p) => ({ data: [], error: p === path ? "unavailable" : null }));
+  const h = await collectHealth(db, service, "me", preview);
+  expect(h.checks.filter((c) => c.status === "failed").map((c) => c.id)).toEqual([id]);
+});
+it.each([
+  [null, "unknown"],
+  ["2027-02-29", "failed"],
+  ["2028-02-29", "limited"],
+])("validates the Turkish release date %s", async (date, expected) => {
+  const { db, service } = services();
+  mocks.release.mockResolvedValue({ title: "Example", release_on: date });
+  const h = await collectHealth(db, service, "me", preview);
+  expect(h.checks.find((c) => c.id === "reminders")?.status).toBe(expected);
+});
+it("checks all ten basic services without showing warnings on a successful report", async () => {
+  const { db, service } = services();
+  const h = await collectHealth(db, service, "me", preview);
+  expect(h.checks.filter((c) => c.status === "limited").map((c) => c.id)).toEqual([
+    "runtime",
+    "auth",
+    "security",
+    "storage",
+    "chat",
+    "notifications",
+    "posts",
+    "media",
+    "sync",
+    "reminders",
+  ]);
+  expect(summarize(h.checks)).toEqual({ ok: 4, limited: 10, failed: 0, unknown: 0 });
+  render(<SystemHealthPanel health={h} tr refreshing={false} auto setAuto={vi.fn()} />);
+  expect(screen.getAllByRole("article")).toHaveLength(14);
+  expect(screen.getAllByText("Temel test geçti")).toHaveLength(11);
+  expect(screen.queryByRole("status")).toBeNull();
+  for (const card of screen.getAllByRole("article"))
+    expect(card.querySelector(".text-gold,.text-destructive")).toBeNull();
+});
+it("flags a mismatched auth result, unusable notification data and malformed configuration", async () => {
+  const { db, service } = services();
+  vi.spyOn(db, "rpc").mockImplementation(((op: string) =>
+    op === "cl_review_alerts"
+      ? { limit: async () => ({ data: null, error: null }) }
+      : Promise.resolve({ data: { queued: 0 } })) as unknown as typeof db.rpc);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+  );
+  const h = await collectHealth(db, service, "other", preview);
+  expect(h.checks.filter((c) => c.status === "failed").map((c) => c.id)).toEqual([
+    "auth",
+    "notifications",
+    "tmdb",
+  ]);
+  render(<SystemHealthPanel health={h} tr refreshing={false} auto setAuto={vi.fn()} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Kimlik doğrulama");
+  expect(screen.getByRole("status")).toHaveTextContent("Bildirimler");
+});
+it("times out a stalled service", async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = measure("chat", () => new Promise(() => {}), true);
+    await vi.advanceTimersByTimeAsync(8501);
+    expect((await pending).status).toBe("failed");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dayOnly, reminderDay } from "./release-reminders";
 import { movieDetails, releaseDetails, searchMovies } from "./tmdb.server";
 import {
   type HealthCheck,
@@ -13,7 +14,7 @@ const buckets = {
   posts: "cinelog-text-v1",
   media: "cinelog-post-media-v1",
 };
-const probePath = "__cinelog_health";
+
 type Meta = {
   rls: boolean;
   diagnostic_private: boolean;
@@ -57,7 +58,17 @@ async function configuration() {
   const headers: Record<string, string> = {};
   if (key.startsWith("eyJ")) headers["authorization"] = "Bearer " + key;
   else url.searchParams.set("api_key", key);
-  return (await fetch(url, { headers, signal: AbortSignal.timeout(4000), redirect: "error" })).ok;
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(4000),
+    redirect: "error",
+  });
+  if (!response.ok) return false;
+  const config = await response.json();
+  return (
+    typeof config?.images?.secure_base_url === "string" &&
+    config.images.secure_base_url.startsWith("https://")
+  );
 }
 export async function collectHealth(
   db: SupabaseClient,
@@ -79,27 +90,22 @@ export async function collectHealth(
   const bucketResults = Object.fromEntries(
     Object.entries(buckets).map(([k, v]) => [k, bucket(v)]),
   ) as Record<keyof typeof buckets, Promise<boolean>>;
-  const list = (name: string) =>
-    timed(
-      async () => !(await service.storage.from(name).list(probePath, { limit: 1 })).error,
-    ).catch(() => false);
-  const chat = list(buckets.chat),
-    posts = list(buckets.posts),
-    media = list(buckets.media);
+  const list = async (key: keyof typeof buckets, path: string) => {
+    if (!(await bucketResults[key])) return false;
+    const result = await service.storage.from(buckets[key]).list(path, { limit: 1 });
+    return !result.error && Array.isArray(result.data);
+  };
   const read = async (table: string, member?: string) => {
     let q = db.from(table).select("*", { head: true }).limit(1);
     if (member) q = q.eq("member", member);
-    return !(await q).error;
+    const result = await q;
+    return !result.error && result.status >= 200 && result.status < 300;
   };
   const metadata = timed(async () => {
     const r = await service.rpc("cl_health_meta");
     if (r.error || !r.data) throw Error("Health metadata unavailable");
     return r.data as Meta;
   }).catch(() => null);
-  const release = timed(async () => {
-    const row = await releaseDetails(12);
-    return typeof row.title === "string" && !!row.title;
-  }).catch(() => false);
   const checks = await Promise.all([
     Promise.resolve<HealthCheck>({ id: "runtime", status: "limited", ms: null }),
     measure("database", async () => {
@@ -124,7 +130,9 @@ export async function collectHealth(
       "security",
       async () => {
         meta = await metadata;
-        return meta ? meta.rls && meta.diagnostic_private : null;
+        if (!meta || typeof meta.rls !== "boolean" || typeof meta.diagnostic_private !== "boolean")
+          return null;
+        return meta.rls && meta.diagnostic_private;
       },
       true,
     ),
@@ -133,15 +141,18 @@ export async function collectHealth(
       async () => (await Promise.all(Object.values(bucketResults))).every(Boolean),
       true,
     ),
-    measure("chat", async () => (await bucketResults.chat) && (await chat), true),
-    measure("notifications", async () => !(await db.rpc("cl_review_alerts").limit(1)).error, true),
+    measure("chat", () => list("chat", "inbox/" + actor), true),
     measure(
-      "posts",
-      async () => (await bucketResults.posts) && (await posts) && (await read("reviews")),
+      "notifications",
+      async () => {
+        const r = await db.rpc("cl_review_alerts").limit(1);
+        return !r.error && Array.isArray(r.data);
+      },
       true,
     ),
-    measure("media", async () => (await bucketResults.media) && (await media), true),
-    measure("sync", async () => (await bucketResults.chat) && (await chat), true),
+    measure("posts", async () => (await list("posts", "posts")) && (await read("reviews")), true),
+    measure("media", () => list("media", "profile"), true),
+    measure("sync", () => list("chat", "library/" + actor), true),
     measure("tmdb", configuration),
     measure("catalogue", async () => {
       const [search, detail] = await Promise.all([
@@ -152,7 +163,15 @@ export async function collectHealth(
     }),
     measure(
       "reminders",
-      async () => (await read("movie_release_reminders", actor)) && (await release),
+      async () => {
+        if (!(await read("movie_release_reminders", actor))) return false;
+        const row = await releaseDetails(12);
+        if (!row.title?.trim()) return false;
+        if (row.release_on === null) return null;
+        return (
+          dayOnly(row.release_on) === row.release_on && reminderDay(row.release_on, 1) !== null
+        );
+      },
       true,
     ),
     timed(detached).then(

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   CircleHelp,
+  Info,
   Clock3,
   Database,
   ExternalLink,
@@ -18,18 +19,18 @@ import {
 import { displayDate } from "@/lib/display-date";
 
 const statusLabel: Record<HealthStatus, [string, string]> = {
-  ok: ["Çalışıyor", "Passed"],
-  limited: ["Kısmi kontrol", "Partial check"],
+  ok: ["Test geçti", "Passed"],
+  limited: ["Temel test geçti", "Basic check passed"],
   failed: ["Kontrol başarısız", "Check failed"],
   unknown: ["Ölçülemedi", "Not measured"],
 };
 const statusColor: Record<HealthStatus, string> = {
   ok: "text-emerald-400",
-  limited: "text-gold",
+  limited: "text-sky-400",
   failed: "text-destructive",
-  unknown: "text-muted-foreground",
+  unknown: "text-gold",
 };
-const icons = { ok: CheckCircle2, limited: CircleHelp, failed: AlertTriangle, unknown: CircleHelp };
+const icons = { ok: CheckCircle2, limited: Info, failed: AlertTriangle, unknown: CircleHelp };
 function bytes(value: number, lang: string) {
   const unit = value >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2;
   return (
@@ -77,7 +78,12 @@ export function SystemHealthPanel({
             const Icon = icons[status];
             return (
               <div key={status} className="rounded-xl border bg-background p-3">
-                <div className={"flex items-center gap-2 text-xs " + statusColor[status]}>
+                <div
+                  className={
+                    "flex items-center gap-2 text-xs " +
+                    (totals[status] ? statusColor[status] : "text-muted-foreground")
+                  }
+                >
                   <Icon className="size-4 shrink-0" />
                   {statusLabel[status][tr ? 0 : 1]}
                 </div>
@@ -88,11 +94,28 @@ export function SystemHealthPanel({
         </div>
         <p className="text-xs text-muted-foreground">
           {t(
-            "Kısmi kontrol, bağlı altyapının erişilebilirliğini gösterir; özelliğin uçtan uca çalıştığını garanti etmez. Kontroller yalnızca panel açıkken çalışır.",
-            "Partial checks verify access to dependencies, not end-to-end behavior. Checks run only while this panel is open.",
+            "Mavi işaret, kartta yazan temel kontrolün geçtiğini gösterir. Kullanıcı işleminin tamamı sınanmadı. Kontroller panel açıkken çalışır.",
+            "Blue indicates that the listed basic check passed. Full user flows are untested. Checks run while this panel is open.",
           )}
         </p>
       </div>
+      {(totals.failed > 0 || totals.unknown > 0) && (
+        <div role="status" className="rounded-xl border p-3 text-sm">
+          {h.checks
+            .filter((c) => c.status === "failed" || c.status === "unknown")
+            .map((c) => (
+              <p key={c.id} className={statusColor[c.status]}>
+                {labels[c.id][tr ? 0 : 1]} · {statusLabel[c.status][tr ? 0 : 1]}
+              </p>
+            ))}
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t(
+              "Raporu yenileyip tekrar kontrol et. Ölçülemeyen sonuçlar arıza sayılmaz.",
+              "Refresh to retry. Missing measurements do not establish an outage.",
+            )}
+          </p>
+        </div>
+      )}
       <div className="grid gap-2 md:grid-cols-2">
         {h.checks.map((c) => {
           const Icon = icons[c.status],
@@ -108,7 +131,14 @@ export function SystemHealthPanel({
                   {statusLabel[c.status][tr ? 0 : 1]}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">{label[tr ? 2 : 3]}</p>
+              <p className="text-xs text-muted-foreground">
+                {c.id === "reminders" && c.status === "unknown"
+                  ? t(
+                      "Örnek filmin Türkiye vizyon tarihi alınamadı. Tarih hesabı doğrulanamadı.",
+                      "No Turkish date for the sample movie. Scheduling could not be verified.",
+                    )
+                  : label[tr ? 2 : 3]}
+              </p>
               {c.ms !== null && (
                 <span className="text-xs tabular-nums text-muted-foreground">{c.ms} ms</span>
               )}
