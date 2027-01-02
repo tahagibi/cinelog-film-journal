@@ -469,7 +469,6 @@ function DraftComposer({
           }
         />
       </div>
-      <PrivacyLink area="post" />
       <Mentions body={body} max={500} change={(v) => edit({ ...draft, body: v })} />
       {hasDraft && (
         <div className="flex gap-2 items-center justify-between text-xs text-muted-foreground">

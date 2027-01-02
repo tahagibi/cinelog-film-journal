@@ -46,6 +46,14 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it("keeps the post composer free of the KVKK notice", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const view = show();
+  expect(view.field).toBeTruthy();
+  expect(view.container.querySelector('a[href="/kvkk"]')).toBeNull();
+  expect(view.container.textContent).not.toContain("Paylaşım ve taslaklar");
+  view.unmount();
+});
 it("restores text and spoiler only for the same account and supports discarding", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const view = show();
