@@ -1,3 +1,5 @@
+import { Brand } from "./brand";
+import { USERNAME_PATTERN } from "@/lib/username";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -123,22 +125,30 @@ export function FactorGate({ children }: { children: ReactNode }) {
     </main>
   );
 }
-export function FactorSettings() {
+export function FactorSettings({
+  username,
+  userId,
+}: {
+  username?: string | null | undefined;
+  userId: string;
+}) {
+  const handle = username && USERNAME_PATTERN.test(username) ? "@" + username : null;
+  const account = handle ? "CineLog · " + handle : "CineLog";
   const t = useWords();
-  const [draft, setDraft] = useState<{ id: string; qr: string } | null>(null);
+  const [draft, setDraft] = useState<{ id: string; qr: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(false),
     [confirm, ask] = useState(false);
   const q = useQuery({
-    queryKey: ["my-factors"],
+    queryKey: ["my-factors", userId],
     gcTime: 0,
     queryFn: async () => {
       const result = await supabase.auth.mfa.listFactors();
       if (result.error) throw result.error;
-      return result.data.totp;
+      return result.data;
     },
   });
-  const factor = q.data?.[0];
+  const factor = q.data?.totp[0];
   async function change(id?: string) {
     if (busy) return;
     setBusy(true);
@@ -152,13 +162,16 @@ export function FactorSettings() {
         if (factor) await supabase.auth.refreshSession();
         await q.refetch();
       } else {
+        const used = new Set(q.data?.all.map((f) => f.friendly_name));
+        let label = account;
+        for (let i = 2; used.has(label); i++) label = account + " (" + i + ")";
         const r = await supabase.auth.mfa.enroll({
           factorType: "totp",
           issuer: "CineLog",
-          friendlyName: "CineLog " + Date.now(),
+          friendlyName: label,
         });
         if (r.error) throw r.error;
-        setDraft({ id: r.data.id, qr: r.data.totp.qr_code });
+        setDraft({ label, id: r.data.id, qr: r.data.totp.qr_code });
       }
     } catch {
       fail(true);
@@ -167,8 +180,14 @@ export function FactorSettings() {
     }
   }
   return (
-    <section className="space-y-3 rounded-xl border bg-card p-4 text-sm">
+    <section className="w-full min-w-0 space-y-3 rounded-xl border bg-card p-4 text-sm">
       <h3 className="font-semibold">{t("İki aşamalı doğrulama", "Two-step verification")}</h3>
+      {factor && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background p-3">
+          <Brand />
+          {handle && <span className="break-all text-muted-foreground">{handle}</span>}
+        </div>
+      )}
       <p className="text-muted-foreground">
         {t(
           "İsteğe bağlıdır. Aynı oturumda en fazla 90 gün geçerlidir. Yeni girişte tekrar kod istenir. Telefonunu değiştirmeden önce uygulamanı güvenle aktar. Koduna erişimini kaybedersen hesabına giremeyebilirsin.",
@@ -196,27 +215,41 @@ export function FactorSettings() {
             </Button>
           )
         ) : draft ? (
-          <div>
-            <p>
-              {t(
-                "QR kodu doğrulama uygulamanla tara. Kimseyle paylaşma.",
-                "Scan privately with your authenticator. Do not share this QR code.",
-              )}
-            </p>
-            <img
-              className="my-2 size-52 max-w-full bg-white p-2"
-              src={draft.qr}
-              alt="CineLog TOTP QR"
-            />
-            <Challenge id={draft.id} done={() => location.reload()} />
-            <Button
-              className="mt-2"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void change(draft.id)}
-            >
-              {t("Vazgeç", "Cancel")}
-            </Button>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] sm:items-center sm:gap-5">
+            <figure className="flex min-w-0 flex-col items-center gap-3 rounded-xl border bg-background p-3 text-center">
+              <Brand />
+              <img
+                className="aspect-square w-full max-w-52 rounded-lg bg-white p-3"
+                src={draft.qr}
+                alt={t("CineLog doğrulama QR kodu", "CineLog verification QR code")}
+              />
+              <figcaption className="max-w-full break-all text-xs text-muted-foreground">
+                {draft.label}
+              </figcaption>
+            </figure>
+            <div className="min-w-0">
+              <p>
+                {t(
+                  "Microsoft Authenticator veya başka bir doğrulama uygulamasıyla QR kodunu tara.",
+                  "Scan the QR code with Microsoft Authenticator or another authenticator app.",
+                )}
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t(
+                  "Bu kod hesabına özeldir. Ekran görüntüsünü paylaşma.",
+                  "Keep this code private. Do not share a screenshot.",
+                )}
+              </p>
+              <Challenge id={draft.id} done={() => location.reload()} />
+              <Button
+                className="mt-2"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void change(draft.id)}
+              >
+                {t("Vazgeç", "Cancel")}
+              </Button>
+            </div>
           </div>
         ) : (
           <Button disabled={busy} onClick={() => void change()}>

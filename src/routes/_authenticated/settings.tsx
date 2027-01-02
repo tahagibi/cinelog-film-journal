@@ -127,7 +127,7 @@ function Settings() {
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
             <PrivacyLink area="account" />
-            {userId && <FactorSettings />}
+            {userId && <FactorSettings key={userId} userId={userId} username={profile?.username} />}
             {userId && <AccountSessions userId={userId} key={userId} />}
             <AccountActions />
           </div>

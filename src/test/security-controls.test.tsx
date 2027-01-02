@@ -1,12 +1,15 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, cleanup, screen, render } from "@testing-library/react";
-import { FactorGate } from "@/components/security-controls";
+import { FactorGate, FactorSettings } from "@/components/security-controls";
 import { factorExpiry, recentLogins, strength } from "@/lib/security";
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
   mfa: {
     getAuthenticatorAssuranceLevel: vi.fn(),
     listFactors: vi.fn(),
+    enroll: vi.fn(),
+    unenroll: vi.fn(),
     challengeAndVerify: vi.fn(),
   },
 }));
@@ -97,4 +100,53 @@ it("does not inherit deployment credentials or permit external fetches in isolat
   expect(process.env["SUPABASE_SERVICE_ROLE_KEY"]).toBeUndefined();
   expect(process.env["TMDB_API_KEY"]).toBeUndefined();
   expect(() => fetch("https://example.invalid")).toThrow("External requests");
+});
+
+function settings(username: string | null) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <FactorSettings username={username} userId="fixture" />
+    </QueryClientProvider>,
+  );
+}
+it.each([
+  ["demo", "CineLog · @demo"],
+  [null, "CineLog"],
+  ["demo@example.invalid", "CineLog"],
+])("brands a new setup without changing the QR image for %s", async (username, label) => {
+  auth.mfa.listFactors.mockResolvedValue({ data: { totp: [], all: [] } });
+  auth.mfa.enroll.mockResolvedValue({
+    data: { id: "draft", totp: { qr_code: "data:image/svg+xml,test" } },
+  });
+  settings(username!);
+  fireEvent.click(await screen.findByText("Doğrulama uygulaması bağla"));
+  const image = await screen.findByRole("img");
+  expect(image).toHaveAttribute("src", "data:image/svg+xml,test");
+  expect(image.closest("figure")?.querySelector("svg")).toBeTruthy();
+  expect(image.closest("figure")?.querySelector("figcaption")?.textContent).toBe(label);
+  expect(auth.mfa.enroll).toHaveBeenCalledWith({
+    factorType: "totp",
+    issuer: "CineLog",
+    friendlyName: label,
+  });
+});
+it("shows the logo for an existing factor without re-enrollment", async () => {
+  settings("demo");
+  expect(await screen.findByText("Etkin · Kapat")).toBeVisible();
+  expect(screen.getByText("@demo")).toBeVisible();
+  expect(screen.getByText("CineLog")).toBeVisible();
+  expect(auth.mfa.enroll).not.toHaveBeenCalled();
+  expect(auth.mfa.unenroll).not.toHaveBeenCalled();
+});
+it("distinguishes abandoned drafts without deleting them", async () => {
+  auth.mfa.listFactors.mockResolvedValue({
+    data: { totp: [], all: [{ friendly_name: "CineLog · @demo" }] },
+  });
+  auth.mfa.enroll.mockResolvedValue({
+    data: { id: "second", totp: { qr_code: "data:image/svg+xml,test" } },
+  });
+  settings("demo");
+  fireEvent.click(await screen.findByText("Doğrulama uygulaması bağla"));
+  expect(await screen.findByText("CineLog · @demo (2)")).toBeVisible();
+  expect(auth.mfa.unenroll).not.toHaveBeenCalled();
 });
