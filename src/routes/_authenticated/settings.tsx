@@ -1,3 +1,4 @@
+import { AccountSessions } from "@/components/account-sessions";
 import { AccountActions } from "@/components/account-actions";
 import { CineLoading } from "@/components/cine-loading";
 import { useEntryState } from "@/hooks/use-entry-state";
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 });
 
 function Settings() {
-  const { profile, profileError } = useMe();
+  const { profile, profileError, userId } = useMe();
   const { t, lang } = useLang();
   const tr = lang === "tr";
   const [section, setSection] = useEntryState("settings.section", "profile");
@@ -114,6 +115,7 @@ function Settings() {
             <SignOutControl>
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
+            {userId && <AccountSessions userId={userId} key={userId} />}
             <AccountActions />
           </div>
         )}

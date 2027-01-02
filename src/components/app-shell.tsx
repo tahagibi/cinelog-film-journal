@@ -1,3 +1,4 @@
+import { verifyOpenSession } from "@/lib/account-sessions";
 import { useReleaseReminders } from "@/hooks/use-release-reminders";
 import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
@@ -56,6 +57,28 @@ export function AppShell() {
 }
 function MemberShell() {
   const { userId, user, profile, profileError } = useMe();
+  useEffect(() => {
+    if (!userId) return;
+    let running = false;
+    const verify = () => {
+      if (document.hidden || running || !navigator.onLine) return;
+      running = true;
+      void verifyOpenSession()
+        .catch(() => undefined)
+        .finally(() => {
+          running = false;
+        });
+    };
+    verify();
+    const interval = window.setInterval(verify, 120000);
+    document.addEventListener("visibilitychange", verify);
+    window.addEventListener("online", verify);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", verify);
+      window.removeEventListener("online", verify);
+    };
+  }, [userId]);
   const requests = usePendingRequests();
   const { t } = useLang();
   const { state, tr } = useSocial(true);

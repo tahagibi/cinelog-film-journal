@@ -38,6 +38,7 @@ export async function loginByHandle(request: Request) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "User-Agent": (request.headers.get("user-agent") || "CineLog").slice(0, 512),
         apikey: process.env["SUPABASE_PUBLISHABLE_KEY"]!,
       },
       body: JSON.stringify({ email: user.email, password }),
