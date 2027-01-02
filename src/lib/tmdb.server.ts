@@ -1,6 +1,7 @@
 // Server-only TMDB access. The key lives in the TMDB_API_KEY secret; until it is set
 // the app searches its own shared catalogue instead.
 import type { Film } from "./types";
+import { turkishRelease, type ReleaseDateRow } from "./release-reminders";
 
 const BASE = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p/w500";
@@ -247,7 +248,7 @@ type Offers = {
 };
 type Extended = TmdbListItem & {
   original_title?: string;
-  release_dates?: { results: { iso_3166_1: string; release_dates: { certification: string }[] }[] };
+  release_dates?: { results: ReleaseDateRow[] };
   backdrop_path?: string | null;
   credits?: { cast: Person[]; crew: Person[] };
   belongs_to_collection?: { id: number; name?: string };
@@ -335,6 +336,8 @@ export async function extraDetails(raw: number | string, language: string) {
     seasons: m.number_of_seasons ?? null,
     episodes: m.number_of_episodes ?? null,
     originalTitle: m.original_title ?? null,
+    turkeyRelease: tv ? null : turkishRelease(m.release_dates?.results),
+    movieId: tv ? null : id,
     countries: (m.production_countries ?? [])
       .map((c) => c.iso_3166_1)
       .filter((c) => /^[A-Z]{2}$/.test(c)),
@@ -366,6 +369,17 @@ export async function extraDetails(raw: number | string, language: string) {
       .map(card),
   };
 }
+// Server rechecks official TMDB release data when registering a reminder and before notifying.
+export async function releaseDetails(movieId: number) {
+  const { id, base } = mediaKey(movieId);
+  const movie = await tmdb<Extended>(base, {
+    language: "tr-TR",
+    append_to_response: "release_dates",
+  });
+  if (movie.id !== id || movie.adult || !movie.title) throw Error("Unavailable title");
+  return { title: movie.title, release_on: turkishRelease(movie.release_dates?.results) };
+}
+
 export async function findArtists(query: string, page: number, language: string) {
   const data = await tmdb<{
     results: (Person & { known_for_department: string })[];

@@ -1,3 +1,4 @@
+import { useReleaseReminders } from "@/hooks/use-release-reminders";
 import { OfficialMark } from "./official";
 import { useOfficialBoard } from "@/hooks/use-board";
 import { Management } from "./management";
@@ -104,7 +105,9 @@ function MemberShell() {
   }, [prefs.large, prefs.motion]);
   const activity = useActivity(!state.data && state.isError, true);
   const announcements = useOfficialBoard();
+  const releaseAlerts = useReleaseReminders(true);
   const alerts =
+    releaseAlerts.alerts.length +
     (announcements?.broadcasts?.filter((n) => n.unread).length ?? 0) +
     (announcements?.badgeNotice?.unread ? 1 : 0) +
     (announcements?.official?.filter((n) => n.unread).length ?? 0) +

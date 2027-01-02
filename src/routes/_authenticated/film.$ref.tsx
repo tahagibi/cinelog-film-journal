@@ -1,3 +1,4 @@
+import { ReleaseReminderControl } from "@/components/release-reminders";
 import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
@@ -303,6 +304,9 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               {t("Cast")}: {f.cast.join(", ")}
             </p>
           ) : null}
+          {!series && info?.movieId && (
+            <ReleaseReminderControl id={info.movieId} release={info.turkeyRelease} />
+          )}
           {log.isError && (
             <ErrorNote
               message={
