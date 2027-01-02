@@ -1,3 +1,4 @@
+import { InfoLinks } from "@/components/info-links";
 import { ResumeDetails } from "@/components/resume-details";
 import { FeedbackBox } from "./community-tools";
 import { useLang } from "@/lib/i18n";
@@ -70,6 +71,7 @@ export function Help() {
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 text-sm">
       <h2 className="font-display text-xl">{tr ? "Yardım ve gizlilik" : "Help & privacy"}</h2>
+      <InfoLinks />
       {answers.map(([q, a]) => (
         <ResumeDetails resumeId={"help." + q} key={q}>
           <summary className="cursor-pointer font-medium">{q}</summary>

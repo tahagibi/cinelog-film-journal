@@ -6,5 +6,7 @@ export function sharedPath(value: unknown): string | undefined {
 }
 
 export function afterLogin(search: string) {
-  return sharedPath(new URLSearchParams(search).get("next")) ?? "/feed";
+  const next = new URLSearchParams(search).get("next");
+  if (next === "/settings?section=help") return next;
+  return sharedPath(next) ?? "/feed";
 }

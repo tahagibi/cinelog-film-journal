@@ -1,3 +1,4 @@
+import { InfoLinks } from "@/components/info-links";
 import { Brand } from "@/components/brand";
 import { LangSwitch } from "@/components/language";
 import { useLang } from "@/lib/i18n";
@@ -126,6 +127,9 @@ function Landing() {
           />
         </div>
       </main>
+      <footer className="mx-auto max-w-6xl px-6 py-6">
+        <InfoLinks />
+      </footer>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { InfoLinks } from "@/components/info-links";
 import { afterLogin } from "@/lib/account-path";
 import { Link, useRouterState, useRouteContext } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
@@ -394,6 +395,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
                 </p>
               )}
             </>
+          )}
+          {(login || register) && (
+            <div className="mt-5 border-t pt-3">
+              <InfoLinks separate />
+            </div>
           )}
         </section>
       </div>

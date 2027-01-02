@@ -1,9 +1,14 @@
+import { titles } from "./info-titles";
 import { createContext, useContext } from "react";
 
 export type Lang = "en" | "tr";
 
 // Keys are the English text, so a missing entry still reads correctly.
 const TR: Record<string, string> = {
+  "Privacy policy": "Gizlilik politikası",
+  "Terms of use": "Kullanım koşulları",
+  "Community guidelines": "Topluluk kuralları",
+  "Release notes": "Sürüm geçmişi",
   "Could not save changes": "Değişiklikler kaydedilemedi.",
   "Could not set up your profile.": "Profilin oluşturulamadı.",
   "Could not load trending reviews.": "Trend incelemeler yüklenemedi.",
@@ -249,6 +254,7 @@ export function translate(lang: Lang, key: string) {
 }
 export function pageTitle(lang: Lang, pathname: string, tab?: string) {
   const sections: Record<string, string> = {
+    ...titles,
     login: "Sign in",
     register: "Create account",
     "forgot-password": "Forgot password",

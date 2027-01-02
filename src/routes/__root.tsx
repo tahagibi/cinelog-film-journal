@@ -101,7 +101,16 @@ const recoveryReturn =
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   headers: () => ({ "Cache-Control": "private, no-store" }),
   ssr: ({ location }) =>
-    ["/", "/login", "/register", "/forgot-password"].includes(location.pathname),
+    [
+      "/",
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/privacy",
+      "/terms",
+      "/community-guidelines",
+      "/changelog",
+    ].includes(location.pathname),
   beforeLoad: async ({ location: route }) => {
     const recovery =
       typeof window !== "undefined" &&

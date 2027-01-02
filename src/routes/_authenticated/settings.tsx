@@ -38,7 +38,13 @@ function Settings() {
   const { profile, profileError, userId } = useMe();
   const { t, lang } = useLang();
   const tr = lang === "tr";
-  const [section, setSection] = useEntryState("settings.section", "profile");
+  const [section, setSection] = useEntryState<string>(
+    "settings.section",
+    typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("section") === "help"
+      ? "help"
+      : "profile",
+  );
   const groups: Record<string, string> = tr
     ? {
         profile: "Profil",
