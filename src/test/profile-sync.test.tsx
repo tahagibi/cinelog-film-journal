@@ -67,3 +67,25 @@ it("keeps the opt-out and shows pending categories in settings", () => {
   expect(page.getByRole("status").textContent).toContain("kapalı");
   expect(page.getByRole("status").textContent).toContain("Listeler");
 });
+it("transfers changed lists and rewatch history between two isolated device stores", async () => {
+  const local = { ...data, rewatches: { film: ["2024-02-29"] } };
+  let version = 0;
+  let server: unknown = null;
+  sync.mockImplementation(async ({ data: input }) => {
+    if (input) server = { version: String(++version), data: JSON.parse(input.payload) };
+    return server;
+  });
+  localStorage.setItem(key, JSON.stringify(local));
+  const first = start();
+  await waitFor(() => expect(version).toBe(1), { timeout: 3200 });
+  await waitFor(() => expect(localStorage.getItem(base)).toBe(cloudJSON(local)));
+  first.unmount();
+  localStorage.clear();
+  start();
+  await waitFor(() => expect(localStorage.getItem(base)).toBe(cloudJSON(local)));
+  expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({
+    lists: local.lists,
+    rewatches: local.rewatches,
+  });
+  expect(version).toBe(1);
+});

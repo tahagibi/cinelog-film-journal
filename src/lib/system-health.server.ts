@@ -97,7 +97,7 @@ export async function collectHealth(
   };
   const read = async (table: string, member?: string) => {
     let q = db.from(table).select("*", { head: true }).limit(1);
-    if (member) q = q.eq("member", member);
+    if (member) q = q.eq(table === "movie_release_reminders" ? "member" : "user_id", member);
     const result = await q;
     return !result.error && result.status >= 200 && result.status < 300;
   };
@@ -172,6 +172,28 @@ export async function collectHealth(
           dayOnly(row.release_on) === row.release_on && reminderDay(row.release_on, 1) !== null
         );
       },
+      true,
+    ),
+    measure(
+      "sessions",
+      async () => {
+        const { data, error } = await db.rpc("cl_my_sessions");
+        return (
+          !error &&
+          Array.isArray(data) &&
+          data.filter((row) => row?.is_current === true).length === 1
+        );
+      },
+      true,
+    ),
+    measure("library", () => read("user_films", actor), true),
+    measure("notes", () => read("film_notes", actor), true),
+    measure(
+      "discussion",
+      async () =>
+        (await Promise.all([read("review_comments", actor), read("review_likes", actor)])).every(
+          Boolean,
+        ),
       true,
     ),
     timed(detached).then(

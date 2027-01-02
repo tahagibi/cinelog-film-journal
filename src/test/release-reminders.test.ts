@@ -209,3 +209,17 @@ describe("member-scoped scheduling", () => {
     expect(rows.map((r) => r.member)).toEqual(["alice", "bob"]);
   });
 });
+it("delivers all due reminders on the first check, with bounded concurrency", async () => {
+  const { ctx } = makeDb(Array.from({ length: 13 }, (_, i) => scheduled({ tmdb_id: i + 1 })));
+  let active = 0,
+    peak = 0;
+  tmdb.mockImplementation(async () => {
+    peak = Math.max(++active, peak);
+    await Promise.resolve();
+    active--;
+    return { title: "Film", release_on: "2027-01-08" };
+  });
+  const rows = await reminders(ctx, { op: "list" }, at("2027-01-07"));
+  expect(rows.filter((r) => r.triggered_at)).toHaveLength(13);
+  expect(peak).toBeLessThanOrEqual(6);
+});

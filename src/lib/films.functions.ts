@@ -39,7 +39,7 @@ export const searchFilms = createServerFn({ method: "GET" })
   .validator((d) =>
     z
       .object({
-        q: z.string().trim().max(100),
+        q: z.string().trim().max(2000),
         category: z.enum(categories),
         series: z.boolean().optional(),
         genre: z

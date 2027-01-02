@@ -1,3 +1,4 @@
+import { datesFor, replaceDates } from "@/lib/viewing-dates";
 import { WatchlistPick } from "./watchlist-pick";
 import { QuickAdd } from "./picks";
 import { TitleContext } from "@/hooks/use-film-names";
@@ -198,6 +199,8 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
         id,
         watchlist ? { on_watchlist: false } : { watched: false, watched_on: null, rating: null },
       );
+      const oldDates = prefs.rewatches[id];
+      if (!watchlist && oldDates?.length) update(replaceDates(id));
       await invalidate();
       toast(row.film.title + (tr ? " kaldırıldı" : " removed"), {
         duration: 8000,
@@ -211,7 +214,10 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                 ? { on_watchlist: true }
                 : { watched: true, watched_on: row.watchedOn, rating: row.rating },
             )
-              .then(invalidate)
+              .then(() => {
+                if (!watchlist && oldDates?.length) update(replaceDates(id, oldDates));
+                return invalidate();
+              })
               .catch(() => toast.error(t("Could not save that.")));
           },
         },
@@ -518,8 +524,8 @@ export function LibraryGrid({ user, watchlist = false }: { user: string; watchli
                   {!watchlist && (
                     <p className="text-xs text-muted-foreground">
                       {row.watchedOn && displayDate(row.watchedOn, tr, "full")}
-                      {mine && prefs.rewatches[film.ref]?.length
-                        ? " · ×" + (1 + prefs.rewatches[film.ref]!.length)
+                      {mine && datesFor(row.watchedOn, prefs.rewatches[film.ref]).length
+                        ? " · ×" + (1 + datesFor(row.watchedOn, prefs.rewatches[film.ref]).length)
                         : ""}
                     </p>
                   )}

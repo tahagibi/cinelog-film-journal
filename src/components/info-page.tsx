@@ -166,6 +166,10 @@ const tr: Copy = {
   ],
   changelog: [
     [
+      "2 Ocak 2027 · Arşiv ve hesap verileri",
+      "CSV aktarımında film ve diziler ayrılır, tekrar izleme tarihleri korunur. Ayarlar → Verilerim bölümünden hesap verilerini JSON olarak indirebilirsin.",
+    ],
+    [
       "2 Ocak 2027 · Yardım",
       "Gizlilik politikası, kullanım koşulları, topluluk kuralları ve sürüm geçmişine giriş yapmadan da ulaşabilirsin.",
     ],
@@ -333,6 +337,10 @@ const en: Copy = {
     ],
   ],
   changelog: [
+    [
+      "2 January 2027 · Vault and account data",
+      "CSV transfers distinguish films from series and preserve rewatch dates. Download your account data as JSON under Settings → My data.",
+    ],
     [
       "2 January 2027 · Help",
       "Read the privacy policy, terms of use, community guidelines and release notes without signing in.",

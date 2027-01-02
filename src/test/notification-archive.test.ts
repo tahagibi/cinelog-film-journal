@@ -104,3 +104,12 @@ it("paginates beyond 500 and does not re-upload tombstones", async () => {
   await writeHistory(db, { items: [{ ...event, read: false }], removed: [] }, history);
   expect(rpc).toHaveBeenCalledTimes(2);
 });
+it("clears only the deleted account and ignores delayed writes", async () => {
+  const { clearNotificationArchive } = await import("@/lib/notification-archive");
+  await archiveFor("deleted", change);
+  await archiveFor("kept", change);
+  await clearNotificationArchive("deleted");
+  await archiveFor("deleted", change);
+  expect(localStorage.getItem("cinelog-alerts:deleted")).toBeNull();
+  expect((await archiveFor("kept")).items).toHaveLength(1);
+});

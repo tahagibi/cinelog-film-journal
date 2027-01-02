@@ -1,3 +1,5 @@
+import { datesFor, validViewingDay } from "@/lib/viewing-dates";
+import { dateKey } from "./display-date";
 export const size = 30;
 export function pageNumbers(page: number, total: number) {
   const last = Math.max(1, Math.ceil(total / size));
@@ -95,7 +97,10 @@ export function together(first: VaultEntry[], second: VaultEntry[], catalogue: F
   };
 }
 export function wrapped(entries: VaultEntry[], year: number) {
-  const rows = entries.filter((e) => e.watchedOn?.startsWith(year + "-"));
+  const today = dateKey(new Date());
+  const rows = entries.filter(
+    (e) => e.watchedOn?.startsWith(year + "-") && validViewingDay(e.watchedOn, today),
+  );
   const unique = [...new Map(rows.map((r) => [r.film.ref, r])).values()];
   const monthly = Array.from(
     { length: 12 },
@@ -134,7 +139,7 @@ export function wrapped(entries: VaultEntry[], year: number) {
 export function viewings(rows: VaultEntry[], extra: Record<string, string[]>) {
   return rows.flatMap((row) => [
     row,
-    ...(extra[row.film.ref] ?? []).map((watchedOn) => ({ ...row, watchedOn })),
+    ...datesFor(row.watchedOn, extra[row.film.ref]).map((watchedOn) => ({ ...row, watchedOn })),
   ]);
 }
 export function filterLibrary(

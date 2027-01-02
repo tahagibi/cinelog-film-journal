@@ -1,3 +1,4 @@
+import { validViewingDay } from "@/lib/viewing-dates";
 import { z } from "zod";
 const film = z.object({
   ref: z.string().regex(/^[\w-]+$/),
@@ -27,7 +28,7 @@ export function restore(input: unknown, userId: string) {
       saved: ids,
       pins: ids.max(3),
       goals: z.record(recordKey, z.number().int().nonnegative()),
-      rewatches: z.record(recordKey, z.array(z.string().regex(/^\d{4}-\d\d-\d\d$/))),
+      rewatches: z.record(recordKey, z.array(z.string().refine((day) => validViewingDay(day)))),
     })
     .parse(input);
   const normalize = ({ tmdbRef, ...item }: z.infer<typeof film>) =>

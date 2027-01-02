@@ -13,6 +13,10 @@ export const healthIds = [
   "tmdb",
   "catalogue",
   "reminders",
+  "sessions",
+  "library",
+  "notes",
+  "discussion",
 ] as const;
 export type HealthId = (typeof healthIds)[number];
 export type HealthStatus = "ok" | "limited" | "failed" | "unknown";
@@ -106,6 +110,30 @@ export const labels: Record<HealthId, [string, string, string, string]> = {
     "Film search and details",
     "Sabit bir test filmiyle arama ve detay API yanıtı doğrulanır.",
     "Verifies search and detail API responses with a known test movie.",
+  ],
+  sessions: [
+    "Hesap oturumları",
+    "Account sessions",
+    "Yönetici oturumunun listede bir kez bulunduğu doğrulanır. Çıkış yapılmaz.",
+    "Verifies a single current session. No sign-out is performed.",
+  ],
+  library: [
+    "Arşiv ve izleme listesi",
+    "Vault and watchlist",
+    "Oturum sahibinin arşiv sorgusu sınanır. Kayıt eklenmez.",
+    "Checks access to the current member’s library without adding entries.",
+  ],
+  notes: [
+    "Özel notlar",
+    "Private notes",
+    "Not içeriği indirilmeden okuma isteği sınanır.",
+    "Checks access without downloading notes.",
+  ],
+  discussion: [
+    "Yorum ve beğeniler",
+    "Comments and likes",
+    "Yorum ve beğeni sorguları sınanır. İçerik gönderilmez.",
+    "Tests comment and like queries without publishing.",
   ],
   reminders: [
     "Vizyon hatırlatıcıları",

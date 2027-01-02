@@ -1,3 +1,4 @@
+import { dateKey } from "./display-date";
 import { parseReply } from "./threads";
 // Browser data access. Every call runs as the signed-in member; the database's
 // access rules decide what comes back.
@@ -575,7 +576,7 @@ export async function watchedHistory(id: string, watchlist = false) {
         records.push({
           film: rowToFilm(entry.film),
           watchedOn: watchlist
-            ? addedAt.slice(0, 10)
+            ? dateKey(new Date(addedAt))
             : (entry.watched_on ?? entry.created_at.slice(0, 10)),
           rating: entry.rating,
           ...(watchlist ? { addedAt } : {}),

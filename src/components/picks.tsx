@@ -1,3 +1,4 @@
+import { replaceDates } from "@/lib/viewing-dates";
 import { StarInput } from "./stars";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog";
 import { watchedIndex } from "@/lib/watched-index";
@@ -42,6 +43,7 @@ const quickStyle =
 export function QuickAdd({ film }: { film: FilmLite }) {
   const { userId } = useMe(),
     tr = useLang().lang === "tr";
+  const library = useLibrary();
   const [rate, setRate] = useState(false);
   const [stars, setStars] = useState<number | null>(null);
   type Action = "list" | "watched" | "unwatch";
@@ -129,6 +131,8 @@ export function QuickAdd({ film }: { film: FilmLite }) {
               }
             : { on_watchlist: true },
       );
+      const oldDates = removing ? library?.prefs.rewatches[id] : undefined;
+      if (oldDates?.length) library.update(replaceDates(id));
       setRate(false);
       const refreshing = refresh();
       async function undo() {
@@ -169,6 +173,7 @@ export function QuickAdd({ film }: { film: FilmLite }) {
                 }
               : { on_watchlist: false },
         );
+        if (oldDates?.length) library.update(replaceDates(id, oldDates));
         await refresh();
       }
       toast.success(

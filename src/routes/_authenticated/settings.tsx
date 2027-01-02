@@ -1,3 +1,4 @@
+import { AccountExport } from "@/components/account-export";
 import { PrivacyLink } from "@/components/privacy-link";
 import { AccountSessions } from "@/components/account-sessions";
 import { AccountActions } from "@/components/account-actions";
@@ -107,6 +108,7 @@ function Settings() {
           <>
             <PrivacyLink area="data" />
             <SyncSetting />
+            {userId && <AccountExport key={userId} owner={userId} />}
             <LocalData />
           </>
         )}
@@ -330,7 +332,7 @@ function LocalData() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "cinelog-" + new Date().toISOString().slice(0, 10) + ".json";
+    a.download = "cinelog-" + new Date().toLocaleDateString("sv") + ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

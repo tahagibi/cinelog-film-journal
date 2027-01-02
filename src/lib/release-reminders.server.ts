@@ -31,34 +31,41 @@ async function list({ supabase, userId }: Context, now: Date): Promise<ReleaseRe
         (reminderDay(a.release_on, a.lead_days) ?? "9999-12-31").localeCompare(
           reminderDay(b.release_on, b.lead_days) ?? "9999-12-31",
         ) || a.checked_at.localeCompare(b.checked_at),
-    )
-    .slice(0, 6);
+    );
+  const today = istanbulDay(now);
+  // Always process every due row. Limit speculative future checks and concurrent TMDB calls.
+  const dueCount = updates.filter((row) => {
+    const day = reminderDay(row.release_on, row.lead_days);
+    return day && day <= today;
+  }).length;
+  updates.splice(Math.max(6, dueCount));
   const checked = new Map<number, ReleaseReminder>();
-  await Promise.all(
-    updates.map(async (row) => {
-      let change: Partial<ReleaseReminder>;
-      try {
-        const fresh = await releaseDetails(row.tmdb_id);
-        change = { ...fresh, checked_at: now.toISOString(), check_ok: true };
-      } catch {
-        change = { checked_at: now.toISOString(), check_ok: false };
-      }
-      const next = { ...row, ...change };
-      if (shouldTrigger(next, now)) change.triggered_at = now.toISOString();
-      const result = await supabase
-        .from(table)
-        .update(change)
-        .eq("member", userId)
-        .eq("tmdb_id", row.tmdb_id)
-        .eq("checked_at", row.checked_at)
-        .eq("lead_days", row.lead_days)
-        .is("triggered_at", null)
-        .select(fields)
-        .maybeSingle();
-      if (result.error) throw Error("Reminder refresh unavailable");
-      if (result.data) checked.set(row.tmdb_id, result.data as ReleaseReminder);
-    }),
-  );
+  for (let i = 0; i < updates.length; i += 6)
+    await Promise.all(
+      updates.slice(i, i + 6).map(async (row) => {
+        let change: Partial<ReleaseReminder>;
+        try {
+          const fresh = await releaseDetails(row.tmdb_id);
+          change = { ...fresh, checked_at: now.toISOString(), check_ok: true };
+        } catch {
+          change = { checked_at: now.toISOString(), check_ok: false };
+        }
+        const next = { ...row, ...change };
+        if (shouldTrigger(next, now)) change.triggered_at = now.toISOString();
+        const result = await supabase
+          .from(table)
+          .update(change)
+          .eq("member", userId)
+          .eq("tmdb_id", row.tmdb_id)
+          .eq("checked_at", row.checked_at)
+          .eq("lead_days", row.lead_days)
+          .is("triggered_at", null)
+          .select(fields)
+          .maybeSingle();
+        if (result.error) throw Error("Reminder refresh unavailable");
+        if (result.data) checked.set(row.tmdb_id, result.data as ReleaseReminder);
+      }),
+    );
   const output = rows.map((row) => checked.get(row.tmdb_id) ?? row);
   return output.sort(
     (a, b) =>

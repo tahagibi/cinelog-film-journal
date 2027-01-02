@@ -827,3 +827,14 @@ it("counts unread messages outside page one without marking them read or countin
   await mutateChat(ctx(b), { action: "muteRoom", room: last.id, muted: true });
   expect(await unreadCount(ctx(b))).toBe(10);
 });
+it("delivers replies and read state to a freshly opened second client", async () => {
+  const room = await start(true);
+  await send(a, room, "First device");
+  const received = (await thread(ctx(b), room, 30)).messages.at(-1)!;
+  expect(received.body).toBe("First device");
+  await mutateChat(ctx(b), { action: "readRoom", room, through: received.id });
+  await mutateChat(ctx(b), { action: "message", room, body: "Second device", reply: received.id });
+  const fresh = await thread(ctx(a), room, 30);
+  expect(fresh.messages[0]?.seen).toBe(true);
+  expect(fresh.messages[1]).toMatchObject({ body: "Second device", reply: received.id });
+});

@@ -1,3 +1,4 @@
+import { datesFor } from "@/lib/viewing-dates";
 import { ResumeDetails } from "@/components/resume-details";
 import { useEntryState } from "@/hooks/use-entry-state";
 import { displayDate } from "@/lib/display-date";
@@ -31,7 +32,7 @@ export function Rewatch({ id, first }: { id: string; first: string }) {
     tr = useLang().lang === "tr";
   const today = new Date().toLocaleDateString("sv");
   const [date, setDate] = useState(today);
-  const dates = prefs.rewatches[id] ?? [];
+  const dates = datesFor(first, prefs.rewatches[id]);
   const save = (next: string[]) => update({ rewatches: { ...prefs.rewatches, [id]: next } });
   return (
     <ResumeDetails resumeId={"log-date." + id} className="rounded-xl border p-3 text-sm">

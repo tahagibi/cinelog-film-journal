@@ -1,3 +1,4 @@
+import { datesFor, replaceDates } from "@/lib/viewing-dates";
 import { ReleaseReminderControl } from "@/components/release-reminders";
 import { CineLoading } from "@/components/cine-loading";
 import { ResumeDetails } from "@/components/resume-details";
@@ -207,8 +208,9 @@ function FilmPage({ filmRef }: { filmRef: string }) {
     save.mutate(
       list ? { on_watchlist: false } : { watched: false, watched_on: null, rating: null },
       {
-        onSuccess: () =>
-          toast(
+        onSuccess: () => {
+          if (!list && prefs.rewatches[id]?.length) update(replaceDates(id));
+          return toast(
             list
               ? tr
                 ? "İzleme listesinden kaldırıldı"
@@ -228,12 +230,17 @@ function FilmPage({ filmRef }: { filmRef: string }) {
                       ? { on_watchlist: true }
                       : { watched: true, watched_on: original.watched_on, rating: original.rating },
                   )
-                    .then(refresh)
+                    .then(() => {
+                      if (!list && prefs.rewatches[id]?.length)
+                        update(replaceDates(id, prefs.rewatches[id]));
+                      return refresh();
+                    })
                     .catch(() => toast.error(t("Could not save that.")));
                 },
               },
             },
-          ),
+          );
+        },
       },
     );
   }
@@ -367,7 +374,11 @@ function FilmPage({ filmRef }: { filmRef: string }) {
               <DatePicker
                 label={tr ? "İzleme tarihi" : "Date watched"}
                 disabled={busy}
-                max={id ? [...(prefs.rewatches[id] ?? []), today].sort()[0] : today}
+                max={
+                  id
+                    ? [...datesFor(log.data?.watched_on, prefs.rewatches[id]), today].sort()[0]
+                    : today
+                }
                 value={log.data?.watched_on ?? ""}
                 onChange={(v) => save.mutate({ watched_on: v })}
               />

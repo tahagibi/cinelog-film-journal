@@ -43,6 +43,7 @@ export function mergeArchive(previous: Archive, change: Change): Archive {
 // Serialize read/modify/write operations across tabs. Only event metadata is kept.
 export async function archiveFor(owner: string, change?: Change): Promise<Archive> {
   if (!owner) throw Error("Missing account");
+  if (retired.has(owner)) return emptyArchive;
   if (typeof indexedDB === "undefined") {
     const key = "cinelog-alerts:" + owner;
     const old = JSON.parse(localStorage.getItem(key) ?? "null") ?? emptyArchive;
@@ -57,6 +58,11 @@ export async function archiveFor(owner: string, change?: Change): Promise<Archiv
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
+      if (retired.has(owner)) {
+        db.close();
+        resolve(emptyArchive);
+        return;
+      }
       const tx = db.transaction("accounts", change ? "readwrite" : "readonly");
       const store = tx.objectStore("accounts");
       let next = emptyArchive;
@@ -71,6 +77,38 @@ export async function archiveFor(owner: string, change?: Change): Promise<Archiv
       tx.oncomplete = () => {
         db.close();
         resolve(next);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
+    };
+  });
+}
+
+// Prevent a late reply from recreating a deleted account's archive.
+const retired = new Set<string>();
+export async function clearNotificationArchive(owner: string) {
+  if (!owner) return;
+  retired.add(owner);
+  try {
+    localStorage.removeItem("cinelog-alerts:" + owner);
+  } catch {
+    /* Storage disabled. */
+  }
+  if (typeof indexedDB === "undefined") return;
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("cinelog-alerts", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("accounts");
+    open.onerror = () => reject(open.error);
+    open.onblocked = () => reject(Error("Storage busy"));
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("accounts", "readwrite");
+      tx.objectStore("accounts").delete(owner);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
       };
       tx.onabort = () => {
         db.close();

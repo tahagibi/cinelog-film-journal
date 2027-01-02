@@ -27,9 +27,11 @@ const history = {
 };
 function services({ fail = false, publicMedia = false } = {}) {
   const dbRpc = vi.fn((op: string) =>
-    op === "cl_review_alerts"
-      ? { limit: async () => ({ data: [], error: null }) }
-      : Promise.resolve({ data: fail ? null : { queued: 0 }, error: fail ? "bad" : null }),
+    op === "cl_my_sessions"
+      ? Promise.resolve({ data: [{ is_current: true }] })
+      : op === "cl_review_alerts"
+        ? { limit: async () => ({ data: [], error: null }) }
+        : Promise.resolve({ data: fail ? null : { queued: 0 }, error: fail ? "bad" : null }),
   );
   const filtered = vi.fn(() => Promise.resolve({ error: null, status: 200 }));
   const read = vi.fn(() => ({
@@ -122,12 +124,12 @@ describe("system monitoring", () => {
       paths: ["synthetic"],
       version: "sha",
     }));
-    expect(h.checks).toHaveLength(14);
+    expect(h.checks).toHaveLength(18);
     expect(h.checks.find((c) => c.id === "write")?.status).toBe("ok");
     expect(h.checks.find((c) => c.id === "chat")?.status).toBe("limited");
     expect(h.detached).toBe(1);
     expect(h.history?.errors).toBe(2);
-    expect(rpc).toHaveBeenCalledWith("cl_health_record", { failed_in: 0, total_in: 14 });
+    expect(rpc).toHaveBeenCalledWith("cl_health_record", { failed_in: 0, total_in: 18 });
     expect(filtered).toHaveBeenCalledWith("member", "me");
     for (const path of ["inbox/me", "library/me", "posts", "profile"])
       expect(list).toHaveBeenCalledWith(path, { limit: 1 });
@@ -202,7 +204,7 @@ it.each([
   const h = await collectHealth(db, service, "me", preview);
   expect(h.checks.find((c) => c.id === "reminders")?.status).toBe(expected);
 });
-it("checks all ten basic services without showing warnings on a successful report", async () => {
+it("checks all fourteen basic services without showing warnings on a successful report", async () => {
   const { db, service } = services();
   const h = await collectHealth(db, service, "me", preview);
   expect(h.checks.filter((c) => c.status === "limited").map((c) => c.id)).toEqual([
@@ -216,11 +218,15 @@ it("checks all ten basic services without showing warnings on a successful repor
     "media",
     "sync",
     "reminders",
+    "sessions",
+    "library",
+    "notes",
+    "discussion",
   ]);
-  expect(summarize(h.checks)).toEqual({ ok: 4, limited: 10, failed: 0, unknown: 0 });
+  expect(summarize(h.checks)).toEqual({ ok: 4, limited: 14, failed: 0, unknown: 0 });
   render(<SystemHealthPanel health={h} tr refreshing={false} auto setAuto={vi.fn()} />);
-  expect(screen.getAllByRole("article")).toHaveLength(14);
-  expect(screen.getAllByText("Temel test geçti")).toHaveLength(11);
+  expect(screen.getAllByRole("article")).toHaveLength(18);
+  expect(screen.getAllByText("Temel test geçti")).toHaveLength(15);
   expect(screen.queryByRole("status")).toBeNull();
   for (const card of screen.getAllByRole("article"))
     expect(card.querySelector(".text-gold,.text-destructive")).toBeNull();
@@ -240,6 +246,7 @@ it("flags a mismatched auth result, unusable notification data and malformed con
     "auth",
     "notifications",
     "tmdb",
+    "sessions",
   ]);
   render(<SystemHealthPanel health={h} tr refreshing={false} auto setAuto={vi.fn()} />);
   expect(screen.getByRole("status")).toHaveTextContent("Kimlik doğrulama");

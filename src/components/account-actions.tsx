@@ -1,3 +1,4 @@
+import { clearNotificationArchive } from "@/lib/notification-archive";
 import { useState, type FormEvent } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useRouteContext } from "@tanstack/react-router";
@@ -9,7 +10,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { SignOutControl } from "./auth-controls";
 
-function clearLocal(id: string) {
+async function clearLocal(id: string) {
   try {
     localStorage.removeItem("cinelog-v1:" + id);
     localStorage.removeItem("cinelog-base:" + id);
@@ -18,6 +19,7 @@ function clearLocal(id: string) {
   } catch {
     /* Storage may be disabled. */
   }
+  await clearNotificationArchive(id);
 }
 export function AccountActions() {
   const owner = useOwner();
@@ -95,7 +97,15 @@ export function AccountForm({
       if (result === "invalid") return setError(tr ? "Şifren yanlış." : "Incorrect password.");
       if (result !== "ok") throw Error();
       if (resume) return window.location.reload();
-      if (deleting) clearLocal(id);
+      if (deleting) {
+        await clearLocal(id).catch(() =>
+          window.alert(
+            tr
+              ? "Hesap silindi. Bildirim geçmişini kaldırmak için tarayıcıdan bu sitenin verilerini temizle."
+              : "Account deleted. Clear site data to remove local notification history.",
+          ),
+        );
+      }
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
       window.location.replace("/");
     } catch {

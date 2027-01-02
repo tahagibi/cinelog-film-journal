@@ -99,6 +99,37 @@ export function SystemHealthPanel({
           )}
         </p>
       </div>
+      <details className="rounded-xl border p-3 text-sm">
+        <summary className="cursor-pointer font-medium">
+          {t("Ayrıca denenmesi gereken işlemler", "Flows to verify separately")}
+        </summary>
+        <p className="mt-2 text-muted-foreground">
+          {t(
+            "Bu rapor hizmetlere erişimi ölçer. Aşağıdaki işlemleri otomatik olarak tamamlamaz. Yalnızca test hesaplarıyla dene.",
+            "This report checks service access. Verify the following separately with test accounts.",
+          )}
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          {(tr
+            ? [
+                "Yeni hesap açma, kullanıcı adı ve e-posta değişikliğini onaylama",
+                "İki cihazda oturum açma ve tümünden çıkış",
+                "Mesajı karşı cihazda alma, okuma ve yanıt gönderme",
+                "Arşiv değişikliğinin ikinci cihaza aktarılması ve yedekten geri yükleme",
+                "Gönderi paylaşma, bildirim alma ve hatırlatıcı teslimi",
+              ]
+            : [
+                "Registration, username change and email confirmation",
+                "Two-device sign-in and global sign-out",
+                "Message delivery, read receipts and replies",
+                "Library sync and restoring a backup",
+                "Publishing, notifications and reminder delivery",
+              ]
+          ).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </details>
       {(totals.failed > 0 || totals.unknown > 0) && (
         <div role="status" className="rounded-xl border p-3 text-sm">
           {h.checks

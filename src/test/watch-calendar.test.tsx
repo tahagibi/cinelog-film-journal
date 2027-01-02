@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { it, expect, vi } from "vitest";
 import { Calendar } from "@/components/diary";
 vi.mock("@/hooks/use-library", () => ({
-  useLibrary: () => ({ prefs: { rewatches: { film: ["2024-02-29", "2024-02-15"] } } }),
+  useLibrary: () => ({ prefs: { rewatches: { film: ["2024-02-29", "2024-02-29"] } } }),
 }));
 vi.mock("@/lib/i18n", () => ({ useLang: () => ({ lang: "tr" }) }));
 vi.mock("@tanstack/react-router", () => ({
@@ -36,7 +36,7 @@ it("navigates years and months and filters all viewings on a leap day", async ()
         <Calendar
           rows={[
             {
-              watchedOn: "2024-02-29",
+              watchedOn: "2024-02-15",
               film: {
                 id: "film",
                 ref: "film",
