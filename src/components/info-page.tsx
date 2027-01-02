@@ -15,8 +15,8 @@ type Copy = Record<InfoKey, [string, string][]>;
 const tr: Copy = {
   privacy: [
     [
-      "Veri sorumlusu ve iletişim",
-      "CineLog’da kişisel verilerinin işlenmesinden Taha Özdemir sorumludur. Hesabınla giriş yaptıktan sonra Ayarlar → Yardım → Geri bildirim bölümünden gizlilikle ilgili soru ve taleplerini iletebilirsin. Mesajına şifreni veya giriş kodunu ekleme.",
+      "Sorumluluk ve iletişim",
+      "Kişisel verilerinin platformda işlenmesinden CineLog sorumludur. Hesabınla giriş yaptıktan sonra Ayarlar → Yardım → Geri bildirim bölümünden gizlilikle ilgili soru ve taleplerini iletebilirsin. Mesajına şifreni veya giriş kodunu ekleme.",
     ],
     [
       "Hangi bilgiler toplanır?",
@@ -50,7 +50,7 @@ const tr: Copy = {
   terms: [
     [
       "Hizmetin kapsamı",
-      "CineLog, Taha Özdemir tarafından sunulan bir film günlüğü ve paylaşım platformudur. Film izleme geçmişini tutabilir, listeler oluşturabilir, inceleme yazabilir ve diğer üyelerle konuşabilirsin. CineLog üzerinden film yayını yapılmaz.",
+      "CineLog bir film günlüğü ve paylaşım platformudur. Film izleme geçmişini tutabilir, listeler oluşturabilir, inceleme yazabilir ve diğer üyelerle konuşabilirsin. CineLog üzerinden film yayını yapılmaz.",
     ],
     [
       "Hesabın",
@@ -121,8 +121,8 @@ const tr: Copy = {
 const en: Copy = {
   privacy: [
     [
-      "Controller and contact",
-      "Taha Özdemir is the data controller for CineLog. Sign in and open Settings → Help → Feedback for privacy questions and requests. Never include your password or sign-in code.",
+      "Responsibility and contact",
+      "CineLog is responsible for handling your personal data on this platform. Sign in and open Settings → Help → Feedback for privacy questions and requests. Never include your password or sign-in code.",
     ],
     [
       "Information collected",
@@ -156,7 +156,7 @@ const en: Copy = {
   terms: [
     [
       "Service",
-      "Taha Özdemir provides CineLog as a film journal and social platform. You can track films, make lists, publish reviews and talk to members. CineLog does not stream movies.",
+      "CineLog is a film journal and social platform. You can track films, make lists, publish reviews and talk to members. CineLog does not stream movies.",
     ],
     [
       "Your account",

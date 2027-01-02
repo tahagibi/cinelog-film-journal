@@ -19,7 +19,8 @@ for (const lang of ["tr", "en"] as const) {
       expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe(heading);
       expect(container.querySelectorAll("nav a")).toHaveLength(4);
       expect(container.querySelectorAll("main section").length).toBeGreaterThanOrEqual(4);
-      if (page === "privacy") expect(container.textContent).toContain("Taha Özdemir");
+      if (page === "privacy")
+        expect(container.querySelector("main section p")?.textContent).toContain("CineLog");
       if (page === "changelog") expect(container.textContent).toContain("2027");
       const link = container.querySelector("footer a:last-child") as HTMLAnchorElement;
       expect(afterLogin(link.search)).toBe("/settings?section=help");
