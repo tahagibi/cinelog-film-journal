@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { OFFICIAL } from "./official";
 import { cleanup, verifyOperator } from "./account.server";
 import { ready, snapshot } from "./chat-storage.server";
+import { collectHealth } from "./system-health.server";
 import type { ManagementAction, Report, Ranking } from "./management.functions";
 const service = supabaseAdmin as unknown as SupabaseClient;
 
@@ -62,15 +63,6 @@ async function detached(actor: string) {
     version: Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, "0")).join(""),
   };
 }
-async function tmdb() {
-  const key = process.env["TMDB_API_KEY"];
-  if (!key) return false;
-  const url = new URL("https://api.themoviedb.org/3/configuration");
-  const headers: Record<string, string> = {};
-  if (key.startsWith("eyJ")) headers["authorization"] = "Bearer " + key;
-  else url.searchParams.set("api_key", key);
-  return (await fetch(url, { headers, signal: AbortSignal.timeout(4000), redirect: "error" })).ok;
-}
 export async function manage(
   db: SupabaseClient,
   actor: string,
@@ -119,7 +111,8 @@ export async function manage(
     await log("clean_actions", null, String(paths.length));
     return {};
   }
-  const start = Date.now();
+  if (input.op === "health")
+    return { health: await collectHealth(db, service, actor, () => detached(actor)) };
   const { data, error } = await db.rpc("cl_management", {
     view_in: input.op,
     step_in: input.op === "growth" ? input.step : "day",
@@ -129,26 +122,5 @@ export async function manage(
   if (input.op === "growth") return data;
   if (input.op === "audit") return { audit: data };
   if (input.op === "films") return { watched: data, favorites: await favorites() };
-  const latency = Date.now() - start;
-  const [auth, storage, api, items] = await Promise.all([
-    service.auth.admin
-      .getUserById(actor)
-      .then((r) => !r.error && r.data.user?.id === actor)
-      .catch(() => false),
-    ready().catch(() => false),
-    tmdb().catch(() => false),
-    detached(actor),
-  ]);
-  return {
-    health: {
-      queued: data.queued,
-      checked: data.checked,
-      auth,
-      storage,
-      tmdb: api,
-      latency,
-      detached: items.paths.length,
-      version: items.version,
-    },
-  };
+  throw Error("Invalid management operation");
 }

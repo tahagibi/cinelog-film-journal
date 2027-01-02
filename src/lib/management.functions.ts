@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import type { SystemHealth } from "./system-health";
 import { z } from "zod";
 import { requireSupabaseAuth } from "./member-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -32,16 +33,7 @@ export type Report = {
     subject: string | null;
     reason: string | null;
   }[];
-  health?: {
-    queued: number;
-    checked: string;
-    latency: number;
-    auth: boolean;
-    storage: boolean;
-    tmdb: boolean;
-    detached: number;
-    version: string;
-  };
+  health?: SystemHealth;
 };
 export const management = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

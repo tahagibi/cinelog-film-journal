@@ -1,6 +1,7 @@
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
+import { recordServerFailure } from "./lib/runtime-health.server";
 import { renderErrorPage } from "./lib/error-page";
 
 type ServerEntry = {
@@ -52,8 +53,11 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      const normalized = await normalizeCatastrophicSsrResponse(response);
+      await recordServerFailure(normalized.status);
+      return normalized;
     } catch (error) {
+      await recordServerFailure(500);
       console.error(error);
       return new Response(renderErrorPage(), {
         status: 500,

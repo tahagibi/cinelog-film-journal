@@ -76,9 +76,12 @@ it("rejects changed previews and paths outside detached actions", async () => {
   vi.stubEnv("TMDB_API_KEY", "");
   m.getUserById.mockResolvedValue({ data: { user: { id: "me" } } });
   const path = "actions/" + OFFICIAL + "_" + OFFICIAL + "/like_" + OFFICIAL;
-  m.log.mockResolvedValueOnce({ data: [{ path }] });
+  m.log.mockImplementation(async (name) =>
+    name === "cl_detached_actions" ? { data: [{ path }] } : { data: null },
+  );
   const preview = await manage(db, "me", { op: "health" });
-  const cmd = { op: "cleanup", version: preview.health!.version } as const;
+  const cmd = { op: "cleanup", version: preview.health!.version! } as const;
+  m.log.mockResolvedValueOnce({ data: [] });
   await expect(manage(db, "me", cmd)).rejects.toThrow();
   m.log.mockResolvedValueOnce({ data: [{ path: "posts/live" }] });
   await expect(manage(db, "me", cmd)).rejects.toThrow();
@@ -97,12 +100,13 @@ it("loads the four reports on demand and handles untracked periods", async () =>
     audit: [{ operation: "deleted", reason: "reason Q", at_time: "2027-01-01" }],
     health: {
       queued: 0,
-      latency: 12,
       checked: "2027-01-01",
-      auth: true,
-      storage: true,
-      tmdb: false,
+      checks: [{ id: "tmdb", status: "failed", ms: 12 }],
       detached: 0,
+      version: null,
+      usage: null,
+      history: null,
+      deployment: { host: "Vercel", commit: null, environment: "production" },
     },
   });
   render(
@@ -117,7 +121,7 @@ it("loads the four reports on demand and handles untracked periods", async () =>
     ["Aylık", "Aktif üyeler"],
     ["Film sıralaması", /Film Q/],
     ["İşlem geçmişi", "reason Q"],
-    ["Sistem sağlığı", "Kontrol başarısız"],
+    ["Sistem sağlığı", "Servis kontrolleri"],
   ] as const) {
     fireEvent.click(screen.getByRole("button", { name: button }));
     expect(await screen.findByText(label)).toBeVisible();

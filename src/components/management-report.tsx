@@ -5,6 +5,7 @@ import { Activity, ChartColumn, History, Clapperboard, RefreshCw, Trash2 } from 
 import { management, type ManagementAction, type Ranking } from "@/lib/management.functions";
 import { displayDate, localDate } from "@/lib/display-date";
 import { useLang } from "@/lib/i18n";
+import { SystemHealthPanel } from "./system-health";
 import { Confirm } from "./moderation";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -159,6 +160,7 @@ export function ManagementReport({ id }: { id: string }) {
     ["audit", History, t("İşlem geçmişi", "Audit log")],
     ["health", Activity, t("Sistem sağlığı", "System health")],
   ] as const;
+  const [auto, setAuto] = useState(true);
   const [tab, choose] = useState<(typeof tabs)[number][0] | null>(null),
     [step, period] = useState<"day" | "week" | "month">("day"),
     [page, turn] = useState(0);
@@ -175,6 +177,8 @@ export function ManagementReport({ id }: { id: string }) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    refetchInterval: tab === "health" && auto ? 120000 : false,
+    refetchIntervalInBackground: false,
   });
   const data = query.data,
     h = data?.health;
@@ -354,34 +358,24 @@ export function ManagementReport({ id }: { id: string }) {
           )}
           {tab === "health" && h && (
             <>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {[
-                  [t("Veritabanı", "Database") + " · " + h.latency + " ms", true],
-                  [t("Kimlik doğrulama", "Authentication"), h.auth],
-                  [t("Özel depolama", "Private storage"), h.storage],
-                  ["TMDB", h.tmdb],
-                ].map(([name, ok]) => (
-                  <div
-                    key={String(name)}
-                    className="flex flex-wrap justify-between gap-2 rounded-xl bg-background p-3"
-                  >
-                    <span>{name}</span>
-                    <strong className={ok ? "text-foreground" : "text-destructive"}>
-                      {ok ? t("Çalışıyor", "Online") : t("Kontrol başarısız", "Check failed")}
-                    </strong>
-                  </div>
-                ))}
-              </div>
+              <SystemHealthPanel
+                health={h}
+                tr={tr}
+                refreshing={query.isFetching}
+                auto={auto}
+                setAuto={setAuto}
+              />
+              <h3 className="font-display text-lg">{t("Veri bütünlüğü", "Data integrity")}</h3>
               <p>
-                {displayDate(h.checked, tr, "stamp")} ·{" "}
-                {t("Temizlik bekleyen hesap", "Accounts pending cleanup")} · {h.queued}
+                {t("Temizlik bekleyen hesap", "Accounts pending cleanup")} ·{" "}
+                {h.queued ?? t("Ölçülemedi", "Unavailable")}
               </p>
               <p>
                 {t("Ana gönderisi bulunamayan işlem kayıtları", "Actions without a parent post")} ·{" "}
-                {h.detached}
+                {h.detached ?? t("Ölçülemedi", "Unavailable")}
                 {h.detached === 500 ? "+" : ""}
               </p>
-              {!!h.detached && (
+              {!!h.detached && h.version && (
                 <Confirm
                   trigger={
                     <Button variant="outline">
@@ -399,7 +393,7 @@ export function ManagementReport({ id }: { id: string }) {
                       "Deletes replies, likes and votes for permanently removed posts. Posts still in trash are protected. This cannot be undone.",
                     )
                   }
-                  action={() => run({ data: { op: "cleanup", version: h.version } })}
+                  action={() => run({ data: { op: "cleanup", version: h.version! } })}
                 />
               )}
             </>
