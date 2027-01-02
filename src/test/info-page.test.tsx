@@ -17,7 +17,7 @@ for (const lang of ["tr", "en"] as const) {
       const heading = screen.getByRole("heading", { level: 1 }).textContent;
       expect(pageTitle(lang, "/" + page)).toBe(heading + " · CineLog");
       expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe(heading);
-      expect(container.querySelectorAll("nav a")).toHaveLength(4);
+      expect(container.querySelectorAll("nav a")).toHaveLength(Object.keys(titles).length);
       expect(container.querySelectorAll("main section").length).toBeGreaterThanOrEqual(4);
       if (page === "privacy")
         expect(container.querySelector("main section p")?.textContent).toContain("CineLog");

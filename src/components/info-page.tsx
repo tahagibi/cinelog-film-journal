@@ -7,12 +7,77 @@ import { ShieldCheck, ScrollText, Users, History } from "lucide-react";
 
 const icons = {
   privacy: ShieldCheck,
+  kvkk: ShieldCheck,
+  "data-rights": ShieldCheck,
+  cookies: ShieldCheck,
   terms: ScrollText,
   "community-guidelines": Users,
   changelog: History,
 };
 type Copy = Record<InfoKey, [string, string][]>;
 const tr: Copy = {
+  cookies: [
+    [
+      "Tarayıcıda ne saklanır?",
+      "Çerezler ve tarayıcı depolama alanları farklı çalışır. CineLog oturumunu sürdürmek, dilini hatırlamak ve taslaklarını korumak için tarayıcı depolamasını kullanır.",
+    ],
+    [
+      "Oturum ve tercihler",
+      "Supabase oturum bilgilerini tarayıcıda saklar. Çıkış yaptığında bu cihazdaki oturum kapanır. Dil, bildirim arşivi ve bazı liste ve eşitleme tercihleri yerel depolamada güncellenene veya silinene kadar kalabilir.",
+    ],
+    [
+      "Sekme kapanana kadar",
+      "Gönderi metni, anket seçenekleri, sığan fotoğraf ekleri ve sayfaya dönüş konumu sekme oturumunda saklanabilir. Paylaşılmamış bir taslağın başka cihazda bulunacağına güvenme.",
+    ],
+    [
+      "Dış kaynaklar",
+      "Film görselleri TMDB’den ve yazı tipleri Google Fonts üzerinden yüklenirken sağlayıcılar IP adresi ve tarayıcı bilgisi alabilir. Bu istekler tarayıcının yerel depolamasından ayrıdır.",
+    ],
+    [
+      "Kontrol sende",
+      "Tarayıcının site verileri ayarlarından kayıtları inceleyebilir veya silebilirsin. Önce eşitlenmemiş verilerini yedekle. Temizlik oturumu kapatabilir ve taslakları kaldırabilir. Sunucudaki hesabın bu işlemle silinmez.",
+    ],
+  ],
+  "data-rights": [
+    [
+      "Bilgi alma",
+      "Verilerinin işlenip işlenmediğini ve işleniyorsa ayrıntılarını sorabilirsin. İşleme amacını, amaca uygun kullanılıp kullanılmadığını ve yurt içindeki veya dışındaki alıcıları öğrenebilirsin.",
+    ],
+    [
+      "Düzeltme, silme ve itiraz",
+      "Eksik veya yanlış bilgilerin düzeltilmesini, yasal koşullar oluştuğunda verilerin silinmesini ya da yok edilmesini ve bu işlemlerin alıcılara bildirilmesini isteyebilirsin. Yalnızca otomatik analizden kaynaklanan aleyhte sonuçlara itiraz edebilir ve hukuka aykırı işleme nedeniyle oluşan zararının giderilmesini talep edebilirsin.",
+    ],
+    [
+      "CineLog’a ulaş",
+      "Giriş yapıp Ayarlar → Yardım → Geri bildirim bölümünde KVKK seçeneğini aç. İlgili özelliği, varsa tarihi ve ne istediğini kısaca yaz. Şifre, doğrulama kodu, kimlik numarası veya belge gönderme. Bu destek kanalı üzerinden resmî başvuru usulüyle ilgili bilgi isteyebilirsin.",
+    ],
+    [
+      "Resmî başvuru ve şikâyet",
+      "Önce veri sorumlusuna usulüne uygun başvuru yapılır. Başvuru en geç 30 gün içinde sonuçlandırılmalıdır. Ret veya yetersiz yanıt hâlinde yanıtı öğrendiğin günden itibaren 30 gün içinde ve her durumda başvurudan itibaren 60 gün içinde Kurula şikâyet edebilirsin. Süresinde cevap verilmezse 30 günlük süre dolduktan sonra aynı 60 günlük üst sınır geçerlidir.",
+    ],
+  ],
+  kvkk: [
+    [
+      "Kapsam ve iletişim",
+      "CineLog, platformdaki kişisel veri işlemlerinden sorumludur. Bu açıklama ziyaretçileri ve üyeleri kapsar. Sorularını Ayarlar → Yardım → Geri bildirim üzerinden iletebilirsin. Bu metin bilgilendirme amaçlıdır. Okuman açık rıza verdiğin anlamına gelmez.",
+    ],
+    [
+      "Toplama yolları",
+      "Hesap ve profil formları, izleme kayıtları, gönderiler, fotoğraflar, yorumlar, mesajlar, bildirim tercihleri ve destek talepleri aracılığıyla bilgi toplarız. Tarayıcı ve sunucu, oturum ve bağlantı bilgilerini elektronik ortamda otomatik işler.",
+    ],
+    [
+      "Amaçlar ve dayanaklar",
+      "Üyelik, oturum açma, arşiv, hatırlatma, paylaşım ve mesajlaşma için gerekli bilgiler sözleşmenin kurulması veya ifası kapsamında işlenir (KVKK m. 5/2-c). Güvenlik ve hata kayıtları haklarına zarar vermeyen meşru menfaat kapsamında (m. 5/2-f), zorunlu resmî talepler hukuki yükümlülük kapsamında (m. 5/2-ç) değerlendirilir.",
+    ],
+    [
+      "Alıcılar ve aktarımlar",
+      "Görünürlük ayarlarına göre diğer üyeler içeriklerini, sohbet katılımcıları mesajlarını görür. Yöneticiler destek ve şikâyetleri değerlendirir. Supabase kimlik, veri ve dosya hizmetleri, Vercel barındırma sağlar. Film sorguları ve görseller için TMDB, yazı tipleri için Google Fonts kullanılır. Bu hizmetler yurt dışında işlem yapabilir. Yetkili makamlara yalnızca hukuken gerekli bilgilerin aktarılması öngörülür.",
+    ],
+    [
+      "Saklama ve hakların",
+      "Ayarlar’dan verilerini dışa aktarabilir, profilini düzeltebilir, oturumlarını kapatabilir ve hesabını silebilirsin. Dondurma verilerini korur. Alıcılardaki mesajlar kalabilir. KVKK m. 11 kapsamındaki erişim, düzeltme, silme, itiraz ve diğer hakların için Başvuru ve haklar sayfasına bak.",
+    ],
+  ],
   privacy: [
     [
       "Sorumluluk ve iletişim",
@@ -119,6 +184,68 @@ const tr: Copy = {
   ],
 };
 const en: Copy = {
+  cookies: [
+    [
+      "What is stored?",
+      "Cookies and browser storage work differently. CineLog uses browser storage to maintain sign-in, remember language and preserve drafts.",
+    ],
+    [
+      "Session and preferences",
+      "Supabase stores session details in the browser. Sign-out ends the session on this device. Language, notification history and some list and sync preferences may remain in local storage until changed or cleared.",
+    ],
+    [
+      "Tab lifetime",
+      "Post text, poll options, photos that fit storage limits and return positions may be saved for the tab session. Unpublished drafts may be unavailable on other devices.",
+    ],
+    [
+      "External resources",
+      "Loading TMDB images or Google Fonts can send IP and browser information to those providers. These requests are separate from local browser storage.",
+    ],
+    [
+      "Your controls",
+      "Review or clear records in browser site data settings. Back up unsynced items first. Clearing data may sign you out and remove drafts. It does not delete your server account.",
+    ],
+  ],
+  "data-rights": [
+    [
+      "Access",
+      "Ask whether your personal data is processed and request details. You can ask about purposes, whether use matches those purposes, and recipients in Türkiye and abroad.",
+    ],
+    [
+      "Correction, erasure and objection",
+      "Request correction of inaccurate or incomplete data, deletion or destruction where legally applicable and notice of those changes to recipients. Object to adverse outcomes based exclusively on automated analysis and seek compensation for damage caused by unlawful processing.",
+    ],
+    [
+      "Contact CineLog",
+      "Sign in, open Settings → Help → Feedback and select KVKK. Include the feature, relevant date and your request. Omit passwords, codes, identity numbers and documents. Use this support channel for guidance on formal procedures.",
+    ],
+    [
+      "Formal applications and complaints",
+      "Apply to the controller first through a valid formal channel. Applications must be resolved within 30 days. If refused or answered inadequately, complain to the Board within 30 days of learning the response and within 60 days of applying. If no timely response arrives, the same 60-day limit applies after the 30-day response period.",
+    ],
+  ],
+  kvkk: [
+    [
+      "Scope and contact",
+      "CineLog is responsible for processing personal data on this platform. This notice covers visitors and members. Contact us through Settings → Help → Feedback. Reading this notice does not give consent.",
+    ],
+    [
+      "Collection methods",
+      "We collect data through account and profile forms, viewing records, posts, photos, comments, messages, notification preferences and support requests. Browser and server systems automatically process electronic session and connection data.",
+    ],
+    [
+      "Purposes and grounds",
+      "Under Türkiye’s Law No. 6698, information necessary for membership, sign-in, your vault, reminders, sharing and messaging supports performance or formation of a contract (Article 5/2-c). Security and error logs rely on legitimate interests where fundamental rights are protected (5/2-f). Compulsory official requests involve legal obligations (5/2-ç).",
+    ],
+    [
+      "Recipients and transfers",
+      "Members see content based on visibility settings. Chat participants receive messages. Moderators review reports and support requests. Supabase provides authentication, data and file storage. Vercel hosts the site. TMDB supplies film search and images. Google Fonts provides fonts. Providers may process data outside Türkiye. Disclosures to authorities are limited to legally required information.",
+    ],
+    [
+      "Retention and rights",
+      "Use Settings to export data, correct your profile, close sessions or delete your account. Deactivation preserves data. Copies of messages may remain with recipients. See Requests and rights for access, correction, erasure, objections and other rights under Article 11.",
+    ],
+  ],
   privacy: [
     [
       "Responsibility and contact",
@@ -270,6 +397,18 @@ export function InfoPage({ page }: { page: InfoKey }) {
             </section>
           ))}
         </div>
+        {(page === "kvkk" || page === "data-rights") && (
+          <a
+            className="mt-5 inline-block text-sm underline underline-offset-4"
+            href="https://www.kvkk.gov.tr/Icerik/6938/Kurumumuza-Yapilan-Sikayetlerin-Usul-Sartlarina-Iliskin-Kamuoyu-Duyurusu"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {turkish
+              ? "KVKK · Resmî başvuru ve şikâyet usulü"
+              : "KVKK · Official complaint procedure (Turkish)"}
+          </a>
+        )}
       </main>
       <footer className="mt-8 flex flex-wrap justify-between gap-4 border-t py-5 text-sm">
         <a className="underline underline-offset-4" href="/">

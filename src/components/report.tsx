@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { ChoiceMenu } from "@/components/choice-menu";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -42,6 +43,7 @@ export function Report({
             ? "Hesabın, içeriğin kimliği ve seçtiğin neden özel olarak kaydedilir. Karşı tarafa bildirim gitmez."
             : "Your account, the item reference and the reason are recorded privately. The other person is not notified."}
         </DialogDescription>
+        <PrivacyLink area="report" />
         <ChoiceMenu
           aria-label={tr ? "Neden" : "Reason"}
           disabled={busy}

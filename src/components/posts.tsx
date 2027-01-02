@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { EditHistory } from "./edit-history";
 import { History } from "lucide-react";
 import { CineLoading } from "@/components/cine-loading";
@@ -468,6 +469,7 @@ function DraftComposer({
           }
         />
       </div>
+      <PrivacyLink area="post" />
       <Mentions body={body} max={500} change={(v) => edit({ ...draft, body: v })} />
       {hasDraft && (
         <div className="flex gap-2 items-center justify-between text-xs text-muted-foreground">
@@ -1071,6 +1073,7 @@ export function PostCard({
                       ↳ {replies.find((c) => c.id === parent)?.author.name} ×
                     </button>
                   )}
+                  <PrivacyLink area="post" />
                   <form
                     className="flex gap-2"
                     onSubmit={(e) => {

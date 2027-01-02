@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { InfoLinks } from "@/components/info-links";
 import { afterLogin } from "@/lib/account-path";
 import { Link, useRouterState, useRouteContext } from "@tanstack/react-router";
@@ -365,6 +366,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
                     {error}
                   </p>
                 )}
+                <PrivacyLink area="account" />
                 <Button
                   className="mt-1 h-12 rounded-xl text-base font-semibold"
                   disabled={!ready || busy}

@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { AccountSessions } from "@/components/account-sessions";
 import { AccountActions } from "@/components/account-actions";
 import { CineLoading } from "@/components/cine-loading";
@@ -104,6 +105,7 @@ function Settings() {
         <Preferences section={section} />
         {section === "data" && (
           <>
+            <PrivacyLink area="data" />
             <SyncSetting />
             <LocalData />
           </>
@@ -121,6 +123,7 @@ function Settings() {
             <SignOutControl>
               <Button variant="ghost">{t("Sign out")}</Button>
             </SignOutControl>
+            <PrivacyLink area="account" />
             {userId && <AccountSessions userId={userId} key={userId} />}
             <AccountActions />
           </div>
@@ -213,6 +216,7 @@ function Editor({ profile, privacyOnly }: { profile: Profile; privacyOnly: boole
         disabled={save.isPending}
         className="min-w-0 space-y-5 rounded-xl border border-border bg-card p-5 text-sm"
       >
+        <PrivacyLink area="profile" />
         {!privacyOnly && (
           <>
             {" "}

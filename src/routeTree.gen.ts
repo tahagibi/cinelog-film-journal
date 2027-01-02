@@ -14,7 +14,10 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AccountEmailRouteImport } from './routes/account-email'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as CommunityGuidelinesRouteImport } from './routes/community-guidelines'
+import { Route as CookiesRouteImport } from './routes/cookies'
+import { Route as DataRightsRouteImport } from './routes/data-rights'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as KvkkRouteImport } from './routes/kvkk'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PasswordRouteImport } from './routes/password'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -56,9 +59,24 @@ const CommunityGuidelinesRoute = CommunityGuidelinesRouteImport.update({
   path: '/community-guidelines',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CookiesRoute = CookiesRouteImport.update({
+  id: '/cookies',
+  path: '/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DataRightsRoute = DataRightsRouteImport.update({
+  id: '/data-rights',
+  path: '/data-rights',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KvkkRoute = KvkkRouteImport.update({
+  id: '/kvkk',
+  path: '/kvkk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -147,7 +165,10 @@ export interface FileRoutesByFullPath {
   '/account-email': typeof AccountEmailRoute
   '/changelog': typeof ChangelogRoute
   '/community-guidelines': typeof CommunityGuidelinesRoute
+  '/cookies': typeof CookiesRoute
+  '/data-rights': typeof DataRightsRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/kvkk': typeof KvkkRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
   '/privacy': typeof PrivacyRoute
@@ -170,7 +191,10 @@ export interface FileRoutesByTo {
   '/account-email': typeof AccountEmailRoute
   '/changelog': typeof ChangelogRoute
   '/community-guidelines': typeof CommunityGuidelinesRoute
+  '/cookies': typeof CookiesRoute
+  '/data-rights': typeof DataRightsRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/kvkk': typeof KvkkRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
   '/privacy': typeof PrivacyRoute
@@ -195,7 +219,10 @@ export interface FileRoutesById {
   '/account-email': typeof AccountEmailRoute
   '/changelog': typeof ChangelogRoute
   '/community-guidelines': typeof CommunityGuidelinesRoute
+  '/cookies': typeof CookiesRoute
+  '/data-rights': typeof DataRightsRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/kvkk': typeof KvkkRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
   '/privacy': typeof PrivacyRoute
@@ -220,7 +247,10 @@ export interface FileRouteTypes {
     | '/account-email'
     | '/changelog'
     | '/community-guidelines'
+    | '/cookies'
+    | '/data-rights'
     | '/forgot-password'
+    | '/kvkk'
     | '/login'
     | '/password'
     | '/privacy'
@@ -243,7 +273,10 @@ export interface FileRouteTypes {
     | '/account-email'
     | '/changelog'
     | '/community-guidelines'
+    | '/cookies'
+    | '/data-rights'
     | '/forgot-password'
+    | '/kvkk'
     | '/login'
     | '/password'
     | '/privacy'
@@ -267,7 +300,10 @@ export interface FileRouteTypes {
     | '/account-email'
     | '/changelog'
     | '/community-guidelines'
+    | '/cookies'
+    | '/data-rights'
     | '/forgot-password'
+    | '/kvkk'
     | '/login'
     | '/password'
     | '/privacy'
@@ -292,7 +328,10 @@ export interface RootRouteChildren {
   AccountEmailRoute: typeof AccountEmailRoute
   ChangelogRoute: typeof ChangelogRoute
   CommunityGuidelinesRoute: typeof CommunityGuidelinesRoute
+  CookiesRoute: typeof CookiesRoute
+  DataRightsRoute: typeof DataRightsRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  KvkkRoute: typeof KvkkRoute
   LoginRoute: typeof LoginRoute
   PasswordRoute: typeof PasswordRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -338,11 +377,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CommunityGuidelinesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cookies': {
+      id: '/cookies'
+      path: '/cookies'
+      fullPath: '/cookies'
+      preLoaderRoute: typeof CookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/data-rights': {
+      id: '/data-rights'
+      path: '/data-rights'
+      fullPath: '/data-rights'
+      preLoaderRoute: typeof DataRightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/kvkk': {
+      id: '/kvkk'
+      path: '/kvkk'
+      fullPath: '/kvkk'
+      preLoaderRoute: typeof KvkkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -496,7 +556,10 @@ const rootRouteChildren: RootRouteChildren = {
   AccountEmailRoute: AccountEmailRoute,
   ChangelogRoute: ChangelogRoute,
   CommunityGuidelinesRoute: CommunityGuidelinesRoute,
+  CookiesRoute: CookiesRoute,
+  DataRightsRoute: DataRightsRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  KvkkRoute: KvkkRoute,
   LoginRoute: LoginRoute,
   PasswordRoute: PasswordRoute,
   PrivacyRoute: PrivacyRoute,

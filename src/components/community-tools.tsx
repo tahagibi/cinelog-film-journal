@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { useEffect, useState } from "react";
 import { useOwner } from "@/hooks/use-owner";
 import { Link } from "@tanstack/react-router";
@@ -46,15 +47,19 @@ export function FeedbackBox() {
     [body, setBody] = useState(""),
     [status, setStatus] = useState("");
   const busy = status === "sending";
+  const limit = kind === "kvkk" ? 1993 : 2000;
   return (
     <form
       className="space-y-3 border-t pt-5"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy || body.trim().length < 5) return;
+        if (busy || body.trim().length < 5 || body.length > limit) return;
         setStatus("sending");
         try {
-          await community("cl_feedback", { category_in: kind, body_in: body.trim() });
+          await community("cl_feedback", {
+            category_in: kind === "kvkk" ? "feedback" : kind,
+            body_in: (kind === "kvkk" ? "[KVKK] " : "") + body.trim(),
+          });
           setBody("");
           setStatus("sent");
         } catch (err) {
@@ -63,7 +68,7 @@ export function FeedbackBox() {
       }}
     >
       <div className="flex flex-wrap gap-2">
-        {["feedback", "bug"].map((k, i) => (
+        {["feedback", "bug", "kvkk"].map((k, i) => (
           <Button
             key={k}
             type="button"
@@ -76,26 +81,35 @@ export function FeedbackBox() {
               setStatus("");
             }}
           >
-            {i ? <Bug /> : <MessageSquarePlus />}
-            {(tr ? ["Geri bildirim", "Hata bildir"] : ["Feedback", "Report a bug"])[i]}
+            {i === 1 ? <Bug /> : <MessageSquarePlus />}
+            {
+              (tr
+                ? ["Geri bildirim", "Hata bildir", "KVKK"]
+                : ["Feedback", "Report a bug", "KVKK"])[i]
+            }
           </Button>
         ))}
       </div>
+      <PrivacyLink area="feedback" />
       <Textarea
         aria-label={tr ? "Mesajın" : "Your message"}
         value={body}
         disabled={busy}
-        maxLength={2000}
+        maxLength={limit}
         required
         minLength={5}
         placeholder={
-          kind === "bug"
+          kind === "kvkk"
             ? tr
-              ? "Ne yaparken hangi sorunla karşılaştın?"
-              : "What happened and how can we reproduce it?"
-            : tr
-              ? "CineLog’da neyi iyileştirebiliriz?"
-              : "How can we improve CineLog?"
+              ? "Hangi verin hakkında ne talep ediyorsun? Kimlik numarası veya belge ekleme."
+              : "What data does your request concern? Omit ID numbers and documents."
+            : kind === "bug"
+              ? tr
+                ? "Ne yaparken hangi sorunla karşılaştın?"
+                : "What happened and how can we reproduce it?"
+              : tr
+                ? "CineLog’da neyi iyileştirebiliriz?"
+                : "How can we improve CineLog?"
         }
         onChange={(e) => {
           setBody(e.target.value);
@@ -108,8 +122,10 @@ export function FeedbackBox() {
           : "Only the admin sees your message and username. Omit personal data and passwords."}
       </p>
       <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">{body.length} / 2000</span>
-        <Button disabled={busy || body.trim().length < 5}>
+        <span className="text-xs text-muted-foreground">
+          {body.length} / {limit}
+        </span>
+        <Button disabled={busy || body.trim().length < 5 || body.length > limit}>
           <Send />
           {busy ? "…" : tr ? "Gönder" : "Send"}
         </Button>

@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { CineLoading } from "@/components/cine-loading";
 import { Textarea } from "./ui/textarea";
 import {
@@ -1743,6 +1744,7 @@ function Conversation({
               );
           }}
         >
+          <PrivacyLink area="message" />
           {reply && (
             <button type="button" onClick={() => setReply(null)}>
               ↳ {summary(reply)} ×

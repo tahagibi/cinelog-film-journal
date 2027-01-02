@@ -6,6 +6,9 @@ export type Lang = "en" | "tr";
 // Keys are the English text, so a missing entry still reads correctly.
 const TR: Record<string, string> = {
   "Privacy policy": "Gizlilik politikası",
+  "KVKK notice": "KVKK aydınlatma metni",
+  "Requests and rights": "Başvuru ve haklar",
+  "Cookies and storage": "Çerezler ve depolama",
   "Terms of use": "Kullanım koşulları",
   "Community guidelines": "Topluluk kuralları",
   "Release notes": "Sürüm geçmişi",

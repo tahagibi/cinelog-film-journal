@@ -11,7 +11,7 @@ export function Help() {
     ? [
         [
           "Filmsiz gönderi nasıl paylaşırım?",
-          "Ana sayfada metnini yaz veya dört fotoğrafa kadar ekle. İstersen anket aç, spoiler işaretle ve kimlerin yanıtlayabileceğini seç. Paylaş’a veya Ctrl + Enter’a bas. Fotoğraflar ve anket seçenekleri taslağa kaydedilmez.",
+          "Ana sayfada metnini yaz veya dört fotoğrafa kadar ekle. İstersen anket aç, spoiler işaretle ve kimlerin yanıtlayabileceğini seç. Paylaş’a veya Ctrl + Enter’a bas. Anket seçenekleri ve depolama alanına sığan fotoğraflar bu sekmedeki taslakta saklanabilir.",
         ],
         [
           "Film nasıl kaydederim?",
@@ -41,7 +41,7 @@ export function Help() {
     : [
         [
           "How do I post without a film?",
-          "Write a post on Home or attach up to four photos. You can add a poll, mark spoilers and choose who can reply. Select Post or press Ctrl + Enter. Drafts do not save photos or polls.",
+          "Write a post on Home or attach up to four photos. You can add a poll, mark spoilers and choose who can reply. Select Post or press Ctrl + Enter. Drafts in this tab can include poll options and photos that fit browser storage limits.",
         ],
         [
           "How do I log a film?",

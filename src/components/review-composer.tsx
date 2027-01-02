@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { FilmName } from "@/components/film-name";
 import { EmojiPicker } from "@/components/emoji-picker";
 import { Mentions } from "@/components/mentions";
@@ -155,6 +156,7 @@ export function ReviewComposer({
               rows={6}
               placeholder={t("What stayed with you?")}
             />
+            <PrivacyLink area="review" />
             <Mentions body={body} max={REVIEW_MAX} change={setBody} />
             <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
               <EmojiPicker

@@ -1,3 +1,4 @@
+import { PrivacyLink } from "@/components/privacy-link";
 import { verifyOpenSession } from "@/lib/account-sessions";
 import { useReleaseReminders } from "@/hooks/use-release-reminders";
 import { OfficialMark } from "./official";
@@ -237,6 +238,7 @@ function MemberShell() {
               <Link to="/settings" className="rounded-sm hover:text-foreground">
                 {t("Settings")}
               </Link>
+              <PrivacyLink area="menu" />
               <SignOutControl>
                 <button type="button" className="cursor-pointer rounded-sm hover:text-foreground">
                   {t("Sign out")}
