@@ -188,7 +188,10 @@ function MemberShell() {
                     "!border-primary bg-linear-to-r from-primary/25 to-primary/5 font-medium !text-foreground",
                 }}
               >
-                {t(item.label)}
+                <span className="flex min-w-0 items-center gap-2">
+                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t(item.label)}</span>
+                </span>
                 {item.to === "/profile" && pending > 0 ? (
                   <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
                     {pending}

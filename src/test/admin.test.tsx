@@ -36,10 +36,12 @@ function open() {
   );
 }
 it("keeps account queries out of a non-owner session", async () => {
+  vi.mocked(office).mockClear();
   rpc.mockResolvedValue(false);
   open();
   expect(await screen.findByText("Bu sayfaya erişimin yok.")).toBeVisible();
   expect(rpc).toHaveBeenCalledTimes(1);
+  expect(office).not.toHaveBeenCalled();
 });
 it("shows owner accounts and supports reviewing a ticket", async () => {
   rpc.mockImplementation(async (name, args) =>
@@ -287,4 +289,37 @@ it("refreshes the open content catalog from the dashboard refresh button", async
   gone = true;
   fireEvent.click(screen.getByRole("button", { name: "Yenile" }));
   await waitFor(() => expect(screen.queryByText("old reply")).toBeNull());
+});
+
+it("shows deleted content to the owner without linking to a live post", async () => {
+  rpc.mockImplementation(async (n) =>
+    n === "cl_is_owner"
+      ? true
+      : n === "cl_board"
+        ? { blocked: false, notices: [] }
+        : { stats: {}, items: [] },
+  );
+  const fn = vi.mocked(office as (a: { data: { op: string; mode?: string } }) => Promise<unknown>);
+  fn.mockImplementation(async ({ data }) => ({
+    rows:
+      data.op === "list" && data.mode === "bin"
+        ? [
+            {
+              kind: "post",
+              author: "qa",
+              ref: "one",
+              path: "trash/one",
+              removed: "2026-12-30T12:00:00Z",
+              body: "Silinen test gönderisi",
+            },
+          ]
+        : [],
+    next: null,
+    ...(data.op === "trashPreview" ? { trash: { count: 1, version: "b".repeat(32) } } : {}),
+  }));
+  open();
+  fireEvent.click(await screen.findByText("Resmî hesap ve içerik yönetimi"));
+  fireEvent.click(screen.getByText("Çöp kutusu"));
+  expect(await screen.findByText("Silinen test gönderisi")).toBeVisible();
+  expect(screen.queryByText("Gönderiyi aç")).toBeNull();
 });
